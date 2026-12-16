@@ -5,24 +5,41 @@ export type StepVisualState = 'completed' | 'rejected' | 'current' | 'upcoming';
 export interface StepProgressItem {
   step: number;
   label: string;
+  actor: string;
   state: StepVisualState;
   detail: string;
 }
 
 export const HIRING_STEP_LABELS: string[] = [
   'Job Opening Posted',
-  'Candidate Applied',
-  'CV Uploaded',
-  'AI / ATS Screening',
-  'Online Competency Quiz',
-  'Recorded Video Interview',
-  'Talent Acquisition Review',
-  'TA Interview',
-  'Hiring Department Interview',
-  'Forwarded to HR',
-  'Pre-Onboarding LMS',
-  'Formal Offer Letter',
-  'Onboarded Employee',
+  'Candidates Apply & Register',
+  'Resume/CV Upload',
+  'AI Resume Evaluation',
+  'Online Quiz',
+  'Video Submission',
+  'TA Department Review',
+  'Interview with TA (Virtual/Physical)',
+  'Interview with Hiring Department',
+  'Final Approval & Forward to HR',
+  'LMS Access (Pre-Onboarding)',
+  'Offer Letter Extended',
+  'Onboarding & Continuous Learning',
+];
+
+export const HIRING_STEP_ACTORS: string[] = [
+  'Talent Acquisition Department',
+  'Candidates',
+  'Candidates',
+  'System (AI)',
+  'Candidates',
+  'Management Review',
+  'Talent Acquisition Department',
+  'Talent Acquisition Department',
+  'Hiring Department',
+  'Talent Acquisition Department',
+  'Talent Acquisition Department',
+  'HR Department',
+  'Employee (Portal & LMS)',
 ];
 
 export function parseSkillsInput(raw: string): string[] {
@@ -200,6 +217,6 @@ export function buildApplicationStepProgress(app: Application, job?: Job): StepP
       detail = 'Stopped';
     }
 
-    return { step, label, state, detail };
+    return { step, label, actor: HIRING_STEP_ACTORS[idx] || '', state, detail };
   });
 }

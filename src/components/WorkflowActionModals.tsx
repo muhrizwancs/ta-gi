@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Calendar, CheckCircle2, FileCheck, X } from 'lucide-react';
+import { Calendar, CheckCircle2, FileCheck, Star, X } from 'lucide-react';
 import { Application, Job, User } from '../types';
+import { formatLongDate } from '../utils/datatable';
 import { buildDefaultOfferLetterBody } from '../utils/workflow';
 
 export const InterviewScheduleModal: React.FC<{
@@ -23,7 +24,7 @@ export const InterviewScheduleModal: React.FC<{
     existing?.proposedDate || existing?.date || new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
   );
   const [time, setTime] = useState(existing?.proposedTime || existing?.time || '14:00');
-  const [location, setLocation] = useState(existing?.location || 'Zoom Video Conference');
+  const [location, setLocation] = useState(existing?.location || 'Onsite / Zoom Video');
   const [interviewer, setInterviewer] = useState(existing?.interviewer || currentUser.name);
   const [notes, setNotes] = useState(existing?.notes || '');
   const [saving, setSaving] = useState(false);
@@ -45,7 +46,7 @@ export const InterviewScheduleModal: React.FC<{
           <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
             <Calendar className="w-5 h-5 text-blue-600" />
             <span>
-              {isUpdate ? 'Update' : 'Schedule'} {stage === 'TA' ? 'Step 8: TA Interview' : 'Step 9: Hiring Dept Interview'}
+              {isUpdate ? 'Update' : 'Schedule'} {stage === 'TA' ? 'TA Interview' : 'Hiring Department Interview'}
             </span>
           </h3>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
@@ -106,7 +107,7 @@ export const InterviewScheduleModal: React.FC<{
             required
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder="e.g. HQ Room 3B or https://zoom.us/j/..."
+            placeholder="e.g. Karachi Office or https://zoom.us/j/..."
             className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
           />
         </div>
@@ -148,6 +149,116 @@ export const InterviewScheduleModal: React.FC<{
             className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-xl text-sm font-semibold"
           >
             {saving ? 'Saving...' : isUpdate ? 'Save Updated Schedule' : 'Send Interview Schedule'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export const InterviewFeedbackModal: React.FC<{
+  app: Application;
+  stage: 'TA' | 'HiringDepartment';
+  onClose: () => void;
+  onSubmit: (payload: { rating: number; approved: boolean; feedback: string }) => Promise<void>;
+}> = ({ app, stage, onClose, onSubmit }) => {
+  const [rating, setRating] = useState(4);
+  const [approved, setApproved] = useState(true);
+  const [feedback, setFeedback] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSubmit({
+        rating,
+        approved,
+        feedback: feedback.trim() || (approved ? 'Recommended to advance.' : 'Not recommended.'),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+            <Star className="w-5 h-5 text-amber-500" />
+            <span>Complete {stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview</span>
+          </h3>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="text-xs text-slate-600">
+          Candidate: <strong>{app.candidateName}</strong>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="iv-rating" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              Rating (1 to 5)
+            </label>
+            <select
+              id="iv-rating"
+              value={rating}
+              onChange={(e) => setRating(Number(e.target.value))}
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            >
+              <option value={5}>5 / 5 — Exceptional</option>
+              <option value={4}>4 / 5 — Strong</option>
+              <option value={3}>3 / 5 — Meets Criteria</option>
+              <option value={2}>2 / 5 — Below Criteria</option>
+              <option value={1}>1 / 5 — Not a Fit</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="iv-decision" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              Recommendation
+            </label>
+            <select
+              id="iv-decision"
+              value={approved ? 'approve' : 'reject'}
+              onChange={(e) => setApproved(e.target.value === 'approve')}
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            >
+              <option value="approve">Recommends / Approve</option>
+              <option value="reject">Do Not Advance / Reject</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="iv-feedback-note" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            Interviewer Evaluation Notes *
+          </label>
+          <textarea
+            id="iv-feedback-note"
+            rows={3}
+            required
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            placeholder="Summarize technical skills, communication, and overall impression..."
+            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+          />
+        </div>
+
+        <div className="flex justify-end space-x-3 pt-2">
+          <button type="button" onClick={onClose} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className={`text-white px-6 py-2 rounded-xl text-sm font-semibold ${
+              approved ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'
+            }`}
+          >
+            {saving ? 'Saving...' : approved ? 'Complete & Recommend' : 'Complete & Reject'}
           </button>
         </div>
       </form>
@@ -267,25 +378,33 @@ export const OfferLetterComposerModal: React.FC<{
   onIssue: (payload: {
     title: string;
     department: string;
+    employmentType: string;
     salary: string;
     startDate: string;
+    validUntil: string;
     location: string;
     operatorName: string;
+    additionalTerms: string;
     body: string;
   }) => Promise<void>;
 }> = ({ app, job, currentUser, onClose, onIssue }) => {
   const defaultTitle = job?.title || 'Senior Engineer';
   const defaultDept = job?.department || 'Engineering';
+  const defaultType = job?.type || 'Full-time';
   const defaultSalary = job?.salaryRange || '$135,000 / yr';
   const defaultStart = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const defaultValidUntil = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const defaultLocation = job?.location || 'Remote / Hybrid';
 
   const [jobTitle, setJobTitle] = useState(defaultTitle);
   const [department, setDepartment] = useState(defaultDept);
+  const [employmentType, setEmploymentType] = useState(defaultType);
   const [salary, setSalary] = useState(defaultSalary);
   const [startDate, setStartDate] = useState(defaultStart);
+  const [validUntil, setValidUntil] = useState(defaultValidUntil);
   const [location, setLocation] = useState(defaultLocation);
   const [operatorName, setOperatorName] = useState(currentUser.name);
+  const [additionalTerms, setAdditionalTerms] = useState('Standard company benefits, 90-day probation period, and LMS pre-onboarding completion.');
   const [body, setBody] = useState(() =>
     buildDefaultOfferLetterBody({
       candidateName: app.candidateName,
@@ -327,10 +446,13 @@ export const OfferLetterComposerModal: React.FC<{
       await onIssue({
         title: jobTitle,
         department,
+        employmentType,
         salary,
         startDate,
+        validUntil,
         location,
         operatorName,
+        additionalTerms,
         body,
       });
     } finally {
@@ -347,7 +469,7 @@ export const OfferLetterComposerModal: React.FC<{
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-xl font-bold text-slate-900 flex items-center space-x-2">
             <FileCheck className="w-5 h-5 text-emerald-600" />
-            <span>Step 12: Prepare Formal Offer Letter</span>
+            <span>Prepare Formal Offer Letter</span>
           </h3>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
             <X className="w-5 h-5" />
@@ -392,8 +514,21 @@ export const OfferLetterComposerModal: React.FC<{
             />
           </div>
           <div>
+            <label htmlFor="offer-type" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              Employment Type
+            </label>
+            <input
+              id="offer-type"
+              type="text"
+              required
+              value={employmentType}
+              onChange={(e) => setEmploymentType(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            />
+          </div>
+          <div>
             <label htmlFor="offer-salary" className="block text-xs font-bold text-slate-700 uppercase mb-1">
-              Offered Compensation
+              Compensation
             </label>
             <input
               id="offer-salary"
@@ -424,6 +559,19 @@ export const OfferLetterComposerModal: React.FC<{
             />
           </div>
           <div>
+            <label htmlFor="offer-valid-until" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              Offer Valid Until
+            </label>
+            <input
+              id="offer-valid-until"
+              type="date"
+              required
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            />
+          </div>
+          <div>
             <label htmlFor="offer-loc" className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Work Location
             </label>
@@ -441,7 +589,7 @@ export const OfferLetterComposerModal: React.FC<{
           </div>
           <div>
             <label htmlFor="offer-operator" className="block text-xs font-bold text-slate-700 uppercase mb-1">
-              HR / Issuing Operator Name
+              Issuing HR / Operator Name
             </label>
             <input
               id="offer-operator"
@@ -458,16 +606,29 @@ export const OfferLetterComposerModal: React.FC<{
         </div>
 
         <div>
+          <label htmlFor="offer-terms" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            Additional Terms
+          </label>
+          <textarea
+            id="offer-terms"
+            rows={2}
+            value={additionalTerms}
+            onChange={(e) => setAdditionalTerms(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+          />
+        </div>
+
+        <div>
           <label htmlFor="offer-body" className="block text-xs font-bold text-slate-700 uppercase mb-1">
-            Formal Offer Letter Content
+            Letter Text (Optional Customization)
           </label>
           <textarea
             id="offer-body"
-            rows={10}
+            rows={6}
             required
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-serif leading-relaxed"
+            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 leading-relaxed"
           />
         </div>
 
@@ -496,72 +657,108 @@ export const OfferLetterViewerModal: React.FC<{
   onRespond: (accepted: boolean) => Promise<void>;
 }> = ({ app, isCandidate, onClose, onRespond }) => {
   const letter = app.offerLetter;
+  const issuedDateStr = letter?.issuedAt
+    ? new Date(letter.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const validUntilStr = letter?.validUntil
+    ? new Date(letter.validUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    : '7 days from issuance';
+
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">Official Offer Letter</div>
-            <h3 className="text-xl font-bold text-slate-900">
-              {letter?.jobTitle || 'Position Offer'} — {app.candidateName}
-            </h3>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between">
+          <div className="text-xs text-slate-500 ml-auto">{issuedDateStr}</div>
+          <button type="button" onClick={onClose} aria-label="Close" className="ml-4 text-slate-400 hover:text-slate-600">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {letter ? (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Compensation</div>
-                <div className="font-bold text-emerald-700">{letter.salary}</div>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Start Date</div>
-                <div className="font-bold text-slate-900">{letter.startDate}</div>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Location</div>
-                <div className="font-bold text-slate-900">{letter.location}</div>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Issued By</div>
-                <div className="font-bold text-slate-900">{letter.operatorName}</div>
-              </div>
+          <div className="space-y-5 text-slate-900">
+            <div>
+              <h3 className="text-2xl font-bold text-slate-900 mb-2">Offer of Employment</h3>
+              <p className="text-sm">
+                Dear <strong>{letter.candidateName}</strong>,
+              </p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed font-serif">
-              {letter.body}
+            <p className="text-sm text-slate-700 leading-relaxed">
+              We are delighted to offer you the position of <strong>{letter.jobTitle}</strong> in the{' '}
+              <strong>{letter.department}</strong> department, following your successful interviews.
+            </p>
+
+            <div className="grid grid-cols-2 gap-y-3 gap-x-6 py-2 text-sm border-y border-slate-100">
+              <div className="font-semibold text-slate-800">Position</div>
+              <div className="text-slate-700">{letter.jobTitle}</div>
+
+              <div className="font-semibold text-slate-800">Employment type</div>
+              <div className="text-slate-700">{letter.employmentType || 'Full-time'}</div>
+
+              <div className="font-semibold text-slate-800">Location</div>
+              <div className="text-slate-700">{letter.location}</div>
+
+              <div className="font-semibold text-slate-800">Start date</div>
+              <div className="text-slate-700">{formatLongDate(letter.startDate)}</div>
+
+              <div className="font-semibold text-slate-800">Compensation</div>
+              <div className="text-slate-700 font-medium">{letter.salary}</div>
             </div>
-          </>
+
+            {letter.additionalTerms && (
+              <div className="space-y-1 text-sm">
+                <div className="font-semibold text-slate-800">Additional terms</div>
+                <p className="text-slate-700 whitespace-pre-wrap">{letter.additionalTerms}</p>
+              </div>
+            )}
+
+            <p className="text-sm text-slate-700">
+              This offer is valid until <strong>{validUntilStr}</strong>. Please confirm your decision through the portal.
+            </p>
+
+            <div className="text-sm text-slate-800 space-y-0.5 pt-2">
+              <div>Sincerely,</div>
+              <div className="font-medium">{letter.operatorName}</div>
+              <div className="text-slate-600">Human Resources</div>
+            </div>
+          </div>
         ) : (
           <p className="text-sm text-slate-600">Formal offer letter issued for {app.candidateName}.</p>
         )}
 
-        <div className="flex flex-wrap justify-end gap-3 pt-2 border-t border-slate-100">
-          <button type="button" onClick={onClose} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-3 border-t border-slate-100">
+          {app.offerAccepted ? (
+            <span className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+              Offer accepted
+            </span>
+          ) : app.status === 'OfferDeclined' ? (
+            <span className="bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+              Offer declined
+            </span>
+          ) : (
+            isCandidate &&
+            app.offerIssued && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onRespond(false)}
+                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-5 py-2 rounded-lg text-sm font-semibold"
+                >
+                  Decline Offer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRespond(true)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg text-sm font-semibold shadow"
+                >
+                  Accept Offer & Onboard
+                </button>
+              </>
+            )
+          )}
+          <button type="button" onClick={onClose} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium ml-auto">
             Close
           </button>
-          {isCandidate && app.offerIssued && !app.offerAccepted && app.status !== 'OfferDeclined' && (
-            <>
-              <button
-                type="button"
-                onClick={() => onRespond(false)}
-                className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-5 py-2 rounded-xl text-sm font-semibold"
-              >
-                Decline Offer
-              </button>
-              <button
-                type="button"
-                onClick={() => onRespond(true)}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
-              >
-                Accept Offer & Onboard
-              </button>
-            </>
-          )}
         </div>
       </div>
     </div>

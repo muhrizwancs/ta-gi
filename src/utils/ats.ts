@@ -1,10 +1,11 @@
-import { NotificationItem } from '../types';
+import { AtsBreakdown, NotificationItem } from '../types';
 
 export interface AtsEvaluationResult {
   score: number;
   passed: boolean;
   status: 'AiPassed' | 'AiRejected';
   feedback: string;
+  breakdown: AtsBreakdown;
 }
 
 export function evaluateResumeAgainstJob(
@@ -16,25 +17,54 @@ export function evaluateResumeAgainstJob(
   const lower = cleanResume.toLowerCase();
   const minScore = Number(job.minAiScore) || 70;
 
+  const explicitSkills = Array.isArray(job.skills)
+    ? job.skills.map((s) => s.trim()).filter(Boolean)
+    : [];
+
   if (!cleanResume) {
     return {
       score: 20,
       passed: false,
       status: 'AiRejected',
       feedback: `No readable CV text found. Minimum required ATS score is ${minScore}%. Evaluated via ${providerLabel}.`,
+      breakdown: {
+        skillsPct: 0,
+        experiencePct: 0,
+        educationPct: 0,
+        relevancePct: 0,
+        matchedSkills: [],
+        missingSkills: explicitSkills,
+        totalRequired: explicitSkills.length,
+      },
     };
   }
 
   // Extract meaningful keywords from job title, requirements & skills
-  const skillsText = Array.isArray(job.skills) ? job.skills.join(' ') : '';
+  const skillsText = explicitSkills.join(' ');
   const rawTokens = `${job.title} ${job.requirements} ${skillsText}`
     .toLowerCase()
     .split(/[^a-z0-9.#+]+/)
-    .filter((w) => w.length >= 2 && !['and', 'the', 'with', 'for', 'years', 'experience', 'in', 'to', 'of', 'or'].includes(w));
+    .filter(
+      (w) =>
+        w.length >= 2 &&
+        !/^\d+\+?$/.test(w) &&
+        !['and', 'the', 'with', 'for', 'years', 'experience', 'in', 'to', 'of', 'or'].includes(w)
+    );
 
   const uniqueKeywords = Array.from(new Set(rawTokens));
   const matchedKeywords = uniqueKeywords.filter((kw) => lower.includes(kw));
+  const missingKeywords = uniqueKeywords.filter((kw) => !lower.includes(kw));
   const matchRatio = uniqueKeywords.length > 0 ? matchedKeywords.length / uniqueKeywords.length : 0;
+
+  const skillPool = explicitSkills.length > 0 ? explicitSkills : uniqueKeywords.slice(0, 6);
+  const matchedSkills = skillPool.filter((sk) => lower.includes(sk.toLowerCase()));
+  const missingSkills = skillPool.filter((sk) => !lower.includes(sk.toLowerCase()));
+  const skillsPct = skillPool.length > 0 ? Math.round((matchedSkills.length / skillPool.length) * 100) : Math.round(matchRatio * 100);
+  const hasExp = /\b(\d+\+?\s*(years?|yrs?)|senior|lead|engineer|manager|built|developed|led)\b/i.test(cleanResume);
+  const hasEdu = /\b(bachelor|master|phd|bs|ms|b\.s\.|m\.s\.|degree|university|computer science|engineering)\b/i.test(cleanResume);
+  const experiencePct = hasExp ? Math.min(100, Math.max(55, Math.round(50 + matchRatio * 50))) : Math.round(matchRatio * 50);
+  const educationPct = hasEdu ? 90 : 40;
+  const relevancePct = Math.round(matchRatio * 100);
 
   let score = Math.round(30 + matchRatio * 65);
   if (cleanResume.length >= 120 && matchedKeywords.length >= 2) {
@@ -46,14 +76,23 @@ export function evaluateResumeAgainstJob(
 
   const passed = score >= minScore;
   const feedback = passed
-    ? `ATS Screening Passed (${score}% >= ${minScore}%). Matched skills: ${matchedKeywords.slice(0, 6).join(', ') || 'core profile'}. Evaluated via ${providerLabel}.`
-    : `ATS Screening Rejected (${score}% < ${minScore}%). Missing key requirements from "${job.title}". Evaluated via ${providerLabel}.`;
+    ? `Matched ${matchedSkills.length} of ${skillPool.length} required skills; job keyword coverage ${relevancePct}%. (${providerLabel})`
+    : `Matched ${matchedSkills.length} of ${skillPool.length} required skills; missing key requirements (${missingSkills.slice(0, 4).join(', ') || missingKeywords.slice(0, 4).join(', ')}). (${providerLabel})`;
 
   return {
     score,
     passed,
     status: passed ? 'AiPassed' : 'AiRejected',
     feedback,
+    breakdown: {
+      skillsPct,
+      experiencePct,
+      educationPct,
+      relevancePct,
+      matchedSkills,
+      missingSkills: missingSkills.length > 0 ? missingSkills : missingKeywords.slice(0, 5),
+      totalRequired: skillPool.length,
+    },
   };
 }
 

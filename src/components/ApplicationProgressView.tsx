@@ -1,119 +1,185 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
-  CheckCircle2,
-  Clock,
-  FileCheck,
-  FileText,
-  MapPin,
+  Check,
+  Download,
+  Play,
+  RefreshCw,
   ShieldAlert,
-  UserCheck,
-  XCircle,
+  Video,
+  X,
 } from 'lucide-react';
-import { Application, Job, RoleDefinition, User } from '../types';
+import { Application, Job, Quiz, RoleDefinition, User } from '../types';
 import { hasPermission } from '../utils/rbac';
+import { evaluateResumeAgainstJob } from '../utils/ats';
 import { buildApplicationStepProgress } from '../utils/workflow';
+import { formatShortDate, getApplicationStageBadge } from '../utils/datatable';
 
 interface ApplicationProgressViewProps {
   application: Application;
   job?: Job;
+  quiz?: Quiz;
   currentUser: User;
   roles: RoleDefinition[];
   onBack: () => void;
+  onStartQuiz: () => void;
+  onStartVideo: () => void;
+  onManualAtsDecision: (proceed: boolean, reason: string) => Promise<void>;
+  onTaReview: (approved: boolean, notes: string) => Promise<void>;
   onOpenScheduleInterview: (stage: 'TA' | 'HiringDepartment') => void;
-  onConfirmInterview: (stage: 'TA' | 'HiringDepartment') => void;
+  onConfirmInterview: (stage: 'TA' | 'HiringDepartment') => Promise<void>;
   onOpenNegotiateInterview: (stage: 'TA' | 'HiringDepartment') => void;
-  onCompleteInterview: (stage: 'TA' | 'HiringDepartment', approved: boolean) => void;
+  onOpenCompleteInterview: (stage: 'TA' | 'HiringDepartment') => void;
+  onForwardToHr: () => Promise<void>;
   onOpenOfferComposer: () => void;
-  onRespondOffer: (accepted: boolean) => void;
+  onOpenOfferViewer: () => void;
+  onRespondOffer: (accepted: boolean) => Promise<void>;
+  onRecalculateAts: () => Promise<void>;
   onOpenOverride: () => void;
+  onAddInternalNote: (text: string) => Promise<void>;
+  onOpenLms?: () => void;
 }
 
 export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = ({
   application,
   job,
+  quiz,
   currentUser,
   roles,
   onBack,
+  onStartQuiz,
+  onStartVideo,
+  onManualAtsDecision,
+  onTaReview,
   onOpenScheduleInterview,
   onConfirmInterview,
   onOpenNegotiateInterview,
-  onCompleteInterview,
+  onOpenCompleteInterview,
+  onForwardToHr,
   onOpenOfferComposer,
-  onRespondOffer,
+  onOpenOfferViewer,
+  onRecalculateAts,
   onOpenOverride,
+  onAddInternalNote,
+  onOpenLms,
 }) => {
+  const [noteInput, setNoteInput] = useState('');
+  const [addingNote, setAddingNote] = useState(false);
+  const [manualReason, setManualReason] = useState('');
+  const [showResumeText, setShowResumeText] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
+
   const steps = buildApplicationStepProgress(application, job);
   const canReview = hasPermission(currentUser, roles, 'review_applications');
   const canIssueOffer = hasPermission(currentUser, roles, 'issue_offers');
   const canOverride = hasPermission(currentUser, roles, 'override_ats');
   const isCandidate = currentUser.role === 'Candidate';
 
-  const renderInterviewCard = (
-    title: string,
+  const stageBadge = getApplicationStageBadge(application.status, application.currentStep);
+  const minRequired = job?.minAiScore ?? 70;
+  const atsPassed = application.status !== 'AiRejected' && application.aiScore >= minRequired;
+
+  // Compute live ATS breakdown if stored breakdown is missing (e.g., seeded record)
+  const fallbackEval = evaluateResumeAgainstJob(
+    application.resumeText || '',
+    job || { title: 'Job Opening', requirements: '', skills: [], minAiScore: minRequired },
+    'ATS Engine'
+  );
+  const breakdown = application.aiBreakdown || fallbackEval.breakdown;
+
+  const badgeToneClass =
+    stageBadge.tone === 'green'
+      ? 'bg-emerald-600 text-white'
+      : stageBadge.tone === 'red'
+      ? 'bg-rose-600 text-white'
+      : stageBadge.tone === 'amber'
+      ? 'bg-amber-600 text-white'
+      : stageBadge.tone === 'blue'
+      ? 'bg-blue-600 text-white'
+      : 'bg-slate-600 text-white';
+
+  const handleRecalc = async () => {
+    setRecalculating(true);
+    try {
+      await onRecalculateAts();
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteInput.trim()) return;
+    setAddingNote(true);
+    try {
+      await onAddInternalNote(noteInput.trim());
+      setNoteInput('');
+    } finally {
+      setAddingNote(false);
+    }
+  };
+
+  const renderInterviewRow = (
+    heading: string,
     stage: 'TA' | 'HiringDepartment',
     iv: any,
-    canScheduleNow: boolean
+    canManageStage: boolean
   ) => {
-    const hasDetails = iv && (iv.date || iv.location);
-    return (
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-bold text-slate-900 text-sm flex items-center space-x-2">
-            <Calendar className="w-4 h-4 text-blue-600" />
-            <span>{title}</span>
-          </div>
-          {iv?.status && (
-            <span
-              className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
-                iv.status === 'Completed' || iv.status === 'Confirmed'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : iv.status === 'RescheduleRequested'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : 'bg-blue-50 text-blue-700 border-blue-200'
-              }`}
-            >
-              {iv.status}
-            </span>
-          )}
-        </div>
+    const hasDetails = Boolean(iv && (iv.date || iv.location));
+    const statusLabel = iv?.status || 'Not scheduled';
+    const statusBadgeClass =
+      iv?.status === 'Completed' || iv?.status === 'Confirmed'
+        ? 'bg-emerald-600 text-white'
+        : iv?.status === 'RescheduleRequested'
+        ? 'bg-amber-600 text-white'
+        : iv?.status === 'Scheduled'
+        ? 'bg-blue-600 text-white'
+        : 'bg-slate-200 text-slate-700';
 
-        {hasDetails ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700 bg-white p-3 rounded-lg border border-slate-200">
-            <div className="flex items-center space-x-1.5">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <span><strong>Date:</strong> {iv.date}</span>
+    return (
+      <div className="space-y-2.5 pt-3 first:pt-0 border-t first:border-t-0 border-slate-100">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-bold text-slate-900">
+              {heading} · {iv?.location?.toLowerCase().includes('zoom') || iv?.location?.toLowerCase().includes('http') ? 'Virtual' : 'Onsite'}
             </div>
-            <div className="flex items-center space-x-1.5">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <span><strong>Time:</strong> {iv.time || 'TBD'}</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <MapPin className="w-3.5 h-3.5 text-slate-400" />
-              <span><strong>Location:</strong> {iv.location || 'Video / HQ'}</span>
-            </div>
-            {iv.interviewer && (
-              <div className="sm:col-span-3 text-slate-600">
-                <strong>Interviewer:</strong> {iv.interviewer} {iv.notes ? `• ${iv.notes}` : ''}
+            {hasDetails ? (
+              <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                {formatShortDate(iv.date)} {iv.time || ''} · {iv.location}
               </div>
+            ) : (
+              <div className="text-xs text-slate-500 mt-0.5">Not scheduled yet.</div>
             )}
           </div>
-        ) : (
-          <p className="text-xs text-slate-500">Not scheduled yet.</p>
+          <span className={`px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${statusBadgeClass}`}>
+            {statusLabel}
+          </span>
+        </div>
+
+        {iv?.status === 'Completed' && (
+          <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-xs space-y-1">
+            <div className="font-semibold text-slate-800">
+              {iv.reviewerName || iv.interviewer || 'Interviewer'} · rating {iv.rating || 4}/5 ·{' '}
+              <span className={(stage === 'TA' ? iv.recommended !== false : iv.approved !== false) ? 'text-emerald-700' : 'text-rose-700'}>
+                {(stage === 'TA' ? iv.recommended !== false : iv.approved !== false) ? 'Recommends' : 'Not Recommended'}
+              </span>
+            </div>
+            {iv.feedback && <div className="text-slate-600">{iv.feedback}</div>}
+          </div>
         )}
 
         {iv?.status === 'RescheduleRequested' && (
           <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3 text-xs space-y-1">
-            <div className="font-bold">Candidate Availability / Reschedule Request:</div>
+            <div className="font-semibold">Candidate Availability / Reschedule Proposal</div>
             <div>
-              Proposed Slot: <strong>{iv.proposedDate || 'Flexible'}</strong> at{' '}
-              <strong>{iv.proposedTime || 'Flexible'}</strong>
+              Proposed: <strong>{iv.proposedDate || 'Flexible'}</strong> at <strong>{iv.proposedTime || 'Flexible'}</strong>
             </div>
             {iv.candidateNote && <div>Note: {iv.candidateNote}</div>}
           </div>
         )}
 
+        {/* Action buttons inside interview section */}
         <div className="flex flex-wrap gap-2">
           {isCandidate && iv && (iv.status === 'Scheduled' || iv.status === 'Confirmed') && (
             <>
@@ -136,22 +202,22 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             </>
           )}
 
-          {canReview && canScheduleNow && iv?.status !== 'Completed' && (
+          {canReview && canManageStage && iv?.status !== 'Completed' && (
             <>
               <button
                 type="button"
                 onClick={() => onOpenScheduleInterview(stage)}
-                className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-semibold"
               >
                 {hasDetails ? 'Update Date / Time / Location' : `Schedule ${stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview`}
               </button>
               {hasDetails && (
                 <button
                   type="button"
-                  onClick={() => onCompleteInterview(stage, true)}
+                  onClick={() => onOpenCompleteInterview(stage)}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
                 >
-                  Mark Completed & Approve
+                  Complete & Rate Interview
                 </button>
               )}
             </>
@@ -161,252 +227,583 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
     );
   };
 
+  const reversedHistory = [...application.history].reverse();
+
+  const stepCircleColor = (stepNum: number, state: string) => {
+    if (state === 'rejected') return 'bg-rose-600 text-white';
+    if (state === 'completed') {
+      const palette = [
+        'bg-slate-900 text-white',
+        'bg-blue-600 text-white',
+        'bg-teal-600 text-white',
+        'bg-purple-600 text-white',
+        'bg-amber-600 text-white',
+        'bg-orange-600 text-white',
+        'bg-slate-800 text-white',
+        'bg-blue-600 text-white',
+        'bg-emerald-600 text-white',
+        'bg-indigo-600 text-white',
+        'bg-amber-700 text-white',
+        'bg-teal-600 text-white',
+        'bg-emerald-600 text-white',
+      ];
+      return palette[(stepNum - 1) % palette.length];
+    }
+    if (state === 'current') return 'bg-white border-2 border-blue-600 text-blue-700';
+    return 'bg-white border border-slate-300 text-slate-500';
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-5">
+      {/* Top Application Breadcrumb / Summary Header */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start space-x-3">
           <button
             type="button"
             onClick={onBack}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-xl mt-0.5"
+            className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-lg mt-0.5 shrink-0"
             aria-label="Back to Applications"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-2xl font-bold text-slate-900">{application.candidateName}</h2>
-              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
-                {job?.title || 'Job Opening'}
-              </span>
-              <span className="bg-slate-100 text-slate-700 border border-slate-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
-                Step {application.currentStep} of 13 • {application.status}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-xl font-bold text-slate-900">{application.candidateName}</h2>
+              <span className={`px-2.5 py-0.5 rounded text-xs font-semibold ${badgeToneClass}`}>
+                {stageBadge.label}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              {application.candidateEmail} • Applied {new Date(application.createdAt).toLocaleString()}
+              {application.candidateEmail} · {job?.title || 'Job Opening'} ({job?.department || 'Department'}) · Applied {formatShortDate(application.createdAt)}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
-          {canOverride && (
-            <button
-              type="button"
-              onClick={onOpenOverride}
-              className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Override ATS Score</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onBack}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-semibold"
-          >
-            Back to List
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 self-start md:self-auto"
+        >
+          Back to Applications
+        </button>
       </div>
 
-      {/* 13-Step Visual Journey Checklist (Ticks & Crosses) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-        <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-          <UserCheck className="w-5 h-5 text-blue-600" />
-          <span>Hiring Journey Progress (Steps 1–13)</span>
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {steps.map((s) => (
-            <div
-              key={s.step}
-              className={`p-3.5 rounded-xl border flex items-start space-x-3 ${
-                s.state === 'completed'
-                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-                  : s.state === 'rejected'
-                  ? 'bg-rose-50 border-rose-200 text-rose-950'
-                  : s.state === 'current'
-                  ? 'bg-blue-50 border-blue-300 text-blue-950 ring-1 ring-blue-200'
-                  : 'bg-slate-50 border-slate-200 text-slate-500'
-              }`}
-            >
-              <div className="mt-0.5 shrink-0">
-                {s.state === 'completed' ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                ) : s.state === 'rejected' ? (
-                  <XCircle className="w-5 h-5 text-rose-600" />
-                ) : s.state === 'current' ? (
-                  <Clock className="w-5 h-5 text-blue-600" />
-                ) : (
-                  <div className="w-5 h-5 rounded-full border-2 border-slate-300" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold">
-                  Step {s.step}: {s.label}
-                </div>
-                <div className="text-[11px] opacity-85 mt-0.5 break-words">{s.detail}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* CV & ATS Evaluation Details + Interviews */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-              <FileText className="w-5 h-5 text-purple-600" />
-              <span>CV Upload & ATS Screening</span>
-            </h3>
-            <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-              ATS Score: {application.aiScore}%
-            </span>
-          </div>
-
-          {application.cvFileName && (
-            <div className="flex items-center space-x-2 text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-xl font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Uploaded CV File: {application.cvFileName}</span>
-            </div>
-          )}
-
-          <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 p-3 rounded-xl">
-            <strong>ATS Feedback:</strong> {application.aiFeedback}
-          </div>
-
-          <div>
-            <div className="text-xs font-bold text-slate-700 uppercase mb-1">Extracted / Submitted CV Content</div>
-            <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-40 overflow-y-auto whitespace-pre-wrap">
-              {application.resumeText}
-            </div>
-          </div>
-        </div>
-
-        {/* Interview Scheduling & Negotiation Panel */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-            <Calendar className="w-5 h-5 text-blue-600" />
-            <span>Interview Schedule & Availability</span>
-          </h3>
-
-          {renderInterviewCard(
-            'Step 8: Talent Acquisition Interview',
-            'TA',
-            application.taInterview,
-            application.currentStep >= 7
-          )}
-
-          {renderInterviewCard(
-            'Step 9: Hiring Department Interview',
-            'HiringDepartment',
-            application.hiringInterview,
-            application.currentStep >= 8
-          )}
-        </div>
-      </div>
-
-      {/* Formal Offer Letter Section */}
-      {(application.forwardToHr || application.offerIssued) && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-              <FileCheck className="w-5 h-5 text-emerald-600" />
-              <span>Step 12–13: Formal Offer Letter</span>
-            </h3>
-            {application.forwardToHr && !application.offerIssued && canIssueOffer && (
-              <button
-                type="button"
-                onClick={onOpenOfferComposer}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow"
-              >
-                Prepare & Issue Formal Offer Letter
-              </button>
-            )}
-          </div>
-
-          {application.offerLetter ? (
-            <div className="bg-slate-50 border border-slate-300 rounded-2xl p-6 space-y-4">
-              <div className="flex flex-wrap justify-between items-start gap-2 border-b border-slate-200 pb-4">
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-blue-700">Official Employment Offer</div>
-                  <div className="text-lg font-extrabold text-slate-900">{application.offerLetter.jobTitle}</div>
-                  <div className="text-xs text-slate-600">
-                    Prepared for <strong>{application.offerLetter.candidateName}</strong> ({application.offerLetter.candidateEmail})
+      {/* Main 2-Column Layout matching Reference Screenshots */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN: Actionable Cards & Detailed Records */}
+        <div className="lg:col-span-8 space-y-5">
+          {/* Candidate Next Step Card (Only shown to Candidates when they have an active next step!) */}
+          {isCandidate && (
+            <>
+              {application.currentStep === 4 && atsPassed && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">Next Step: Online Quiz Assessment</div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Your CV passed ATS screening ({application.aiScore}%). Complete the online quiz to advance to Step 6.
+                    </p>
                   </div>
-                </div>
-                <div className="text-right text-xs text-slate-600">
-                  <div><strong>Issued By:</strong> {application.offerLetter.operatorName}</div>
-                  <div><strong>Date:</strong> {new Date(application.offerLetter.issuedAt).toLocaleDateString()}</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
-                  <div className="text-slate-500">Department</div>
-                  <div className="font-bold text-slate-900">{application.offerLetter.department}</div>
-                </div>
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
-                  <div className="text-slate-500">Compensation</div>
-                  <div className="font-bold text-emerald-700">{application.offerLetter.salary}</div>
-                </div>
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
-                  <div className="text-slate-500">Start Date</div>
-                  <div className="font-bold text-slate-900">{application.offerLetter.startDate}</div>
-                </div>
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
-                  <div className="text-slate-500">Work Location</div>
-                  <div className="font-bold text-slate-900">{application.offerLetter.location}</div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-xl p-5 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed font-serif">
-                {application.offerLetter.body}
-              </div>
-
-              {application.offerIssued && !application.offerAccepted && application.status !== 'OfferDeclined' && isCandidate && (
-                <div className="flex flex-wrap justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => onRespondOffer(false)}
-                    className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-5 py-2.5 rounded-xl text-xs font-semibold"
+                    onClick={onStartQuiz}
+                    className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center space-x-1.5"
                   >
-                    Decline Offer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRespondOffer(true)}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow"
-                  >
-                    Accept Formal Offer & Complete Onboarding
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Start Online Quiz</span>
                   </button>
                 </div>
               )}
+
+              {application.currentStep === 4 && !atsPassed && (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-5">
+                  <div className="text-sm font-bold text-rose-900">Not Qualified at Resume Screening</div>
+                  <p className="text-xs text-rose-700 mt-0.5">
+                    Your CV scored {application.aiScore}% (minimum required {minRequired}%). An administrator can review or override this decision.
+                  </p>
+                </div>
+              )}
+
+              {application.currentStep === 5 && application.status === 'QuizPassed' && !application.videoUrl && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">Next Step: Record Video Submission</div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      You passed the online quiz ({application.quizScore}%). Record your 30–60s video introduction to proceed.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onStartVideo}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center space-x-1.5"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    <span>Record Video</span>
+                  </button>
+                </div>
+              )}
+
+              {application.lmsEnrolled && onOpenLms && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-emerald-950">Pre-Onboarding Learning Portal Unlocked</div>
+                    <p className="text-xs text-emerald-800">You have access to your onboarding training modules.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenLms}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    Open LMS
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Staff Contextual Decision Bar (When Admin/Staff has a decision to take at Step 4 Rejection or Step 6 Video or Step 9 Final Approval) */}
+          {!isCandidate && canReview && application.currentStep === 4 && !atsPassed && (
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+              <div className="text-sm font-bold text-slate-900">Manual TA Decision (ATS Below Threshold)</div>
+              <p className="text-xs text-slate-600">
+                Candidate scored {application.aiScore}% (required {minRequired}%). You can manually allow this candidate to proceed to Step 5 Online Quiz.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={manualReason}
+                  onChange={(e) => setManualReason(e.target.value)}
+                  placeholder="Optional decision note or referral..."
+                  className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => onManualAtsDecision(true, manualReason)}
+                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
+                >
+                  Approve to Proceed (Online Quiz)
+                </button>
+              </div>
             </div>
-          ) : (
-            <p className="text-xs text-slate-500">
-              Candidate is forwarded to HR and enrolled in LMS. HR can now prepare and issue the formal offer letter.
+          )}
+
+          {/* 1. Interviews Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Interviews</h3>
+
+            {renderInterviewRow(
+              'Talent Acquisition interview',
+              'TA',
+              application.taInterview,
+              application.currentStep >= 7
+            )}
+
+            {renderInterviewRow(
+              'Hiring department interview',
+              'HiringDepartment',
+              application.hiringInterview,
+              application.currentStep >= 8
+            )}
+          </div>
+
+          {/* 2. Resume & AI evaluation Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-lg font-bold text-slate-900">Resume & AI evaluation</h3>
+              <a
+                href={`/api/applications/${application.id}/cv`}
+                download
+                className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download CV ({application.cvFileName || `${application.candidateName.replace(/\s+/g, '_')}_CV.txt`})</span>
+              </a>
+            </div>
+
+            <div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-normal text-slate-900 tabular-nums">
+                  {Number(application.aiScore).toFixed(2)}%
+                </span>
+                <span className="text-sm text-slate-500 tabular-nums">
+                  match · required {Number(minRequired).toFixed(2)}%
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-1">{application.aiFeedback}</p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1 text-xs">
+              <div>
+                <div className="font-semibold text-slate-800">Skills</div>
+                <div className="text-slate-700 tabular-nums mt-0.5">
+                  {breakdown.skillsPct !== null ? `${breakdown.skillsPct}%` : '—%'}
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-slate-800">Experience</div>
+                <div className="text-slate-700 tabular-nums mt-0.5">
+                  {breakdown.experiencePct !== null ? `${breakdown.experiencePct}%` : '—%'}
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-slate-800">Education</div>
+                <div className="text-slate-700 tabular-nums mt-0.5">
+                  {breakdown.educationPct !== null ? `${breakdown.educationPct}%` : '—%'}
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-slate-800">Job relevance</div>
+                <div className="text-slate-700 tabular-nums mt-0.5">
+                  {breakdown.relevancePct !== null ? `${breakdown.relevancePct}%` : '—%'}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 text-xs">
+              <div>
+                <div className="font-semibold text-emerald-700">Matched skills</div>
+                <div className="text-slate-700 mt-0.5">
+                  {breakdown.matchedSkills.length > 0 ? breakdown.matchedSkills.join(', ') : '—'}
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-amber-600">Missing or insufficient evidence</div>
+                <div className="text-slate-700 mt-0.5">
+                  {breakdown.missingSkills.length > 0 ? breakdown.missingSkills.join(', ') : 'None'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {!isCandidate && (
+                <button
+                  type="button"
+                  disabled={recalculating}
+                  onClick={handleRecalc}
+                  className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${recalculating ? 'animate-spin' : ''}`} />
+                  <span>{recalculating ? 'Recalculating...' : 'Recalculate ATS score'}</span>
+                </button>
+              )}
+
+              {canOverride && (
+                <button
+                  type="button"
+                  onClick={onOpenOverride}
+                  className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Override ATS score</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowResumeText((prev) => !prev)}
+                className="text-xs text-slate-600 hover:text-slate-900 underline ml-auto"
+              >
+                {showResumeText ? 'Hide CV text' : 'View extracted CV text'}
+              </button>
+            </div>
+
+            {showResumeText && (
+              <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-48 overflow-y-auto whitespace-pre-wrap">
+                {application.resumeText}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Online quiz Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-lg font-bold text-slate-900">Online quiz</h3>
+              {isCandidate && application.currentStep === 4 && atsPassed && (
+                <button
+                  type="button"
+                  onClick={onStartQuiz}
+                  className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                >
+                  Start Quiz
+                </button>
+              )}
+            </div>
+
+            {application.quizScore !== null ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
+                <span>{quiz?.title || 'Assessment'}:</span>
+                <span className="font-medium tabular-nums">{application.quizScore}%</span>
+                <span
+                  className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                    application.quizScore >= (quiz?.passingScore || 70)
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-rose-600 text-white'
+                  }`}
+                >
+                  {application.quizScore >= (quiz?.passingScore || 70) ? 'Passed' : 'Failed'}
+                </span>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  (pass mark {(quiz?.passingScore || 70).toFixed(2)}%)
+                </span>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">
+                {quiz ? `${quiz.title} (pass mark ${quiz.passingScore.toFixed(2)}%) — Not attempted yet.` : 'Not attempted yet.'}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Video Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-lg font-bold text-slate-900">
+                Video {application.videoDurationSec ? `(${application.videoDurationSec} s)` : ''}
+              </h3>
+              {isCandidate && application.currentStep === 5 && application.status === 'QuizPassed' && !application.videoUrl && (
+                <button
+                  type="button"
+                  onClick={onStartVideo}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                >
+                  Record Video
+                </button>
+              )}
+            </div>
+
+            <p className="text-xs text-slate-600">
+              Instruction: Please introduce yourself and tell us why you are a good fit for this role.
             </p>
+
+            {application.videoUrl ? (
+              <div className="space-y-3">
+                <div className="bg-slate-900 text-slate-200 rounded-lg h-44 flex flex-col items-center justify-center space-y-2 border border-slate-800">
+                  <Video className="w-8 h-8 text-slate-400" />
+                  <div className="text-xs font-medium">{application.videoUrl}</div>
+                  <div className="text-[11px] text-slate-400">Recorded candidate introduction</div>
+                </div>
+
+                {application.videoReview ? (
+                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-slate-800">
+                      {application.videoReview.reviewerName || 'Talent Acquisition'}:{' '}
+                    </span>
+                    <span className={application.videoReview.approved !== false ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                      {application.videoReview.approved !== false ? 'Approved' : 'Not Selected'}
+                    </span>
+                  </div>
+                ) : (
+                  !isCandidate && canReview && application.currentStep === 6 && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onTaReview(true, 'Video reviewed and approved for TA interview')}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                      >
+                        Approve Video & Advance to TA Interview
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTaReview(false, 'Not selected after video review')}
+                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">No video submitted yet.</div>
+            )}
+          </div>
+
+          {/* 5. Final approval Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-slate-900">Final approval:</div>
+              {!isCandidate && canReview && application.currentStep === 9 && !application.forwardToHr && (
+                <button
+                  type="button"
+                  onClick={onForwardToHr}
+                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
+                >
+                  Grant Final Approval & Forward to HR (LMS)
+                </button>
+              )}
+            </div>
+            <div className="text-sm text-slate-700">
+              {application.finalApproval
+                ? `Approved by ${application.finalApproval.approvedBy} on ${formatShortDate(application.finalApproval.approvedAt)}`
+                : application.forwardToHr
+                ? 'Approved and forwarded to HR & LMS'
+                : 'Pending Hiring Department & Final Approval'}
+            </div>
+          </div>
+
+          {/* 6. Offer letter Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-lg font-bold text-slate-900">Offer letter</h3>
+              {!isCandidate && canIssueOffer && application.forwardToHr && !application.offerIssued && (
+                <button
+                  type="button"
+                  onClick={onOpenOfferComposer}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
+                >
+                  Prepare & Issue Offer Letter
+                </button>
+              )}
+            </div>
+
+            {application.offerIssued && application.offerLetter ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
+                  <span>{application.offerLetter.jobTitle}</span>
+                  <span>·</span>
+                  <span>starts {formatShortDate(application.offerLetter.startDate)}</span>
+                  <span>·</span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                      application.offerAccepted
+                        ? 'bg-emerald-600 text-white'
+                        : application.status === 'OfferDeclined'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-blue-600 text-white'
+                    }`}
+                  >
+                    {application.offerAccepted ? 'Accepted' : application.status === 'OfferDeclined' ? 'Declined' : 'Issued'}
+                  </span>
+                </div>
+                {application.offerLetter.validUntil && (
+                  <div className="text-xs text-slate-500">
+                    Valid until {formatShortDate(application.offerLetter.validUntil)}
+                  </div>
+                )}
+                <div>
+                  <button
+                    type="button"
+                    onClick={onOpenOfferViewer}
+                    className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3.5 py-1.5 rounded-lg text-xs font-medium"
+                  >
+                    View letter
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">
+                {application.forwardToHr
+                  ? 'Candidate is forwarded to HR. Offer letter can now be prepared.'
+                  : 'Offer letter will be prepared after Final Approval & HR handoff.'}
+              </div>
+            )}
+          </div>
+
+          {/* 7. Internal notes Card (Admin/Staff ONLY — never shown to Candidate!) */}
+          {!isCandidate && (
+            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
+              <div className="text-sm font-bold text-slate-900">
+                Internal notes <span className="font-normal text-slate-500">(never shown to the candidate)</span>
+              </div>
+
+              <form onSubmit={handleSaveNote} className="flex gap-2">
+                <input
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Add a note"
+                  aria-label="Add internal note"
+                  className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  type="submit"
+                  disabled={addingNote || !noteInput.trim()}
+                  className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </form>
+
+              {Array.isArray(application.internalNotes) && application.internalNotes.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {application.internalNotes.map((note) => (
+                    <div key={note.id} className="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-xs space-y-0.5">
+                      <div className="flex items-center justify-between text-slate-500">
+                        <span className="font-semibold text-slate-800">{note.authorName}</span>
+                        <span>{formatShortDate(note.createdAt)}</span>
+                      </div>
+                      <div className="text-slate-700">{note.text}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
-      )}
 
-      {/* Chronological Audit Timeline */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-3">
-        <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Audit History Log</h3>
-        <div className="space-y-2">
-          {application.history.map((h, i) => (
-            <div key={i} className="flex items-start justify-between text-xs bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5">
-              <div>
-                <span className="font-bold text-blue-700 mr-2">Step {h.step}:</span>
-                <span className="text-slate-800">{h.title}</span>
-              </div>
-              <span className="text-slate-400 shrink-0 ml-3">{new Date(h.timestamp).toLocaleString()}</span>
+        {/* RIGHT SIDEBAR: Pipeline (13 Steps) & History */}
+        <div className="lg:col-span-4 space-y-5">
+          {/* Pipeline Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Pipeline</h3>
+            <div className="relative space-y-4">
+              {steps.map((s, idx) => {
+                const isLast = idx === steps.length - 1;
+                return (
+                  <div key={s.step} className="relative flex items-start space-x-3">
+                    {!isLast && (
+                      <div className="absolute left-3.5 top-7 bottom-[-16px] w-px bg-slate-200" aria-hidden="true" />
+                    )}
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold relative z-10 ${stepCircleColor(
+                        s.step,
+                        s.state
+                      )}`}
+                    >
+                      {s.state === 'completed' ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : s.state === 'rejected' ? (
+                        <X className="w-3.5 h-3.5" />
+                      ) : (
+                        <span className="tabular-nums">{s.step}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0 pt-0.5">
+                      <div className="text-xs font-bold text-slate-900 leading-snug">{s.label}</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">{s.actor}</div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          </div>
+
+          {/* History Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
+            <h3 className="text-lg font-bold text-slate-900">History</h3>
+            <div className="divide-y divide-slate-100">
+              {reversedHistory.map((h, i) => {
+                const d = new Date(h.timestamp);
+                const dateLabel = Number.isNaN(d.getTime())
+                  ? ''
+                  : `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${d.toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: false,
+                    })}`;
+                return (
+                  <div key={i} className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900">{h.stage || `Step ${h.step}`}</span>
+                      <span className="text-slate-400 tabular-nums shrink-0">{dateLabel}</span>
+                    </div>
+                    <div className="text-slate-600 leading-relaxed">
+                      {h.actor ? `${h.actor} — ` : ''}
+                      {h.title}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
     </div>

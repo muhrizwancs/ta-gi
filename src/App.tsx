@@ -16,9 +16,12 @@ import {
 import { getUnreadNotificationCount } from './utils/ats';
 import { JobPublisherPage } from './components/JobPublisherPage';
 import { ApplicationProgressView } from './components/ApplicationProgressView';
+import { DataTable, DataTableColumn } from './components/DataTable';
+import { formatShortDate, getApplicationStageBadge } from './utils/datatable';
 import {
-  InterviewScheduleModal,
+  InterviewFeedbackModal,
   InterviewNegotiateModal,
+  InterviewScheduleModal,
   OfferLetterComposerModal,
   OfferLetterViewerModal,
 } from './components/WorkflowActionModals';
@@ -27,6 +30,7 @@ export default function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
+  const [sessionChecking, setSessionChecking] = useState<boolean>(() => Boolean(localStorage.getItem('ta_session_user_id')));
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -40,7 +44,10 @@ export default function App() {
   const [learningModules, setLearningModules] = useState<LearningModule[]>([]);
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [aiConfig, setAiConfig] = useState({ provider: 'Gemini', customProviderName: '', model: 'gemini-2.5-flash', apiUrl: '', apiKey: '' });
-  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    const saved = localStorage.getItem('ta_active_tab');
+    return (saved as AppTab) || 'home';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // Modal & Chat states
@@ -56,6 +63,7 @@ export default function App() {
   const [selectedAppDetail, setSelectedAppDetail] = useState<Application | null>(null);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
   const [scheduleModalTarget, setScheduleModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
+  const [feedbackModalTarget, setFeedbackModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
   const [negotiateModalTarget, setNegotiateModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
   const [offerComposerApp, setOfferComposerApp] = useState<Application | null>(null);
   const [offerViewerApp, setOfferViewerApp] = useState<Application | null>(null);
@@ -103,8 +111,39 @@ export default function App() {
   const [quizUploadForm, setQuizUploadForm] = useState({ title: '', jobId: 'job-1', format: 'csv', content: '' });
 
   useEffect(() => {
-    fetchData();
+    const restoreSession = async () => {
+      const savedUserId = localStorage.getItem('ta_session_user_id');
+      if (savedUserId) {
+        try {
+          const res = await fetch(`/api/auth/me?userId=${encodeURIComponent(savedUserId)}`);
+          const data = await res.json();
+          if (res.ok && data.success && data.user) {
+            setCurrentUser(data.user);
+            await fetchData(data.user);
+          } else {
+            localStorage.removeItem('ta_session_user_id');
+            localStorage.removeItem('ta_active_tab');
+            await fetchData(null);
+          }
+        } catch (e) {
+          console.error('Session restore failed:', e);
+          await fetchData(null);
+        } finally {
+          setSessionChecking(false);
+        }
+      } else {
+        await fetchData(null);
+        setSessionChecking(false);
+      }
+    };
+    restoreSession();
   }, []);
+
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem('ta_active_tab', activeTab);
+    }
+  }, [activeTab, currentUser]);
 
   const fetchNotifications = async (userObj: User | null) => {
     if (!userObj || isSuperAdmin(userObj)) {
@@ -221,6 +260,8 @@ export default function App() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        localStorage.setItem('ta_session_user_id', data.user.id);
+        localStorage.setItem('ta_active_tab', 'home');
         setCurrentUser(data.user);
         setActiveTab('home');
         fetchData(data.user);
@@ -243,6 +284,8 @@ export default function App() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        localStorage.setItem('ta_session_user_id', data.user.id);
+        localStorage.setItem('ta_active_tab', 'dashboard');
         setCurrentUser(data.user);
         setRegisterName('');
         setRegisterEmail('');
@@ -318,6 +361,7 @@ export default function App() {
       });
       const updated = await res.json();
       setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+      setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
       setActiveQuizApp(null);
       setQuizAnswers({});
       fetchNotifications(currentUser);
@@ -337,10 +381,11 @@ export default function App() {
       const res = await fetch(`/api/applications/${app.id}/workflow`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'submit_video', payload: { videoUrl: 'webcam_recorded_interview_45s.webm' } })
+        body: JSON.stringify({ action: 'submit_video', payload: { videoUrl: 'webcam_recorded_interview_45s.webm', durationSec: 35 } })
       });
       const updated = await res.json();
       setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+      setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
       setActiveVideoApp(null);
       fetchNotifications(currentUser);
       showToast('Step 6 Video Interview submitted! Awaiting Step 7 TA Review.');
@@ -354,7 +399,10 @@ export default function App() {
       const res = await fetch(`/api/applications/${appId}/workflow`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, payload })
+        body: JSON.stringify({
+          action,
+          payload: { ...payload, actorName: payload?.actorName || currentUser?.name || 'System' },
+        })
       });
       const updated: Application = await res.json();
       setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
@@ -365,6 +413,42 @@ export default function App() {
     } catch (e) {
       console.error('Workflow action error:', e);
       return null;
+    }
+  };
+
+  const handleRecalculateAts = async (appId: string) => {
+    try {
+      const res = await fetch(`/api/applications/${appId}/recalculate-ats`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actorName: currentUser?.name || 'System' })
+      });
+      if (res.ok) {
+        const updated: Application = await res.json();
+        setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+        setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
+        showToast(`ATS score recalculated: ${updated.aiScore}%`);
+      }
+    } catch (e) {
+      console.error('Recalculate ATS error:', e);
+    }
+  };
+
+  const handleAddInternalNote = async (appId: string, text: string) => {
+    try {
+      const res = await fetch(`/api/applications/${appId}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, authorName: currentUser?.name || 'Staff' })
+      });
+      if (res.ok) {
+        const updated: Application = await res.json();
+        setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+        setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
+        showToast('Internal note saved.');
+      }
+    } catch (e) {
+      console.error('Add note error:', e);
     }
   };
 
@@ -604,6 +688,15 @@ export default function App() {
     '13. Onboard & Employee'
   ];
 
+  // ==================== SESSION RESTORATION LOADING ====================
+  if (sessionChecking) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+        <div className="text-sm font-medium text-slate-600">Restoring your session...</div>
+      </div>
+    );
+  }
+
   // ==================== AUTHENTICATION VIEWS (LOGIN / REGISTER) ====================
   if (!currentUser) {
     return (
@@ -831,7 +924,10 @@ export default function App() {
 
           <button
             onClick={() => {
+              localStorage.removeItem('ta_session_user_id');
+              localStorage.removeItem('ta_active_tab');
               setCurrentUser(null);
+              setSelectedAppDetail(null);
               setNotifications([]);
               setShowAlertsModal(false);
               setLoginEmail('');
@@ -856,7 +952,7 @@ export default function App() {
               { id: 'home' as AppTab, label: 'Home', icon: Building },
               { id: 'dashboard' as AppTab, label: 'Dashboard', icon: Building },
               { id: 'jobs' as AppTab, label: 'Job Openings', icon: Briefcase },
-              { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Funnel & Applications', icon: FileText },
+              { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Applications', icon: FileText },
               { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
               { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
               { id: 'roles' as AppTab, label: 'Role Management', icon: ShieldCheck },
@@ -1125,293 +1221,200 @@ export default function App() {
               )
             )}
 
-            {/* ==================== APPLICATIONS & OVERRIDE ==================== */}
-            {currentTab === 'applications' && (
-              selectedAppDetail ? (
-                <ApplicationProgressView
-                  application={selectedAppDetail}
-                  job={jobs.find(j => j.id === selectedAppDetail.jobId)}
-                  currentUser={currentUser}
-                  roles={roles}
-                  onBack={() => setSelectedAppDetail(null)}
-                  onOpenScheduleInterview={(stage) => setScheduleModalTarget({ app: selectedAppDetail, stage })}
-                  onConfirmInterview={(stage) =>
-                    performWorkflowAction(selectedAppDetail.id, 'respond_interview', { stage, response: 'confirm' })
-                  }
-                  onOpenNegotiateInterview={(stage) => setNegotiateModalTarget({ app: selectedAppDetail, stage })}
-                  onCompleteInterview={(stage, approved) =>
-                    performWorkflowAction(
-                      selectedAppDetail.id,
-                      stage === 'TA' ? 'complete_ta_interview' : 'complete_hiring_interview',
-                      stage === 'TA' ? { recommended: approved, feedback: 'Interview completed' } : { approved, feedback: 'Final approval' }
-                    )
-                  }
-                  onOpenOfferComposer={() => setOfferComposerApp(selectedAppDetail)}
-                  onRespondOffer={(accepted) => performWorkflowAction(selectedAppDetail.id, 'respond_offer', { accepted })}
-                  onOpenOverride={() => {
-                    setOverrideApp(selectedAppDetail);
-                    setOverrideScoreVal(selectedAppDetail.aiScore);
-                    setShowOverrideModal(true);
-                  }}
-                />
-              ) : (
-                <div className="space-y-6">
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                    <h2 className="text-2xl font-bold text-slate-900">
-                      {currentUser.role === 'Candidate' ? 'My Applications' : 'Funnel & Applications Tracker'}
-                    </h2>
-                    <p className="text-slate-600 text-sm">
-                      {currentUser.role === 'Candidate'
-                        ? 'Open any application to view full 13-step progress, confirm or reschedule interviews, and review formal offer letters.'
-                        : 'Monitor candidate progress, schedule interviews, handle availability requests, issue offer letters, or override ATS scores.'}
-                    </p>
+            {/* ==================== APPLICATIONS ==================== */}
+            {currentTab === 'applications' && (() => {
+              const selectedJobForDetail = selectedAppDetail ? jobs.find(j => j.id === selectedAppDetail.jobId) : undefined;
+              const selectedQuizForDetail = selectedAppDetail
+                ? quizzes.find(q => q.id === selectedJobForDetail?.quizId || q.jobId === selectedAppDetail.jobId)
+                : undefined;
+
+              if (selectedAppDetail) {
+                return (
+                  <ApplicationProgressView
+                    application={selectedAppDetail}
+                    job={selectedJobForDetail}
+                    quiz={selectedQuizForDetail}
+                    currentUser={currentUser}
+                    roles={roles}
+                    onBack={() => setSelectedAppDetail(null)}
+                    onStartQuiz={() => {
+                      setQuizAnswers({});
+                      setActiveQuizApp(selectedAppDetail);
+                    }}
+                    onStartVideo={() => setActiveVideoApp(selectedAppDetail)}
+                    onManualAtsDecision={async (proceed, reason) => {
+                      await performWorkflowAction(selectedAppDetail.id, 'manual_ats_decision', { proceed, reason });
+                    }}
+                    onTaReview={async (approved, notes) => {
+                      await performWorkflowAction(selectedAppDetail.id, 'ta_review', { approved, notes });
+                    }}
+                    onOpenScheduleInterview={(stage) => setScheduleModalTarget({ app: selectedAppDetail, stage })}
+                    onConfirmInterview={async (stage) => {
+                      await performWorkflowAction(selectedAppDetail.id, 'respond_interview', { stage, response: 'confirm' });
+                    }}
+                    onOpenNegotiateInterview={(stage) => setNegotiateModalTarget({ app: selectedAppDetail, stage })}
+                    onOpenCompleteInterview={(stage) => setFeedbackModalTarget({ app: selectedAppDetail, stage })}
+                    onForwardToHr={async () => {
+                      await performWorkflowAction(selectedAppDetail.id, 'forward_to_hr', {});
+                    }}
+                    onOpenOfferComposer={() => setOfferComposerApp(selectedAppDetail)}
+                    onOpenOfferViewer={() => setOfferViewerApp(selectedAppDetail)}
+                    onRespondOffer={async (accepted) => {
+                      await performWorkflowAction(selectedAppDetail.id, 'respond_offer', { accepted });
+                    }}
+                    onRecalculateAts={() => handleRecalculateAts(selectedAppDetail.id)}
+                    onOpenOverride={() => {
+                      setOverrideApp(selectedAppDetail);
+                      setOverrideScoreVal(selectedAppDetail.aiScore);
+                      setShowOverrideModal(true);
+                    }}
+                    onAddInternalNote={(text) => handleAddInternalNote(selectedAppDetail.id, text)}
+                    onOpenLms={() => setActiveTab('learning')}
+                  />
+                );
+              }
+
+              const applicationColumns: DataTableColumn<Application>[] = [
+                {
+                  key: 'candidate',
+                  label: 'Candidate',
+                  sortable: true,
+                  sortValue: (app) => app.candidateName,
+                  render: (app) => (
+                    <div>
+                      <div className="font-bold text-slate-900">{app.candidateName}</div>
+                      <div className="text-xs text-slate-500">{app.candidateEmail}</div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'job',
+                  label: 'Job',
+                  sortable: true,
+                  sortValue: (app) => jobs.find(j => j.id === app.jobId)?.title || 'Job Opening',
+                  render: (app) => {
+                    const job = jobs.find(j => j.id === app.jobId);
+                    return (
+                      <div>
+                        <div className="font-medium text-slate-900">{job?.title || 'Job Opening'}</div>
+                        <div className="text-xs text-slate-500">{job?.department || '—'}</div>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'stage',
+                  label: 'Stage',
+                  sortable: true,
+                  sortValue: (app) => getApplicationStageBadge(app.status, app.currentStep).label,
+                  render: (app) => {
+                    const badge = getApplicationStageBadge(app.status, app.currentStep);
+                    const tone =
+                      badge.tone === 'green'
+                        ? 'bg-emerald-600 text-white'
+                        : badge.tone === 'red'
+                        ? 'bg-rose-600 text-white'
+                        : badge.tone === 'amber'
+                        ? 'bg-amber-600 text-white'
+                        : badge.tone === 'blue'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-600 text-white';
+                    return (
+                      <span className={`inline-block px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${tone}`}>
+                        {badge.label}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'cvMatch',
+                  label: 'CV match',
+                  sortable: true,
+                  align: 'right',
+                  sortValue: (app) => app.aiScore,
+                  render: (app) => <span className="tabular-nums text-slate-900">{app.aiScore}%</span>,
+                },
+                {
+                  key: 'quiz',
+                  label: 'Quiz',
+                  sortable: true,
+                  align: 'right',
+                  sortValue: (app) => (app.quizScore !== null ? app.quizScore : -1),
+                  render: (app) => (
+                    <span className="tabular-nums text-slate-900">
+                      {app.quizScore !== null ? `${app.quizScore}%` : '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'applied',
+                  label: 'Applied',
+                  sortable: true,
+                  sortValue: (app) => new Date(app.createdAt).getTime(),
+                  render: (app) => (
+                    <span className="tabular-nums text-slate-700 whitespace-nowrap">
+                      {formatShortDate(app.createdAt)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  label: '',
+                  sortable: false,
+                  align: 'right',
+                  render: (app) => (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAppDetail(app)}
+                      className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap"
+                    >
+                      Open
+                    </button>
+                  ),
+                },
+              ];
+
+              return (
+                <div className="space-y-5">
+                  <div className="bg-white border border-slate-200 p-6 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-2xl font-bold text-slate-900">
+                        {currentUser.role === 'Candidate' ? 'My Applications' : 'Applications'}
+                      </h2>
+                      <p className="text-slate-600 text-sm">
+                        {currentUser.role === 'Candidate'
+                          ? 'Select Open on any application to continue your next hiring step or check progress.'
+                          : 'Search, sort, and open candidate applications to review CVs, manage interviews, and issue offers.'}
+                      </p>
+                    </div>
+                    {currentUser.role === 'Candidate' && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('jobs')}
+                        className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
+                      >
+                        Browse Job Openings
+                      </button>
+                    )}
                   </div>
 
-                  {visibleApplications.length === 0 ? (
-                    <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3 shadow-sm">
-                      <p className="text-slate-600 text-sm">No applications found yet.</p>
-                      <button
-                        onClick={() => setActiveTab('jobs')}
-                        className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-xl text-sm font-semibold shadow"
-                      >
-                        Browse Open Roles
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {visibleApplications.map(app => {
-                        const job = jobs.find(j => j.id === app.jobId);
-                        const minRequired = job?.minAiScore ?? 70;
-                        const atsPassed = app.status !== 'AiRejected' && app.aiScore >= minRequired;
-                        const taScheduled = app.taInterview && (app.taInterview.status === 'Scheduled' || app.taInterview.status === 'Confirmed' || app.taInterview.status === 'RescheduleRequested');
-                        const hiringScheduled = app.hiringInterview && (app.hiringInterview.status === 'Scheduled' || app.hiringInterview.status === 'Confirmed' || app.hiringInterview.status === 'RescheduleRequested');
-                        return (
-                          <div key={app.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-4">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2 mb-1">
-                                  <h3 className="text-lg font-bold text-slate-900">{app.candidateName}</h3>
-                                  <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-medium">
-                                    {job?.title || 'Job Opening'}
-                                  </span>
-                                  <span className={`text-xs px-2.5 py-0.5 rounded-full font-mono font-medium border ${
-                                    atsPassed
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                                  }`}>
-                                    ATS Score: {app.aiScore}% (Min {minRequired}%)
-                                  </span>
-                                  {app.cvFileName && (
-                                    <span className="bg-slate-100 text-slate-700 border border-slate-200 text-xs px-2.5 py-0.5 rounded-full font-medium flex items-center space-x-1">
-                                      <FileText className="w-3 h-3" />
-                                      <span>{app.cvFileName}</span>
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-xs text-slate-500">{app.candidateEmail} • Applied on {new Date(app.createdAt).toLocaleDateString()}</p>
-                              </div>
-
-                              <div className="flex items-center space-x-3">
-                                <div className="text-right mr-2">
-                                  <div className="text-xs text-slate-500">Current Progress</div>
-                                  <div className="text-sm font-bold text-blue-600">Step {app.currentStep} of 13</div>
-                                </div>
-                                {hasPermission(currentUser, roles, 'override_ats') && (
-                                  <button
-                                    onClick={() => {
-                                      setOverrideApp(app);
-                                      setOverrideScoreVal(app.aiScore);
-                                      setShowOverrideModal(true);
-                                    }}
-                                    className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1"
-                                  >
-                                    <ShieldAlert className="w-3.5 h-3.5" />
-                                    <span>Override ATS Score</span>
-                                  </button>
-                                )}
-                                <button
-                                  onClick={() => setSelectedAppDetail(app)}
-                                  className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 py-2 rounded-xl text-sm font-semibold transition-all"
-                                >
-                                  View Progress & History
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="mt-4 pt-2 flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                              <div className="text-sm text-slate-700 space-y-0.5">
-                                <div>
-                                  <strong className="text-blue-600 font-semibold">Status:</strong>{' '}
-                                  <span className={app.status === 'AiRejected' ? 'text-rose-700 font-semibold' : ''}>{app.status}</span>
-                                </div>
-                                {taScheduled && app.currentStep === 7 && (
-                                  <div className="text-xs text-slate-600">
-                                    TA Interview: <strong>{app.taInterview.date}</strong> at <strong>{app.taInterview.time}</strong> ({app.taInterview.location}) — <em>{app.taInterview.status}</em>
-                                  </div>
-                                )}
-                                {hiringScheduled && app.currentStep === 8 && (
-                                  <div className="text-xs text-slate-600">
-                                    Hiring Interview: <strong>{app.hiringInterview.date}</strong> at <strong>{app.hiringInterview.time}</strong> ({app.hiringInterview.location}) — <em>{app.hiringInterview.status}</em>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                {app.currentStep === 4 && atsPassed && (
-                                  <button
-                                    onClick={() => {
-                                      setQuizAnswers({});
-                                      setActiveQuizApp(app);
-                                    }}
-                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
-                                  >
-                                    <Play className="w-3.5 h-3.5" />
-                                    <span>Start Step 5: Online Quiz</span>
-                                  </button>
-                                )}
-
-                                {app.currentStep === 4 && !atsPassed && (
-                                  <span className="bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5">
-                                    <XCircle className="w-3.5 h-3.5" />
-                                    <span>Rejected at Step 4 (ATS score below {minRequired}%)</span>
-                                  </span>
-                                )}
-
-                                {app.currentStep === 5 && app.quizScore !== null && app.quizScore >= 70 && !app.videoUrl && (
-                                  <button
-                                    onClick={() => setActiveVideoApp(app)}
-                                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
-                                  >
-                                    <Video className="w-3.5 h-3.5" />
-                                    <span>Start Step 6: Record Video</span>
-                                  </button>
-                                )}
-
-                                {/* Candidate Interview Confirm / Negotiate on Step 8 or Step 9 */}
-                                {currentUser.role === 'Candidate' && app.currentStep === 7 && app.taInterview && (app.taInterview.status === 'Scheduled' || app.taInterview.status === 'Confirmed') && (
-                                  <>
-                                    {app.taInterview.status !== 'Confirmed' && (
-                                      <button
-                                        onClick={() => performWorkflowAction(app.id, 'respond_interview', { stage: 'TA', response: 'confirm' })}
-                                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                      >
-                                        Confirm TA Interview
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => setNegotiateModalTarget({ app, stage: 'TA' })}
-                                      className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                    >
-                                      Not Available — Propose New Time
-                                    </button>
-                                  </>
-                                )}
-
-                                {currentUser.role === 'Candidate' && app.currentStep === 8 && app.hiringInterview && (app.hiringInterview.status === 'Scheduled' || app.hiringInterview.status === 'Confirmed') && (
-                                  <>
-                                    {app.hiringInterview.status !== 'Confirmed' && (
-                                      <button
-                                        onClick={() => performWorkflowAction(app.id, 'respond_interview', { stage: 'HiringDepartment', response: 'confirm' })}
-                                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                      >
-                                        Confirm Hiring Interview
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => setNegotiateModalTarget({ app, stage: 'HiringDepartment' })}
-                                      className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                    >
-                                      Not Available — Propose New Time
-                                    </button>
-                                  </>
-                                )}
-
-                                {app.currentStep >= 6 && hasPermission(currentUser, roles, 'review_applications') && !app.forwardToHr && (
-                                  <div className="flex flex-wrap gap-2">
-                                    {app.currentStep === 6 && (
-                                      <button
-                                        onClick={() => performWorkflowAction(app.id, 'ta_review', { approved: true, notes: 'Passed all criteria' })}
-                                        className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                      >
-                                        Step 7: TA Approve
-                                      </button>
-                                    )}
-                                    {app.currentStep === 7 && (
-                                      <>
-                                        <button
-                                          onClick={() => setScheduleModalTarget({ app, stage: 'TA' })}
-                                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                        >
-                                          {taScheduled ? 'Update TA Interview' : 'Step 8: Schedule TA Interview'}
-                                        </button>
-                                        {taScheduled && (
-                                          <button
-                                            onClick={() => performWorkflowAction(app.id, 'complete_ta_interview', { feedback: 'Great communication', recommended: true })}
-                                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                          >
-                                            Complete Step 8 & Recommend
-                                          </button>
-                                        )}
-                                      </>
-                                    )}
-                                    {app.currentStep === 8 && (
-                                      <>
-                                        <button
-                                          onClick={() => setScheduleModalTarget({ app, stage: 'HiringDepartment' })}
-                                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                        >
-                                          {hiringScheduled ? 'Update Hiring Interview' : 'Step 9: Schedule Hiring Interview'}
-                                        </button>
-                                        {hiringScheduled && (
-                                          <button
-                                            onClick={() => performWorkflowAction(app.id, 'complete_hiring_interview', { feedback: 'Exceptional depth', approved: true })}
-                                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                          >
-                                            Complete Step 9 & Approve
-                                          </button>
-                                        )}
-                                      </>
-                                    )}
-                                    {app.currentStep === 9 && (
-                                      <button
-                                        onClick={() => performWorkflowAction(app.id, 'forward_to_hr', {})}
-                                        className="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                      >
-                                        Steps 10-11: Forward to HR & LMS
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-
-                                {app.forwardToHr && !app.offerIssued && hasPermission(currentUser, roles, 'issue_offers') && (
-                                  <button
-                                    onClick={() => setOfferComposerApp(app)}
-                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                  >
-                                    Step 12: Prepare & Issue Offer Letter
-                                  </button>
-                                )}
-
-                                {app.offerIssued && (
-                                  <button
-                                    onClick={() => setOfferViewerApp(app)}
-                                    className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                  >
-                                    {currentUser.role === 'Candidate' && !app.offerAccepted && app.status !== 'OfferDeclined'
-                                      ? 'View & Respond to Offer Letter'
-                                      : 'View Offer Letter'}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <DataTable
+                    rows={visibleApplications}
+                    columns={applicationColumns}
+                    getRowKey={(app) => app.id}
+                    getSearchText={(app) => {
+                      const job = jobs.find(j => j.id === app.jobId);
+                      const stage = getApplicationStageBadge(app.status, app.currentStep).label;
+                      return `${app.candidateName} ${app.candidateEmail} ${job?.title || ''} ${job?.department || ''} ${stage}`;
+                    }}
+                    defaultSortKey="applied"
+                    defaultSortDir="desc"
+                    tableLabel="Applications"
+                    emptyMessage="No applications found yet."
+                  />
                 </div>
-              )
-            )}
+              );
+            })()}
 
             {/* ==================== QUIZZES MANAGEMENT ==================== */}
             {currentTab === 'quizzes' && (
@@ -1602,102 +1605,136 @@ export default function App() {
             )}
 
             {/* ==================== USER MANAGEMENT ==================== */}
-            {currentTab === 'admin' && (
-              <div className="space-y-6">
-                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <div>
-                    <h2 className="text-2xl font-bold text-slate-900">User Management</h2>
-                    <p className="text-slate-600 text-sm">Create staff accounts, block/unblock access, or delete users.</p>
-                  </div>
-                  {hasPermission(currentUser, roles, 'manage_users') && (
-                    <button
-                      onClick={() => {
-                        setCreateUserError('');
-                        setShowCreateUserModal(true);
-                      }}
-                      className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Create User</span>
-                    </button>
-                  )}
-                </div>
+            {currentTab === 'admin' && (() => {
+              const userColumns: DataTableColumn<User>[] = [
+                {
+                  key: 'name',
+                  label: 'Name',
+                  sortable: true,
+                  sortValue: (u) => u.name,
+                  render: (u) => (
+                    <div className="font-semibold text-slate-900 flex items-center space-x-1.5">
+                      <span>{u.name}</span>
+                      {isSuperAdmin(u) && <span className="text-amber-600 font-bold text-xs">👑</span>}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'email',
+                  label: 'Email',
+                  sortable: true,
+                  sortValue: (u) => u.email,
+                  render: (u) => <span className="text-slate-600">{u.email}</span>,
+                },
+                {
+                  key: 'role',
+                  label: 'Role',
+                  sortable: true,
+                  sortValue: (u) => u.role,
+                  render: (u) => (
+                    <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded text-xs font-semibold">
+                      {u.role}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'department',
+                  label: 'Department',
+                  sortable: true,
+                  sortValue: (u) => u.department,
+                  render: (u) => <span className="text-slate-600">{u.department}</span>,
+                },
+                {
+                  key: 'status',
+                  label: 'Status',
+                  sortable: true,
+                  sortValue: (u) => (u.isBlocked ? 'Blocked' : 'Active'),
+                  render: (u) =>
+                    u.isBlocked ? (
+                      <span className="text-rose-600 text-xs font-semibold inline-flex items-center space-x-1">
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Blocked</span>
+                      </span>
+                    ) : (
+                      <span className="text-emerald-600 text-xs font-semibold inline-flex items-center space-x-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Active</span>
+                      </span>
+                    ),
+                },
+                {
+                  key: 'actions',
+                  label: 'Actions',
+                  sortable: false,
+                  align: 'right',
+                  render: (u) => (
+                    <div className="space-x-2 whitespace-nowrap">
+                      {hasPermission(currentUser, roles, 'manage_users') && !isSuperAdmin(u) && (
+                        <>
+                          <button
+                            onClick={() => handleToggleBlockUser(u.id)}
+                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                              u.isBlocked ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}
+                          >
+                            {u.isBlocked ? 'Unblock' : 'Block'}
+                          </button>
+                          {confirmDeleteUserId === u.id ? (
+                            <button
+                              onClick={() => handleDeleteUser(u.id)}
+                              className="bg-rose-600 text-white px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                            >
+                              Confirm Delete
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmDeleteUserId(u.id)}
+                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ),
+                },
+              ];
 
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200 font-semibold">
-                        <th className="p-4">Name</th>
-                        <th className="p-4">Email</th>
-                        <th className="p-4">Role</th>
-                        <th className="p-4">Department</th>
-                        <th className="p-4">Status</th>
-                        <th className="p-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
-                      {users.map(u => (
-                        <tr key={u.id} className="hover:bg-slate-50/80">
-                          <td className="p-4 font-semibold text-slate-900 flex items-center space-x-2">
-                            <span>{u.name}</span>
-                            {isSuperAdmin(u) && <span className="text-amber-600 font-bold text-xs">👑</span>}
-                          </td>
-                          <td className="p-4 text-slate-600">{u.email}</td>
-                          <td className="p-4">
-                            <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs font-semibold">
-                              {u.role}
-                            </span>
-                          </td>
-                          <td className="p-4 text-slate-600">{u.department}</td>
-                          <td className="p-4">
-                            {u.isBlocked ? (
-                              <span className="text-rose-600 text-xs font-semibold flex items-center space-x-1">
-                                <Lock className="w-3.5 h-3.5" />
-                                <span>Blocked</span>
-                              </span>
-                            ) : (
-                              <span className="text-emerald-600 text-xs font-semibold flex items-center space-x-1">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Active</span>
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-4 text-right space-x-2">
-                            {hasPermission(currentUser, roles, 'manage_users') && !isSuperAdmin(u) && (
-                              <>
-                                <button
-                                  onClick={() => handleToggleBlockUser(u.id)}
-                                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                                    u.isBlocked ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                  }`}
-                                >
-                                  {u.isBlocked ? 'Unblock' : 'Block'}
-                                </button>
-                                {confirmDeleteUserId === u.id ? (
-                                  <button
-                                    onClick={() => handleDeleteUser(u.id)}
-                                    className="bg-rose-600 text-white px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                                  >
-                                    Confirm Delete
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() => setConfirmDeleteUserId(u.id)}
-                                    className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                                  >
-                                    Delete
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              return (
+                <div className="space-y-5">
+                  <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-xl shadow-sm">
+                    <div>
+                      <h2 className="text-2xl font-bold text-slate-900">User Management</h2>
+                      <p className="text-slate-600 text-sm">Create staff accounts, search and sort users, block/unblock access, or delete users.</p>
+                    </div>
+                    {hasPermission(currentUser, roles, 'manage_users') && (
+                      <button
+                        onClick={() => {
+                          setCreateUserError('');
+                          setShowCreateUserModal(true);
+                        }}
+                        className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow transition-all flex items-center space-x-2 whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Create User</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <DataTable
+                    rows={users}
+                    columns={userColumns}
+                    getRowKey={(u) => u.id}
+                    getSearchText={(u) => `${u.name} ${u.email} ${u.role} ${u.department} ${u.isBlocked ? 'blocked' : 'active'}`}
+                    defaultSortKey="name"
+                    defaultSortDir="asc"
+                    tableLabel="Users"
+                    emptyMessage="No users found."
+                  />
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* ==================== AI SETTINGS & API ==================== */}
             {currentTab === 'settings' && (
@@ -2299,6 +2336,24 @@ export default function App() {
               ...payload,
             });
             setNegotiateModalTarget(null);
+          }}
+        />
+      )}
+
+      {feedbackModalTarget && (
+        <InterviewFeedbackModal
+          app={feedbackModalTarget.app}
+          stage={feedbackModalTarget.stage}
+          onClose={() => setFeedbackModalTarget(null)}
+          onSubmit={async (payload) => {
+            await performWorkflowAction(
+              feedbackModalTarget.app.id,
+              feedbackModalTarget.stage === 'TA' ? 'complete_ta_interview' : 'complete_hiring_interview',
+              feedbackModalTarget.stage === 'TA'
+                ? { rating: payload.rating, recommended: payload.approved, feedback: payload.feedback }
+                : { rating: payload.rating, approved: payload.approved, feedback: payload.feedback }
+            );
+            setFeedbackModalTarget(null);
           }}
         />
       )}
