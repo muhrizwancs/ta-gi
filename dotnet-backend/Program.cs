@@ -128,7 +128,8 @@ static int? GetInt(JsonElement el, string prop)
 app.MapGet("/api/health", () => Results.Ok(new
 {
     status = "healthy",
-    database = "SQL Server (ASP.NET Core 10 + EF Core 10)",
+    database = "SQL Server (ASP.NET Core 11 + EF Core 10)",
+    sdkVersion = "11.0.101",
     timestamp = DateTime.UtcNow.ToString("O")
 }));
 
