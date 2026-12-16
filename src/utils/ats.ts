@@ -9,7 +9,7 @@ export interface AtsEvaluationResult {
 
 export function evaluateResumeAgainstJob(
   resumeText: string,
-  job: { title: string; requirements: string; minAiScore: number },
+  job: { title: string; requirements: string; skills?: string[]; minAiScore: number },
   providerLabel: string
 ): AtsEvaluationResult {
   const cleanResume = (resumeText || '').trim();
@@ -25,8 +25,9 @@ export function evaluateResumeAgainstJob(
     };
   }
 
-  // Extract meaningful keywords from job title & requirements
-  const rawTokens = `${job.title} ${job.requirements}`
+  // Extract meaningful keywords from job title, requirements & skills
+  const skillsText = Array.isArray(job.skills) ? job.skills.join(' ') : '';
+  const rawTokens = `${job.title} ${job.requirements} ${skillsText}`
     .toLowerCase()
     .split(/[^a-z0-9.#+]+/)
     .filter((w) => w.length >= 2 && !['and', 'the', 'with', 'for', 'years', 'experience', 'in', 'to', 'of', 'or'].includes(w));

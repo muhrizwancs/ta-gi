@@ -1,0 +1,205 @@
+import { Application, Job } from '../types';
+
+export type StepVisualState = 'completed' | 'rejected' | 'current' | 'upcoming';
+
+export interface StepProgressItem {
+  step: number;
+  label: string;
+  state: StepVisualState;
+  detail: string;
+}
+
+export const HIRING_STEP_LABELS: string[] = [
+  'Job Opening Posted',
+  'Candidate Applied',
+  'CV Uploaded',
+  'AI / ATS Screening',
+  'Online Competency Quiz',
+  'Recorded Video Interview',
+  'Talent Acquisition Review',
+  'TA Interview',
+  'Hiring Department Interview',
+  'Forwarded to HR',
+  'Pre-Onboarding LMS',
+  'Formal Offer Letter',
+  'Onboarded Employee',
+];
+
+export function parseSkillsInput(raw: string): string[] {
+  return Array.from(
+    new Set(
+      String(raw || '')
+        .split(/[\n,;]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)
+    )
+  );
+}
+
+export function buildDefaultOfferLetterBody(params: {
+  candidateName: string;
+  jobTitle: string;
+  department: string;
+  salary: string;
+  startDate: string;
+  location: string;
+  operatorName: string;
+}): string {
+  const { candidateName, jobTitle, department, salary, startDate, location, operatorName } = params;
+  return [
+    `Dear ${candidateName},`,
+    ``,
+    `We are pleased to formally offer you the position of ${jobTitle} in the ${department} department at Talent Acquisition Platform.`,
+    ``,
+    `Key Offer Terms:`,
+    `• Position: ${jobTitle}`,
+    `• Department: ${department}`,
+    `• Compensation: ${salary}`,
+    `• Work Location: ${location}`,
+    `• Proposed Start Date: ${startDate}`,
+    ``,
+    `Your pre-onboarding learning modules are available in the Learning Portal (LMS). Please review the terms above and select Accept Offer to complete your onboarding.`,
+    ``,
+    `Sincerely,`,
+    `${operatorName}`,
+    `Human Resources & Talent Acquisition`,
+  ].join('\n');
+}
+
+export function buildApplicationStepProgress(app: Application, job?: Job): StepProgressItem[] {
+  const minAi = job?.minAiScore ?? 70;
+  const atsFailed = app.status === 'AiRejected' || (app.currentStep === 4 && app.aiScore < minAi);
+  const quizFailed = app.status === 'QuizFailed';
+  const rejected = app.status === 'Rejected' || app.status === 'OfferDeclined';
+
+  return HIRING_STEP_LABELS.map((label, idx) => {
+    const step = idx + 1;
+    let state: StepVisualState = 'upcoming';
+    let detail = 'Pending';
+
+    if (step === 1) {
+      state = 'completed';
+      detail = job ? `${job.title} (${job.department})` : 'Published';
+    } else if (step === 2) {
+      state = 'completed';
+      detail = `Applied on ${new Date(app.createdAt).toLocaleDateString()}`;
+    } else if (step === 3) {
+      state = 'completed';
+      detail = app.cvFileName ? `Uploaded: ${app.cvFileName}` : 'CV text submitted';
+    } else if (step === 4) {
+      if (atsFailed) {
+        state = 'rejected';
+        detail = `ATS Rejected (${app.aiScore}% < ${minAi}%)`;
+      } else if (app.currentStep >= 4) {
+        state = 'completed';
+        detail = `ATS Passed (${app.aiScore}% >= ${minAi}%)`;
+      }
+    } else if (step === 5) {
+      if (quizFailed) {
+        state = 'rejected';
+        detail = `Quiz Failed (${app.quizScore ?? 0}% < 70%)`;
+      } else if (app.quizScore !== null && app.currentStep >= 5) {
+        state = 'completed';
+        detail = `Quiz Passed (${app.quizScore}%)`;
+      } else if (!atsFailed && app.currentStep === 4) {
+        state = 'current';
+        detail = 'Ready to start quiz';
+      }
+    } else if (step === 6) {
+      if (app.videoUrl) {
+        state = 'completed';
+        detail = `Submitted (${app.videoUrl})`;
+      } else if (app.currentStep === 5 && app.status === 'QuizPassed') {
+        state = 'current';
+        detail = 'Ready to record video';
+      }
+    } else if (step === 7) {
+      if (app.status === 'Rejected' && app.currentStep === 7) {
+        state = 'rejected';
+        detail = 'Not selected in TA review';
+      } else if (app.currentStep >= 7) {
+        state = 'completed';
+        detail = 'TA approved';
+      } else if (app.currentStep === 6 && app.videoUrl) {
+        state = 'current';
+        detail = 'Awaiting TA review';
+      }
+    } else if (step === 8) {
+      const iv = app.taInterview;
+      if (app.currentStep >= 8 && iv?.status === 'Completed') {
+        state = 'completed';
+        detail = `Completed (${iv.date || ''} ${iv.time || ''})`.trim();
+      } else if (iv && iv.status === 'RescheduleRequested') {
+        state = 'current';
+        detail = `Reschedule requested for ${iv.proposedDate || ''} ${iv.proposedTime || ''}`.trim();
+      } else if (iv && (iv.status === 'Scheduled' || iv.status === 'Confirmed')) {
+        state = 'current';
+        detail = `${iv.status}: ${iv.date} at ${iv.time} (${iv.location})`;
+      } else if (app.currentStep >= 8) {
+        state = 'completed';
+        detail = 'Completed';
+      } else if (app.currentStep === 7) {
+        state = 'current';
+        detail = 'Pending interview schedule';
+      }
+    } else if (step === 9) {
+      const iv = app.hiringInterview;
+      if (app.currentStep >= 9 && iv?.status === 'Completed') {
+        state = 'completed';
+        detail = `Completed (${iv.date || ''} ${iv.time || ''})`.trim();
+      } else if (iv && iv.status === 'RescheduleRequested') {
+        state = 'current';
+        detail = `Reschedule requested for ${iv.proposedDate || ''} ${iv.proposedTime || ''}`.trim();
+      } else if (iv && (iv.status === 'Scheduled' || iv.status === 'Confirmed')) {
+        state = 'current';
+        detail = `${iv.status}: ${iv.date} at ${iv.time} (${iv.location})`;
+      } else if (app.currentStep >= 9) {
+        state = 'completed';
+        detail = 'Hiring dept approved';
+      } else if (app.currentStep === 8 && app.taInterview?.status !== 'Scheduled' && app.taInterview?.status !== 'RescheduleRequested') {
+        state = 'current';
+        detail = 'Pending hiring dept schedule';
+      }
+    } else if (step === 10) {
+      if (app.forwardToHr || app.currentStep >= 10) {
+        state = 'completed';
+        detail = 'Forwarded to HR';
+      } else if (app.currentStep === 9 && (!app.hiringInterview || app.hiringInterview.status === 'Completed' || app.hiringInterview.approved)) {
+        state = 'current';
+        detail = 'Ready to forward to HR';
+      }
+    } else if (step === 11) {
+      if (app.lmsEnrolled || app.currentStep >= 11) {
+        state = 'completed';
+        detail = 'Enrolled in Pre-Onboarding LMS';
+      }
+    } else if (step === 12) {
+      if (app.offerIssued) {
+        state = 'completed';
+        detail = app.offerLetter
+          ? `Issued (${app.offerLetter.salary}) by ${app.offerLetter.operatorName}`
+          : 'Offer letter issued';
+      } else if (app.forwardToHr) {
+        state = 'current';
+        detail = 'Awaiting HR offer letter';
+      }
+    } else if (step === 13) {
+      if (app.status === 'OfferDeclined') {
+        state = 'rejected';
+        detail = 'Offer declined by candidate';
+      } else if (app.offerAccepted || app.currentStep === 13) {
+        state = 'completed';
+        detail = 'Onboarded Employee';
+      } else if (app.offerIssued) {
+        state = 'current';
+        detail = 'Awaiting candidate response';
+      }
+    }
+
+    if (rejected && state === 'upcoming') {
+      detail = 'Stopped';
+    }
+
+    return { step, label, state, detail };
+  });
+}

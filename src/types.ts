@@ -32,6 +32,10 @@ export interface Job {
   type: string;
   description: string;
   requirements: string;
+  skills?: string[];
+  salaryRange?: string;
+  closingDate?: string;
+  quizId?: string | null;
   minAiScore: number;
   status: string;
   createdAt: string;
@@ -58,6 +62,36 @@ export interface HistoryItem {
   timestamp: string;
 }
 
+export interface InterviewDetails {
+  stage: 'TA' | 'HiringDepartment';
+  status: 'Scheduled' | 'Confirmed' | 'RescheduleRequested' | 'Completed';
+  date: string;
+  time: string;
+  location: string;
+  interviewer?: string;
+  notes?: string;
+  proposedDate?: string;
+  proposedTime?: string;
+  candidateNote?: string;
+  feedback?: string;
+  recommended?: boolean;
+  approved?: boolean;
+  updatedAt?: string;
+}
+
+export interface OfferLetter {
+  candidateName: string;
+  candidateEmail: string;
+  jobTitle: string;
+  department: string;
+  salary: string;
+  startDate: string;
+  location: string;
+  operatorName: string;
+  body: string;
+  issuedAt: string;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -73,12 +107,13 @@ export interface Application {
   quizScore: number | null;
   videoUrl: string | null;
   videoReview: any | null;
-  taInterview: any | null;
-  hiringInterview: any | null;
+  taInterview: InterviewDetails | any | null;
+  hiringInterview: InterviewDetails | any | null;
   forwardToHr: boolean;
   lmsEnrolled: boolean;
   offerIssued: boolean;
   offerAccepted: boolean;
+  offerLetter?: OfferLetter | null;
   history: HistoryItem[];
   createdAt: string;
 }

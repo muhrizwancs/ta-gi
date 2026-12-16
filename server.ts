@@ -477,10 +477,78 @@ app.get('/api/jobs', (req, res) => {
 
 app.post('/api/jobs', (req, res) => {
   db = loadDb();
-  const newJob = { id: 'job-' + Date.now(), ...req.body, status: 'Published', createdAt: new Date().toISOString() };
+  const {
+    title,
+    department,
+    location,
+    type,
+    description,
+    requirements,
+    skills,
+    salaryRange,
+    closingDate,
+    minAiScore,
+    quizMode,
+    selectedQuizId,
+    newQuiz,
+  } = req.body;
+
+  if (!String(title || '').trim() || !String(description || '').trim() || !String(requirements || '').trim()) {
+    return res.status(400).json({ error: 'Job title, description, and requirements are required' });
+  }
+
+  const jobId = 'job-' + Date.now();
+  const now = new Date().toISOString();
+  let linkedQuizId: string | null = null;
+  let createdQuiz: any = null;
+
+  if (quizMode === 'existing' && selectedQuizId) {
+    const existingQuiz = db.quizzes.find((q) => q.id === selectedQuizId);
+    if (existingQuiz) {
+      linkedQuizId = existingQuiz.id;
+    }
+  } else if (quizMode === 'new' && newQuiz && String(newQuiz.title || '').trim()) {
+    const validQuestions = Array.isArray(newQuiz.questions)
+      ? newQuiz.questions.filter((q: any) => String(q.text || '').trim())
+      : [];
+    if (validQuestions.length > 0) {
+      createdQuiz = {
+        id: 'quiz-' + Date.now(),
+        jobId,
+        title: String(newQuiz.title).trim(),
+        passingScore: Number(newQuiz.passingScore) || 70,
+        questions: validQuestions.map((q: any, idx: number) => ({
+          id: q.id || `q_${Date.now()}_${idx}`,
+          text: String(q.text).trim(),
+          options: Array.isArray(q.options) ? q.options.map((o: any) => String(o || '').trim() || 'Option') : ['Option A', 'Option B', 'Option C', 'Option D'],
+          correct: Number(q.correct) || 0,
+        })),
+      };
+      db.quizzes.push(createdQuiz);
+      linkedQuizId = createdQuiz.id;
+    }
+  }
+
+  const newJob = {
+    id: jobId,
+    title: String(title).trim(),
+    department: String(department || 'Engineering').trim(),
+    location: String(location || 'Remote').trim(),
+    type: String(type || 'Full-time').trim(),
+    description: String(description).trim(),
+    requirements: String(requirements).trim(),
+    skills: Array.isArray(skills) ? skills : [],
+    salaryRange: String(salaryRange || '').trim(),
+    closingDate: String(closingDate || '').trim(),
+    quizId: linkedQuizId,
+    minAiScore: Number(minAiScore) || 70,
+    status: 'Published',
+    createdAt: now,
+  };
+
   db.jobs.push(newJob);
   saveDb(db);
-  res.json(newJob);
+  res.json({ job: newJob, createdQuiz });
 });
 
 // Quizzes
@@ -753,31 +821,187 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       ));
       break;
 
-    case 'ta_interview':
-      appItem.currentStep = 8;
-      appItem.taInterview = { scheduled: payload.date, feedback: payload.feedback, recommended: payload.recommended };
-      appItem.status = 'TaInterviewCompleted';
-      appItem.history.push({ step: 8, title: `TA Interview Completed: ${payload.recommended ? 'Recommended' : 'Not Recommended'}`, timestamp: now });
+    case 'schedule_ta_interview':
+      appItem.taInterview = {
+        stage: 'TA',
+        status: 'Scheduled',
+        date: payload.date,
+        time: payload.time,
+        location: payload.location,
+        interviewer: payload.interviewer || 'Talent Acquisition Team',
+        notes: payload.notes || '',
+        updatedAt: now,
+      };
+      appItem.status = 'TaInterviewScheduled';
+      appItem.history.push({
+        step: 8,
+        title: `TA Interview Scheduled for ${payload.date} at ${payload.time} (${payload.location})`,
+        timestamp: now,
+      });
       db.notifications.push(buildNotification(
         appItem.candidateId,
-        'Step 8: TA Interview Completed',
-        `Your TA interview for "${jobTitle}" is complete. Advancing to Step 9: Hiring Department Interview.`,
+        'Step 8: TA Interview Scheduled',
+        `Your TA interview for "${jobTitle}" is scheduled on ${payload.date} at ${payload.time} (${payload.location}). Confirm attendance or propose another time if you are unavailable.`,
         'info'
       ));
       break;
 
-    case 'hiring_interview':
-      appItem.currentStep = 9;
-      appItem.hiringInterview = { scheduled: payload.date, feedback: payload.feedback, approved: payload.approved };
-      appItem.status = 'HiringDeptApproved';
-      appItem.history.push({ step: 9, title: `Hiring Department Interview: ${payload.approved ? 'Final Approval' : 'Rejected'}`, timestamp: now });
+    case 'schedule_hiring_interview':
+      appItem.hiringInterview = {
+        stage: 'HiringDepartment',
+        status: 'Scheduled',
+        date: payload.date,
+        time: payload.time,
+        location: payload.location,
+        interviewer: payload.interviewer || 'Hiring Department Lead',
+        notes: payload.notes || '',
+        updatedAt: now,
+      };
+      appItem.status = 'HiringInterviewScheduled';
+      appItem.history.push({
+        step: 9,
+        title: `Hiring Dept Interview Scheduled for ${payload.date} at ${payload.time} (${payload.location})`,
+        timestamp: now,
+      });
       db.notifications.push(buildNotification(
         appItem.candidateId,
-        payload.approved ? 'Step 9: Hiring Dept Approved!' : 'Step 9: Hiring Dept Decision',
-        payload.approved
+        'Step 9: Hiring Department Interview Scheduled',
+        `Your Hiring Department interview for "${jobTitle}" is scheduled on ${payload.date} at ${payload.time} (${payload.location}). Confirm attendance or propose another time if unavailable.`,
+        'info'
+      ));
+      break;
+
+    case 'respond_interview': {
+      const stage = payload.stage === 'HiringDepartment' ? 'HiringDepartment' : 'TA';
+      const field = stage === 'HiringDepartment' ? 'hiringInterview' : 'taInterview';
+      const stepNum = stage === 'HiringDepartment' ? 9 : 8;
+      const existing = appItem[field] || { stage, date: '', time: '', location: '' };
+      if (payload.response === 'confirm') {
+        appItem[field] = {
+          ...existing,
+          status: 'Confirmed',
+          candidateNote: payload.candidateNote || 'Candidate confirmed availability.',
+          updatedAt: now,
+        };
+        appItem.status = stage === 'HiringDepartment' ? 'HiringInterviewConfirmed' : 'TaInterviewConfirmed';
+        appItem.history.push({
+          step: stepNum,
+          title: `Candidate Confirmed ${stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview (${existing.date} at ${existing.time})`,
+          timestamp: now,
+        });
+      } else {
+        appItem[field] = {
+          ...existing,
+          status: 'RescheduleRequested',
+          proposedDate: payload.proposedDate || '',
+          proposedTime: payload.proposedTime || '',
+          candidateNote: payload.candidateNote || 'Not available on scheduled date/time.',
+          updatedAt: now,
+        };
+        appItem.status = stage === 'HiringDepartment' ? 'HiringInterviewRescheduleRequested' : 'TaInterviewRescheduleRequested';
+        appItem.history.push({
+          step: stepNum,
+          title: `Candidate Requested Reschedule (${payload.proposedDate || ''} ${payload.proposedTime || ''} — ${payload.candidateNote || 'Unavailable'})`,
+          timestamp: now,
+        });
+        db.notifications.push(buildNotification(
+          appItem.candidateId,
+          `Reschedule Request Sent (${stage === 'TA' ? 'Step 8' : 'Step 9'})`,
+          `Your proposed availability (${payload.proposedDate || ''} ${payload.proposedTime || ''}) for "${jobTitle}" has been shared with the interview team.`,
+          'info'
+        ));
+      }
+      break;
+    }
+
+    case 'update_interview': {
+      const stage = payload.stage === 'HiringDepartment' ? 'HiringDepartment' : 'TA';
+      const field = stage === 'HiringDepartment' ? 'hiringInterview' : 'taInterview';
+      const stepNum = stage === 'HiringDepartment' ? 9 : 8;
+      const existing = appItem[field] || { stage };
+      appItem[field] = {
+        ...existing,
+        status: 'Scheduled',
+        date: payload.date,
+        time: payload.time,
+        location: payload.location,
+        notes: payload.notes ?? existing.notes ?? '',
+        proposedDate: undefined,
+        proposedTime: undefined,
+        updatedAt: now,
+      };
+      appItem.status = stage === 'HiringDepartment' ? 'HiringInterviewScheduled' : 'TaInterviewScheduled';
+      appItem.history.push({
+        step: stepNum,
+        title: `Interview Schedule Updated to ${payload.date} at ${payload.time} (${payload.location})`,
+        timestamp: now,
+      });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        `Interview Rescheduled (${stage === 'TA' ? 'Step 8' : 'Step 9'})`,
+        `Your interview for "${jobTitle}" has been updated to ${payload.date} at ${payload.time} (${payload.location}).`,
+        'info'
+      ));
+      break;
+    }
+
+    case 'ta_interview':
+    case 'complete_ta_interview':
+      appItem.currentStep = 8;
+      appItem.taInterview = {
+        ...(appItem.taInterview || { stage: 'TA' }),
+        stage: 'TA',
+        status: 'Completed',
+        date: payload.date || appItem.taInterview?.date || 'Completed',
+        time: payload.time || appItem.taInterview?.time || '',
+        location: payload.location || appItem.taInterview?.location || 'Video / HQ',
+        feedback: payload.feedback || 'Recommended to advance.',
+        recommended: payload.recommended !== false,
+        updatedAt: now,
+      };
+      appItem.status = payload.recommended !== false ? 'TaInterviewCompleted' : 'Rejected';
+      appItem.history.push({
+        step: 8,
+        title: `TA Interview Completed: ${payload.recommended !== false ? 'Recommended' : 'Not Recommended'}`,
+        timestamp: now,
+      });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        payload.recommended !== false ? 'Step 8: TA Interview Passed' : 'Step 8: TA Interview Outcome',
+        payload.recommended !== false
+          ? `Your TA interview for "${jobTitle}" is complete and recommended. Advancing to Step 9: Hiring Department Interview.`
+          : `Your TA interview for "${jobTitle}" was not recommended to advance.`,
+        payload.recommended !== false ? 'success' : 'rejected'
+      ));
+      break;
+
+    case 'hiring_interview':
+    case 'complete_hiring_interview':
+      appItem.currentStep = 9;
+      appItem.hiringInterview = {
+        ...(appItem.hiringInterview || { stage: 'HiringDepartment' }),
+        stage: 'HiringDepartment',
+        status: 'Completed',
+        date: payload.date || appItem.hiringInterview?.date || 'Completed',
+        time: payload.time || appItem.hiringInterview?.time || '',
+        location: payload.location || appItem.hiringInterview?.location || 'Video / HQ',
+        feedback: payload.feedback || 'Approved by Hiring Department.',
+        approved: payload.approved !== false,
+        updatedAt: now,
+      };
+      appItem.status = payload.approved !== false ? 'HiringDeptApproved' : 'Rejected';
+      appItem.history.push({
+        step: 9,
+        title: `Hiring Department Interview: ${payload.approved !== false ? 'Final Approval' : 'Rejected'}`,
+        timestamp: now,
+      });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        payload.approved !== false ? 'Step 9: Hiring Dept Approved!' : 'Step 9: Hiring Dept Decision',
+        payload.approved !== false
           ? `Hiring Department approved your interview for "${jobTitle}". Advancing to HR & LMS pre-onboarding.`
           : `Hiring Department did not approve the application for "${jobTitle}".`,
-        payload.approved ? 'success' : 'rejected'
+        payload.approved !== false ? 'success' : 'rejected'
       ));
       break;
 
@@ -792,7 +1016,7 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       db.notifications.push(buildNotification(
         appItem.candidateId,
         'Steps 10-11: Forwarded to HR & LMS Enrolled',
-        `You are enrolled in the Pre-Onboarding Learning Portal for "${jobTitle}". HR will issue your offer letter in Step 12.`,
+        `You are enrolled in the Pre-Onboarding Learning Portal for "${jobTitle}". HR will issue your formal offer letter in Step 12.`,
         'success'
       ));
       break;
@@ -801,11 +1025,27 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       appItem.currentStep = 12;
       appItem.offerIssued = true;
       appItem.status = 'OfferIssued';
-      appItem.history.push({ step: 12, title: `Offer Letter Issued (${payload.salary || '$120,000'} / ${payload.title || jobTitle})`, timestamp: now });
+      appItem.offerLetter = {
+        candidateName: appItem.candidateName,
+        candidateEmail: appItem.candidateEmail,
+        jobTitle: payload.title || jobTitle,
+        department: payload.department || job?.department || 'Engineering',
+        salary: payload.salary || '$135,000 / yr',
+        startDate: payload.startDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+        location: payload.location || job?.location || 'Remote / Hybrid',
+        operatorName: payload.operatorName || 'HR Officer',
+        body: payload.body || '',
+        issuedAt: now,
+      };
+      appItem.history.push({
+        step: 12,
+        title: `Formal Offer Letter Issued (${appItem.offerLetter.salary} / ${appItem.offerLetter.jobTitle}) by ${appItem.offerLetter.operatorName}`,
+        timestamp: now,
+      });
       db.notifications.push(buildNotification(
         appItem.candidateId,
-        'Step 12: Offer Letter Issued!',
-        `You have received an offer letter for "${jobTitle}" (${payload.salary || '$135,000 / yr'}). Accept or decline in Step 13.`,
+        'Step 12: Formal Offer Letter Issued!',
+        `You have received a formal offer letter for "${appItem.offerLetter.jobTitle}" (${appItem.offerLetter.salary}). Open your application to review the full letter and accept or decline.`,
         'success'
       ));
       break;
@@ -819,12 +1059,18 @@ app.post('/api/applications/:id/workflow', (req, res) => {
         db.notifications.push(buildNotification(
           appItem.candidateId,
           'Step 13: Welcome Onboard!',
-          `Congratulations! You accepted the offer for "${jobTitle}" and are now onboarded.`,
+          `Congratulations! You accepted the formal offer for "${jobTitle}" and are now onboarded.`,
           'success'
         ));
       } else {
         appItem.status = 'OfferDeclined';
         appItem.history.push({ step: 13, title: 'Offer Declined by Candidate', timestamp: now });
+        db.notifications.push(buildNotification(
+          appItem.candidateId,
+          'Step 13: Offer Declined',
+          `You declined the offer for "${jobTitle}".`,
+          'info'
+        ));
       }
       break;
 
