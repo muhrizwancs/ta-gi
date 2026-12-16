@@ -11,8 +11,8 @@ export default function App() {
   const [roles, setRoles] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [loginEmail, setLoginEmail] = useState('muhrizwan@gmail.com');
-  const [loginPassword, setLoginPassword] = useState('rizwan1234');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [registerName, setRegisterName] = useState('');
   const [registerEmail, setRegisterEmail] = useState('');
   const [registerPassword, setRegisterPassword] = useState('');
@@ -475,12 +475,6 @@ export default function App() {
                 >
                   Don't have an account? Register as Candidate
                 </button>
-              </div>
-
-              <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-[11px] text-blue-900 space-y-1">
-                <div className="font-bold">🔑 Default Super Admin Credentials:</div>
-                <div>Email: <code className="font-mono bg-white px-1 py-0.5 rounded">muhrizwan@gmail.com</code></div>
-                <div>Password: <code className="font-mono bg-white px-1 py-0.5 rounded">rizwan1234</code></div>
               </div>
             </form>
           ) : (

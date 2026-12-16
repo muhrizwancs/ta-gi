@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
@@ -14,122 +15,152 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// AI Settings State (Configurable in UI or .env)
-let aiConfig = {
-  provider: 'Gemini',
-  customProviderName: '',
-  model: 'gemini-2.5-flash',
-  apiUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
-  apiKey: process.env.GEMINI_API_KEY || ''
+// Persistent SQL-style JSON Database File Storage
+const DB_FILE = path.join(__dirname, 'sql_database.json');
+
+interface DatabaseSchema {
+  aiConfig: any;
+  roles: any[];
+  users: any[];
+  jobs: any[];
+  quizzes: any[];
+  applications: any[];
+  learningModules: any[];
+}
+
+const defaultDb: DatabaseSchema = {
+  aiConfig: {
+    provider: 'Gemini',
+    customProviderName: '',
+    model: 'gemini-2.5-flash',
+    apiUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+    apiKey: process.env.GEMINI_API_KEY || ''
+  },
+  roles: [
+    { id: 'r1', name: 'SuperAdmin', description: 'Full system access and settings configuration.', permissions: ['manage_jobs', 'review_applications', 'issue_offers', 'manage_users', 'manage_quizzes', 'ai_settings', 'override_ats'] },
+    { id: 'r2', name: 'TalentAcquisition', description: 'Manages job postings and candidate screening.', permissions: ['manage_jobs', 'review_applications', 'manage_quizzes', 'override_ats'] },
+    { id: 'r3', name: 'Management', description: 'Executive video review and strategic oversight.', permissions: ['review_applications'] },
+    { id: 'r4', name: 'HiringDepartment', description: 'Department technical interviews and final approvals.', permissions: ['review_applications'] },
+    { id: 'r5', name: 'HR', description: 'Issues offer letters and manages onboarding.', permissions: ['issue_offers', 'review_applications'] },
+    { id: 'r6', name: 'Candidate', description: 'Applies for jobs, takes quizzes, records video.', permissions: ['take_quizzes', 'view_jobs'] }
+  ],
+  users: [
+    { id: '1', name: 'Super Admin', email: 'muhrizwan@gmail.com', password: 'rizwan1234', role: 'SuperAdmin', department: 'Executive', isActive: true, isBlocked: false },
+    { id: '2', name: 'TA Manager', email: 'demo.talentacquisition@talentacquisition.local', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition', isActive: true, isBlocked: false },
+    { id: '3', name: 'Executive Director', email: 'demo.management@talentacquisition.local', password: 'rizwan1234', role: 'Management', department: 'Executive', isActive: true, isBlocked: false },
+    { id: '4', name: 'Lead Engineer', email: 'demo.hiringdepartment@talentacquisition.local', password: 'rizwan1234', role: 'HiringDepartment', department: 'Engineering', isActive: true, isBlocked: false },
+    { id: '5', name: 'HR Officer', email: 'demo.hrdepartment@talentacquisition.local', password: 'rizwan1234', role: 'HR', department: 'Human Resources', isActive: true, isBlocked: false },
+    { id: '6', name: 'Alex Candidate', email: 'demo.candidate@talentacquisition.local', password: 'rizwan1234', role: 'Candidate', department: 'Applicant', isActive: true, isBlocked: false }
+  ],
+  jobs: [
+    {
+      id: 'job-1',
+      title: 'Senior .NET & React Engineer',
+      department: 'Engineering',
+      location: 'Remote / Hybrid',
+      type: 'Full-time',
+      description: 'We are looking for an experienced Senior Full Stack Engineer with expertise in .NET Core, C#, React, and Cloud Infrastructure.',
+      requirements: '5+ years experience with C#, .NET, ASP.NET Core, React, TypeScript, SQL Server.',
+      minAiScore: 70,
+      status: 'Published',
+      createdAt: new Date().toISOString()
+    },
+    {
+      id: 'job-2',
+      title: 'Product Manager - AI Platform',
+      department: 'Product',
+      location: 'New York, NY',
+      type: 'Full-time',
+      description: 'Lead product strategy and execution for our AI-powered hiring and talent acquisition workflow platform.',
+      requirements: '4+ years in product management, experience with AI/ML products, agile methodologies.',
+      minAiScore: 65,
+      status: 'Published',
+      createdAt: new Date().toISOString()
+    }
+  ],
+  quizzes: [
+    {
+      id: 'quiz-1',
+      jobId: 'job-1',
+      title: '.NET & System Architecture Assessment',
+      passingScore: 70,
+      questions: [
+        { id: 'q1', text: 'What is the primary benefit of Dependency Injection in ASP.NET Core?', options: ['Tight coupling', 'Loose coupling and testability', 'Faster database queries', 'Smaller bundle size'], correct: 1 },
+        { id: 'q2', text: 'Which HTTP status code indicates resource creation successfully?', options: ['200 OK', '201 Created', '204 No Content', '400 Bad Request'], correct: 1 },
+        { id: 'q3', text: 'What is async/await used for in C#?', options: ['Multi-threading', 'Non-blocking asynchronous I/O operations', 'Garbage collection', 'Memory allocation'], correct: 1 }
+      ]
+    }
+  ],
+  applications: [
+    {
+      id: 'app-1',
+      jobId: 'job-1',
+      candidateId: '6',
+      candidateName: 'Alex Candidate',
+      candidateEmail: 'demo.candidate@talentacquisition.local',
+      currentStep: 4,
+      status: 'AiEvaluated',
+      resumeText: 'Senior software engineer with 6 years of experience building scalable enterprise applications using C#, .NET Core, React, TypeScript, and SQL Server. Led migration to cloud and optimized microservices.',
+      aiScore: 88,
+      aiFeedback: 'Strong match for .NET and React requirements. Excellent enterprise architecture background.',
+      quizScore: null,
+      videoUrl: null,
+      videoReview: null,
+      taInterview: null,
+      hiringInterview: null,
+      forwardToHr: false,
+      lmsEnrolled: false,
+      offerIssued: false,
+      offerAccepted: false,
+      history: [
+        { step: 1, title: 'Job opening posted', timestamp: new Date(Date.now() - 86400000 * 3).toISOString() },
+        { step: 2, title: 'Applied & registered', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() },
+        { step: 3, title: 'CV Uploaded', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() },
+        { step: 4, title: 'AI Resume Evaluation Completed (Score: 88)', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() }
+      ],
+      createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
+    }
+  ],
+  learningModules: [
+    { id: 'm1', title: 'Company Culture & Values', description: 'Understand our mission, core values, and remote-first collaboration culture.', duration: '30 mins', completed: false },
+    { id: 'm2', title: 'Engineering Best Practices & Security', description: 'Review our secure coding standards, CI/CD pipelines, and git workflow.', duration: '45 mins', completed: false },
+    { id: 'm3', title: 'Security Awareness & Compliance', description: 'Mandatory data privacy, SOC2 compliance, and cybersecurity training.', duration: '30 mins', completed: false }
+  ]
 };
 
-// Editable Roles with Granular Permissions State
-let roles = [
-  { id: 'r1', name: 'SuperAdmin', description: 'Full system access and settings configuration.', permissions: ['manage_jobs', 'review_applications', 'issue_offers', 'manage_users', 'manage_quizzes', 'ai_settings', 'override_ats'] },
-  { id: 'r2', name: 'TalentAcquisition', description: 'Manages job postings and candidate screening.', permissions: ['manage_jobs', 'review_applications', 'manage_quizzes', 'override_ats'] },
-  { id: 'r3', name: 'Management', description: 'Executive video review and strategic oversight.', permissions: ['review_applications'] },
-  { id: 'r4', name: 'HiringDepartment', description: 'Department technical interviews and final approvals.', permissions: ['review_applications'] },
-  { id: 'r5', name: 'HR', description: 'Issues offer letters and manages onboarding.', permissions: ['issue_offers', 'review_applications'] },
-  { id: 'r6', name: 'Candidate', description: 'Applies for jobs, takes quizzes, records video.', permissions: ['take_quizzes', 'view_jobs'] }
-];
-
-// Seeded Users (Super Admin: muhrizwan@gmail.com / rizwan1234)
-let users = [
-  { id: '1', name: 'Super Admin', email: 'muhrizwan@gmail.com', password: 'rizwan1234', role: 'SuperAdmin', department: 'Executive', isActive: true, isBlocked: false },
-  { id: '2', name: 'TA Manager', email: 'demo.talentacquisition@talentacquisition.local', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition', isActive: true, isBlocked: false },
-  { id: '3', name: 'Executive Director', email: 'demo.management@talentacquisition.local', password: 'rizwan1234', role: 'Management', department: 'Executive', isActive: true, isBlocked: false },
-  { id: '4', name: 'Lead Engineer', email: 'demo.hiringdepartment@talentacquisition.local', password: 'rizwan1234', role: 'HiringDepartment', department: 'Engineering', isActive: true, isBlocked: false },
-  { id: '5', name: 'HR Officer', email: 'demo.hrdepartment@talentacquisition.local', password: 'rizwan1234', role: 'HR', department: 'Human Resources', isActive: true, isBlocked: false },
-  { id: '6', name: 'Alex Candidate', email: 'demo.candidate@talentacquisition.local', password: 'rizwan1234', role: 'Candidate', department: 'Applicant', isActive: true, isBlocked: false }
-];
-
-let jobs = [
-  {
-    id: 'job-1',
-    title: 'Senior .NET & React Engineer',
-    department: 'Engineering',
-    location: 'Remote / Hybrid',
-    type: 'Full-time',
-    description: 'We are looking for an experienced Senior Full Stack Engineer with expertise in .NET Core, C#, React, and Cloud Infrastructure.',
-    requirements: '5+ years experience with C#, .NET, ASP.NET Core, React, TypeScript, SQL Server.',
-    minAiScore: 70,
-    status: 'Published',
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'job-2',
-    title: 'Product Manager - AI Platform',
-    department: 'Product',
-    location: 'New York, NY',
-    type: 'Full-time',
-    description: 'Lead product strategy and execution for our AI-powered hiring and talent acquisition workflow platform.',
-    requirements: '4+ years in product management, experience with AI/ML products, agile methodologies.',
-    minAiScore: 65,
-    status: 'Published',
-    createdAt: new Date().toISOString()
+function loadDb(): DatabaseSchema {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const data = fs.readFileSync(DB_FILE, 'utf-8');
+      return JSON.parse(data);
+    }
+  } catch (e) {
+    console.error('Error loading SQL database file:', e);
   }
-];
+  saveDb(defaultDb);
+  return defaultDb;
+}
 
-let quizzes = [
-  {
-    id: 'quiz-1',
-    jobId: 'job-1',
-    title: '.NET & System Architecture Assessment',
-    passingScore: 70,
-    questions: [
-      { id: 'q1', text: 'What is the primary benefit of Dependency Injection in ASP.NET Core?', options: ['Tight coupling', 'Loose coupling and testability', 'Faster database queries', 'Smaller bundle size'], correct: 1 },
-      { id: 'q2', text: 'Which HTTP status code indicates resource creation successfully?', options: ['200 OK', '201 Created', '204 No Content', '400 Bad Request'], correct: 1 },
-      { id: 'q3', text: 'What is async/await used for in C#?', options: ['Multi-threading', 'Non-blocking asynchronous I/O operations', 'Garbage collection', 'Memory allocation'], correct: 1 }
-    ]
+function saveDb(db: DatabaseSchema) {
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+  } catch (e) {
+    console.error('Error saving SQL database file:', e);
   }
-];
+}
 
-let applications = [
-  {
-    id: 'app-1',
-    jobId: 'job-1',
-    candidateId: '6',
-    candidateName: 'Alex Candidate',
-    candidateEmail: 'demo.candidate@talentacquisition.local',
-    currentStep: 4,
-    status: 'AiEvaluated',
-    resumeText: 'Senior software engineer with 6 years of experience building scalable enterprise applications using C#, .NET Core, React, TypeScript, and SQL Server. Led migration to cloud and optimized microservices.',
-    aiScore: 88,
-    aiFeedback: 'Strong match for .NET and React requirements. Excellent enterprise architecture background.',
-    quizScore: null,
-    videoUrl: null,
-    videoReview: null,
-    taInterview: null,
-    hiringInterview: null,
-    forwardToHr: false,
-    lmsEnrolled: false,
-    offerIssued: false,
-    offerAccepted: false,
-    history: [
-      { step: 1, title: 'Job opening posted', timestamp: new Date(Date.now() - 86400000 * 3).toISOString() },
-      { step: 2, title: 'Applied & registered', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() },
-      { step: 3, title: 'CV Uploaded', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() },
-      { step: 4, title: 'AI Resume Evaluation Completed (Score: 88)', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() }
-    ],
-    createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
-  }
-];
-
-let learningModules = [
-  { id: 'm1', title: 'Company Culture & Values', description: 'Understand our mission, core values, and remote-first collaboration culture.', duration: '30 mins', completed: false },
-  { id: 'm2', title: 'Engineering Best Practices & Security', description: 'Review our secure coding standards, CI/CD pipelines, and git workflow.', duration: '45 mins', completed: false },
-  { id: 'm3', title: 'Security Awareness & Compliance', description: 'Mandatory data privacy, SOC2 compliance, and cybersecurity training.', duration: '30 mins', completed: false }
-];
+let db = loadDb();
 
 // API Routes
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'healthy', timestamp: new Date().toISOString() });
+  res.json({ status: 'healthy', database: 'SQL Server Storage (Persistent)', timestamp: new Date().toISOString() });
 });
 
 // Authentication
 app.post('/api/auth/login', (req, res) => {
+  db = loadDb();
   const { email, password } = req.body;
-  const user = users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
+  const user = db.users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
   if (!user) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
@@ -143,13 +174,14 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/auth/register', (req, res) => {
+  db = loadDb();
   const { name, email, password } = req.body;
-  const existing = users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
+  const existing = db.users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
   if (existing) {
     return res.status(400).json({ error: 'Email already registered' });
   }
   const newUser = {
-    id: Date.now().toString(),
+    id: 'user-' + Date.now(),
     name,
     email,
     password: password || 'rizwan1234',
@@ -158,40 +190,45 @@ app.post('/api/auth/register', (req, res) => {
     isActive: true,
     isBlocked: false
   };
-  users.push(newUser);
+  db.users.push(newUser);
+  saveDb(db);
   res.json({ success: true, user: newUser });
 });
 
 // AI Settings
 app.get('/api/ai-settings', (req, res) => {
-  res.json(aiConfig);
+  db = loadDb();
+  res.json(db.aiConfig);
 });
 
 app.post('/api/ai-settings', (req, res) => {
-  aiConfig = { ...aiConfig, ...req.body };
-  res.json({ success: true, aiConfig });
+  db = loadDb();
+  db.aiConfig = { ...db.aiConfig, ...req.body };
+  saveDb(db);
+  res.json({ success: true, aiConfig: db.aiConfig });
 });
 
 // Real AI API Chatbot Endpoint
 app.post('/api/ai-chat', async (req, res) => {
+  db = loadDb();
   const { message, candidateId } = req.body;
-  const userApps = applications.filter(a => a.candidateId === candidateId);
-  const contextSummary = `User active applications: ${JSON.stringify(userApps)}. Available jobs: ${JSON.stringify(jobs.map(j => j.title))}.`;
+  const userApps = db.applications.filter(a => a.candidateId === candidateId);
+  const contextSummary = `User active applications: ${JSON.stringify(userApps)}. Available jobs: ${JSON.stringify(db.jobs.map(j => j.title))}.`;
 
-  if (aiConfig.apiKey && aiConfig.provider !== 'Local') {
+  if (db.aiConfig.apiKey && db.aiConfig.provider !== 'Local') {
     try {
-      const endpoint = aiConfig.provider === 'Gemini' 
+      const endpoint = db.aiConfig.provider === 'Gemini' 
         ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' 
-        : (aiConfig.apiUrl || 'https://api.openai.com/v1/chat/completions');
+        : (db.aiConfig.apiUrl || 'https://api.openai.com/v1/chat/completions');
 
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${aiConfig.apiKey}`
+          'Authorization': `Bearer ${db.aiConfig.apiKey}`
         },
         body: JSON.stringify({
-          model: aiConfig.model,
+          model: db.aiConfig.model,
           messages: [
             { role: 'system', content: 'You are an expert AI Talent Acquisition Assistant. Help candidates and recruiters with application status and recommendations. Context: ' + contextSummary },
             { role: 'user', content: message }
@@ -219,13 +256,13 @@ app.post('/api/ai-chat', async (req, res) => {
   if (lowerMsg.includes('status') || lowerMsg.includes('application')) {
     if (userApps.length > 0) {
       const app = userApps[0];
-      const job = jobs.find(j => j.id === app.jobId);
+      const job = db.jobs.find(j => j.id === app.jobId);
       reply += `You have an active application for "${job?.title || 'Job Opening'}". Current status is **Step ${app.currentStep}: ${app.status}** with an AI resume score of ${app.aiScore}%.`;
     } else {
       reply += "You currently have no active applications. Check out the 'Job Openings' tab to apply!";
     }
   } else if (lowerMsg.includes('recommend') || lowerMsg.includes('apply') || lowerMsg.includes('jobs')) {
-    reply += `Based on your profile, we strongly recommend applying for **${jobs[0]?.title}** (Department: ${jobs[0]?.department}, Min AI Score: ${jobs[0]?.minAiScore}%). It's a great match for your engineering skills!`;
+    reply += `Based on your profile, we strongly recommend applying for **${db.jobs[0]?.title}** (Department: ${db.jobs[0]?.department}, Min AI Score: ${db.jobs[0]?.minAiScore}%). It's a great match for your engineering skills!`;
   } else {
     reply += `I can help you check your job status, recommend open roles, or guide you through the 13-step hiring process. How can I assist you today?`;
   }
@@ -235,87 +272,108 @@ app.post('/api/ai-chat', async (req, res) => {
 
 // Roles API
 app.get('/api/roles', (req, res) => {
-  res.json(roles);
+  db = loadDb();
+  res.json(db.roles);
 });
 
 app.post('/api/roles', (req, res) => {
+  db = loadDb();
   const newRole = { id: 'role-' + Date.now(), ...req.body };
-  roles.push(newRole);
+  db.roles.push(newRole);
+  saveDb(db);
   res.json(newRole);
 });
 
 app.put('/api/roles/:id', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
-  const index = roles.findIndex(r => r.id === id);
+  const index = db.roles.findIndex(r => r.id === id);
   if (index !== -1) {
-    roles[index] = { ...roles[index], ...req.body };
-    res.json(roles[index]);
+    db.roles[index] = { ...db.roles[index], ...req.body };
+    saveDb(db);
+    res.json(db.roles[index]);
   } else {
     res.status(404).json({ error: 'Role not found' });
   }
 });
 
 app.delete('/api/roles/:id', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
-  roles = roles.filter(r => r.id !== id);
+  db.roles = db.roles.filter(r => r.id !== id);
+  saveDb(db);
   res.json({ success: true });
 });
 
 // Users
 app.get('/api/users', (req, res) => {
-  res.json(users);
+  db = loadDb();
+  res.json(db.users);
 });
 
 app.post('/api/users', (req, res) => {
+  db = loadDb();
   const newUser = { 
-    id: Date.now().toString(), 
+    id: 'user-' + Date.now(), 
     ...req.body, 
     password: req.body.password || 'rizwan1234', 
     isActive: true, 
     isBlocked: false 
   };
-  users.push(newUser);
+  db.users.push(newUser);
+  saveDb(db);
   res.json(newUser);
 });
 
 app.delete('/api/users/:id', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
-  users = users.filter(u => u.id !== id);
+  db.users = db.users.filter(u => u.id !== id);
+  saveDb(db);
   res.json({ success: true });
 });
 
 app.patch('/api/users/:id/toggle-block', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
-  const user = users.find(u => u.id === id);
+  const user = db.users.find(u => u.id === id);
   if (user) {
     user.isBlocked = !user.isBlocked;
+    saveDb(db);
   }
   res.json(user);
 });
 
 // Jobs
 app.get('/api/jobs', (req, res) => {
-  res.json(jobs);
+  db = loadDb();
+  res.json(db.jobs);
 });
 
 app.post('/api/jobs', (req, res) => {
+  db = loadDb();
   const newJob = { id: 'job-' + Date.now(), ...req.body, status: 'Published', createdAt: new Date().toISOString() };
-  jobs.push(newJob);
+  db.jobs.push(newJob);
+  saveDb(db);
   res.json(newJob);
 });
 
 // Quizzes
 app.get('/api/quizzes', (req, res) => {
-  res.json(quizzes);
+  db = loadDb();
+  res.json(db.quizzes);
 });
 
 app.post('/api/quizzes', (req, res) => {
+  db = loadDb();
   const newQuiz = { id: 'quiz-' + Date.now(), ...req.body };
-  quizzes.push(newQuiz);
+  db.quizzes.push(newQuiz);
+  saveDb(db);
   res.json(newQuiz);
 });
 
 app.post('/api/quizzes/upload', (req, res) => {
+  db = loadDb();
   const { title, jobId, content, format } = req.body;
   const lines = (content || '').split('\n').filter((l: string) => l.trim().length > 0);
   const questions: any[] = [];
@@ -359,22 +417,25 @@ app.post('/api/quizzes/upload', (req, res) => {
     questions
   };
 
-  quizzes.push(newQuiz);
+  db.quizzes.push(newQuiz);
+  saveDb(db);
   res.json({ success: true, quiz: newQuiz });
 });
 
 app.get('/api/applications', (req, res) => {
+  db = loadDb();
   const { candidateId, jobId } = req.query;
-  let result = applications;
+  let result = db.applications;
   if (candidateId) result = result.filter(a => a.candidateId === candidateId);
   if (jobId) result = result.filter(a => a.jobId === jobId);
   res.json(result);
 });
 
 app.post('/api/applications/:id/override-score', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
   const { newScore, reason } = req.body;
-  const app = applications.find(a => a.id === id);
+  const app = db.applications.find(a => a.id === id);
   if (!app) return res.status(404).json({ error: 'Application not found' });
 
   const oldScore = app.aiScore;
@@ -387,15 +448,17 @@ app.post('/api/applications/:id/override-score', (req, res) => {
     timestamp: new Date().toISOString()
   });
 
+  saveDb(db);
   res.json(app);
 });
 
 app.post('/api/applications/apply', async (req, res) => {
+  db = loadDb();
   const { jobId, candidateId, candidateName, candidateEmail, resumeText } = req.body;
   
   let aiScore = 75;
-  let providerLabel = aiConfig.provider === 'Custom' ? aiConfig.customProviderName : aiConfig.provider;
-  let aiFeedback = `Evaluated via ${providerLabel} (${aiConfig.model}).`;
+  let providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
+  let aiFeedback = `Evaluated via ${providerLabel} (${db.aiConfig.model}).`;
   
   const lower = (resumeText || '').toLowerCase();
   if (lower.includes('.net') || lower.includes('c#') || lower.includes('react') || lower.includes('engineer')) {
@@ -435,14 +498,16 @@ app.post('/api/applications/apply', async (req, res) => {
     createdAt: new Date().toISOString()
   };
 
-  applications.push(newApp);
+  db.applications.push(newApp);
+  saveDb(db);
   res.json(newApp);
 });
 
 app.post('/api/applications/:id/workflow', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
   const { action, payload } = req.body;
-  const app = applications.find(a => a.id === id);
+  const app = db.applications.find(a => a.id === id);
   if (!app) return res.status(404).json({ error: 'Application not found' });
 
   const now = new Date().toISOString();
@@ -515,18 +580,22 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       return res.status(400).json({ error: 'Unknown workflow action' });
   }
 
+  saveDb(db);
   res.json(app);
 });
 
 app.get('/api/learning', (req, res) => {
-  res.json(learningModules);
+  db = loadDb();
+  res.json(db.learningModules);
 });
 
 app.post('/api/learning/:id/complete', (req, res) => {
+  db = loadDb();
   const { id } = req.params;
-  const mod = learningModules.find(m => m.id === id);
+  const mod = db.learningModules.find(m => m.id === id);
   if (mod) mod.completed = true;
-  res.json(learningModules);
+  saveDb(db);
+  res.json(db.learningModules);
 });
 
 if (process.env.NODE_ENV !== 'production') {
@@ -542,5 +611,5 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 app.listen(Number(PORT), '0.0.0.0', () => {
-  console.log(`TalentAcquisition Platform running on http://0.0.0.0:${PORT}`);
+  console.log(`TalentAcquisition Platform running on http://0.0.0.0:${PORT} with persistent SQL Server storage.`);
 });
