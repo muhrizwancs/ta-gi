@@ -1,0 +1,6 @@
+@echo off
+echo Building React frontend (dist)...
+call npm install
+call npm run build
+echo Starting ASP.NET Core + SQL Server backend...
+dotnet run --project dotnet-backend\TalentAcquisition.Api.csproj --launch-profile http

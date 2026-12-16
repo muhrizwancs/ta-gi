@@ -4,8 +4,10 @@ import {
   parseSkillsInput,
   buildDefaultOfferLetterBody,
   buildApplicationStepProgress,
+  findQuizForJob,
+  isAtsQualified,
 } from './workflow';
-import { Application, Job } from '../types';
+import { Application, Job, Quiz } from '../types';
 
 const sampleJob: Job = {
   id: 'job-1',
@@ -19,6 +21,16 @@ const sampleJob: Job = {
   minAiScore: 70,
   status: 'Published',
   createdAt: '2026-12-16T00:00:00.000Z',
+};
+
+const sampleQuiz: Quiz = {
+  id: 'quiz-1',
+  jobId: 'job-1',
+  title: '.NET Quiz',
+  passingScore: 70,
+  questions: [
+    { id: 'q1', text: 'What is DI?', options: ['A', 'B', 'C', 'D'], correct: 1 },
+  ],
 };
 
 function makeApp(overrides: Partial<Application>): Application {
@@ -109,3 +121,30 @@ test('buildApplicationStepProgress marks interview scheduled and offer issued st
   assert.equal(steps[11].state, 'completed');
   assert.equal(steps[12].state, 'current');
 });
+
+test('manual ATS approval (AiPassed) with low score passes Step 4 and activates Step 5 Quiz when quiz exists', () => {
+  const approvedLowScore = makeApp({ status: 'AiPassed', aiScore: 30, currentStep: 4 });
+  assert.equal(isAtsQualified(approvedLowScore, sampleJob), true);
+  const steps = buildApplicationStepProgress(approvedLowScore, sampleJob, sampleQuiz);
+  assert.equal(steps[3].state, 'completed');
+  assert.equal(steps[4].state, 'current');
+});
+
+test('findQuizForJob returns undefined when quizId is null or no quiz linked', () => {
+  const noQuizJob: Job = { ...sampleJob, id: 'job-2', quizId: null };
+  assert.equal(findQuizForJob(noQuizJob, [sampleQuiz]), undefined);
+  assert.equal(findQuizForJob(sampleJob, [sampleQuiz])?.id, 'quiz-1');
+  const unlinkedJob: Job = { ...sampleJob, id: 'job-3' };
+  assert.equal(findQuizForJob(unlinkedJob, [sampleQuiz]), undefined);
+});
+
+test('QuizSkipped advances Step 5 as completed and activates Step 6 Video Submission directly', () => {
+  const noQuizJob: Job = { ...sampleJob, id: 'job-2', quizId: null };
+  const skippedApp = makeApp({ jobId: 'job-2', status: 'QuizSkipped', aiScore: 85, currentStep: 5 });
+  const steps = buildApplicationStepProgress(skippedApp, noQuizJob, null);
+  assert.equal(steps[3].state, 'completed');
+  assert.equal(steps[4].state, 'completed');
+  assert.ok(steps[4].detail.includes('skipped'));
+  assert.equal(steps[5].state, 'current');
+});
+

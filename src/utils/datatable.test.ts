@@ -48,6 +48,8 @@ test('getApplicationStageBadge maps workflow statuses to readable badges', () =>
   assert.deepEqual(getApplicationStageBadge('QuizFailed', 5), { label: 'Not qualified (quiz)', tone: 'red' });
   assert.deepEqual(getApplicationStageBadge('AiRejected', 4), { label: 'Not qualified (resume)', tone: 'red' });
   assert.deepEqual(getApplicationStageBadge('AiEvaluated', 4), { label: 'Online quiz', tone: 'blue' });
+  assert.deepEqual(getApplicationStageBadge('AiPassed', 4, false), { label: 'Video submission', tone: 'blue' });
+  assert.deepEqual(getApplicationStageBadge('QuizSkipped', 5, false), { label: 'Video submission', tone: 'blue' });
 });
 
 test('formatShortDate formats ISO strings cleanly', () => {

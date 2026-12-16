@@ -414,8 +414,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <div className="font-bold text-sm">Use Default Assessment</div>
-              <div className="text-xs opacity-80 mt-0.5">Use standard competency fallback</div>
+              <div className="font-bold text-sm">No Quiz (Skip Step 5)</div>
+              <div className="text-xs opacity-80 mt-0.5">Qualified candidates move straight to Video</div>
             </button>
           </div>
 

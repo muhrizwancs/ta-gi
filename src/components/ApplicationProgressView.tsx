@@ -13,7 +13,7 @@ import {
 import { Application, Job, Quiz, RoleDefinition, User } from '../types';
 import { hasPermission } from '../utils/rbac';
 import { evaluateResumeAgainstJob } from '../utils/ats';
-import { buildApplicationStepProgress } from '../utils/workflow';
+import { buildApplicationStepProgress, isAtsQualified } from '../utils/workflow';
 import { formatShortDate, getApplicationStageBadge } from '../utils/datatable';
 
 interface ApplicationProgressViewProps {
@@ -70,15 +70,23 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   const [showResumeText, setShowResumeText] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
 
-  const steps = buildApplicationStepProgress(application, job);
+  const steps = buildApplicationStepProgress(application, job, quiz ?? null);
   const canReview = hasPermission(currentUser, roles, 'review_applications');
   const canIssueOffer = hasPermission(currentUser, roles, 'issue_offers');
   const canOverride = hasPermission(currentUser, roles, 'override_ats');
   const isCandidate = currentUser.role === 'Candidate';
 
-  const stageBadge = getApplicationStageBadge(application.status, application.currentStep);
+  const quizAssigned = Boolean(quiz) && application.status !== 'QuizSkipped';
+  const stageBadge = getApplicationStageBadge(application.status, application.currentStep, quizAssigned);
   const minRequired = job?.minAiScore ?? 70;
-  const atsPassed = application.status !== 'AiRejected' && application.aiScore >= minRequired;
+  const atsQualified = isAtsQualified(application, job);
+  const readyForQuiz =
+    application.currentStep === 4 && atsQualified && quizAssigned && application.quizScore === null;
+  const readyForVideo =
+    !application.videoUrl &&
+    ((application.currentStep === 5 &&
+      (application.status === 'QuizPassed' || application.status === 'QuizSkipped')) ||
+      (application.currentStep === 4 && atsQualified && !quizAssigned));
 
   // Compute live ATS breakdown if stored breakdown is missing (e.g., seeded record)
   const fallbackEval = evaluateResumeAgainstJob(
@@ -295,12 +303,14 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           {/* Candidate Next Step Card (Only shown to Candidates when they have an active next step!) */}
           {isCandidate && (
             <>
-              {application.currentStep === 4 && atsPassed && (
+              {readyForQuiz && (
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-bold text-slate-900">Next Step: Online Quiz Assessment</div>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Your CV passed ATS screening ({application.aiScore}%). Complete the online quiz to advance to Step 6.
+                      {application.status === 'AiPassed' && application.aiScore < minRequired
+                        ? `Your application was approved to proceed (${application.aiScore}%). Complete the online quiz to advance to Step 6.`
+                        : `Your CV passed ATS screening (${application.aiScore}%). Complete the online quiz to advance to Step 6.`}
                     </p>
                   </div>
                   <button
@@ -314,7 +324,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 </div>
               )}
 
-              {application.currentStep === 4 && !atsPassed && (
+              {application.currentStep === 4 && !atsQualified && (
                 <div className="bg-rose-50 border border-rose-200 rounded-xl p-5">
                   <div className="text-sm font-bold text-rose-900">Not Qualified at Resume Screening</div>
                   <p className="text-xs text-rose-700 mt-0.5">
@@ -323,12 +333,14 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 </div>
               )}
 
-              {application.currentStep === 5 && application.status === 'QuizPassed' && !application.videoUrl && (
+              {readyForVideo && (
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-bold text-slate-900">Next Step: Record Video Submission</div>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      You passed the online quiz ({application.quizScore}%). Record your 30–60s video introduction to proceed.
+                      {application.status === 'QuizPassed'
+                        ? `You passed the online quiz (${application.quizScore}%). Record your 30–60s video introduction to proceed.`
+                        : 'No online quiz is assigned for this role. Record your 30–60s video introduction to proceed directly to Step 6.'}
                     </p>
                   </div>
                   <button
@@ -360,12 +372,15 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             </>
           )}
 
-          {/* Staff Contextual Decision Bar (When Admin/Staff has a decision to take at Step 4 Rejection or Step 6 Video or Step 9 Final Approval) */}
-          {!isCandidate && canReview && application.currentStep === 4 && !atsPassed && (
+          {/* Staff Contextual Decision Bar (When Admin/Staff has a decision to take at Step 4 Rejection) */}
+          {!isCandidate && canReview && application.currentStep === 4 && !atsQualified && (
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
               <div className="text-sm font-bold text-slate-900">Manual TA Decision (ATS Below Threshold)</div>
               <p className="text-xs text-slate-600">
-                Candidate scored {application.aiScore}% (required {minRequired}%). You can manually allow this candidate to proceed to Step 5 Online Quiz.
+                Candidate scored {application.aiScore}% (required {minRequired}%).{' '}
+                {quiz
+                  ? 'You can manually allow this candidate to proceed to Step 5 Online Quiz.'
+                  : 'No quiz is assigned for this role — approving moves this candidate directly to Step 6 Video Submission.'}
               </p>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -380,7 +395,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   onClick={() => onManualAtsDecision(true, manualReason)}
                   className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
                 >
-                  Approve to Proceed (Online Quiz)
+                  {quiz ? 'Approve to Proceed (Online Quiz)' : 'Approve to Proceed (Video Submission)'}
                 </button>
               </div>
             </div>
@@ -517,7 +532,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-bold text-slate-900">Online quiz</h3>
-              {isCandidate && application.currentStep === 4 && atsPassed && (
+              {isCandidate && readyForQuiz && (
                 <button
                   type="button"
                   onClick={onStartQuiz}
@@ -545,6 +560,13 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   (pass mark {(quiz?.passingScore || 70).toFixed(2)}%)
                 </span>
               </div>
+            ) : !quizAssigned ? (
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span className="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded font-semibold">
+                  Not required
+                </span>
+                <span>No quiz assigned for this role — candidates move directly to Step 6 Video Submission.</span>
+              </div>
             ) : (
               <div className="text-xs text-slate-500">
                 {quiz ? `${quiz.title} (pass mark ${quiz.passingScore.toFixed(2)}%) — Not attempted yet.` : 'Not attempted yet.'}
@@ -558,7 +580,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               <h3 className="text-lg font-bold text-slate-900">
                 Video {application.videoDurationSec ? `(${application.videoDurationSec} s)` : ''}
               </h3>
-              {isCandidate && application.currentStep === 5 && application.status === 'QuizPassed' && !application.videoUrl && (
+              {isCandidate && readyForVideo && (
                 <button
                   type="button"
                   onClick={onStartVideo}

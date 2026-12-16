@@ -1,0 +1,196 @@
+using Microsoft.EntityFrameworkCore;
+using TalentAcquisition.Api.Models;
+
+namespace TalentAcquisition.Api.Data;
+
+public static class DbSeeder
+{
+    public const string SuperAdminEmail = "muhrizwan@gmail.com";
+
+    public static async Task SeedAsync(AppDbContext db, IConfiguration config)
+    {
+        await db.Database.EnsureCreatedAsync();
+
+        if (!await db.AiConfigs.AnyAsync())
+        {
+            db.AiConfigs.Add(new AiConfigEntity
+            {
+                Id = 1,
+                Provider = config["AiConfig:Provider"] ?? "Gemini",
+                CustomProviderName = config["AiConfig:CustomProviderName"] ?? string.Empty,
+                Model = config["AiConfig:Model"] ?? "gemini-2.5-flash",
+                ApiUrl = config["AiConfig:ApiUrl"] ?? "https://generativelanguage.googleapis.com/v1beta/openai/",
+                ApiKey = config["AiConfig:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? string.Empty
+            });
+        }
+
+        if (!await db.Roles.AnyAsync())
+        {
+            db.Roles.AddRange(
+                new RoleEntity
+                {
+                    Id = "r1",
+                    Name = "SuperAdmin",
+                    Description = "Full system access and settings configuration.",
+                    Permissions = new() { "manage_jobs", "review_applications", "issue_offers", "manage_users", "manage_quizzes", "ai_settings", "override_ats" }
+                },
+                new RoleEntity
+                {
+                    Id = "r2",
+                    Name = "TalentAcquisition",
+                    Description = "Manages job postings and candidate screening.",
+                    Permissions = new() { "manage_jobs", "review_applications", "manage_quizzes", "override_ats" }
+                },
+                new RoleEntity
+                {
+                    Id = "r3",
+                    Name = "Management",
+                    Description = "Executive video review and strategic oversight.",
+                    Permissions = new() { "review_applications" }
+                },
+                new RoleEntity
+                {
+                    Id = "r4",
+                    Name = "HiringDepartment",
+                    Description = "Department technical interviews and final approvals.",
+                    Permissions = new() { "review_applications" }
+                },
+                new RoleEntity
+                {
+                    Id = "r5",
+                    Name = "HR",
+                    Description = "Issues offer letters and manages onboarding.",
+                    Permissions = new() { "issue_offers", "review_applications" }
+                },
+                new RoleEntity
+                {
+                    Id = "r6",
+                    Name = "Candidate",
+                    Description = "Applies for jobs, takes quizzes, records video.",
+                    Permissions = new() { "take_quizzes", "view_jobs" }
+                }
+            );
+        }
+
+        if (!await db.Users.AnyAsync())
+        {
+            db.Users.AddRange(
+                new UserEntity { Id = "1", Name = "Super Admin", Email = SuperAdminEmail, Password = "rizwan1234", Role = "SuperAdmin", Department = "Executive", IsActive = true, IsBlocked = false },
+                new UserEntity { Id = "2", Name = "TA Manager", Email = "demo.talentacquisition@talentacquisition.local", Password = "rizwan1234", Role = "TalentAcquisition", Department = "Talent Acquisition", IsActive = true, IsBlocked = false },
+                new UserEntity { Id = "3", Name = "Executive Director", Email = "demo.management@talentacquisition.local", Password = "rizwan1234", Role = "Management", Department = "Executive", IsActive = true, IsBlocked = false },
+                new UserEntity { Id = "4", Name = "Lead Engineer", Email = "demo.hiringdepartment@talentacquisition.local", Password = "rizwan1234", Role = "HiringDepartment", Department = "Engineering", IsActive = true, IsBlocked = false },
+                new UserEntity { Id = "5", Name = "HR Officer", Email = "demo.hrdepartment@talentacquisition.local", Password = "rizwan1234", Role = "HR", Department = "Human Resources", IsActive = true, IsBlocked = false },
+                new UserEntity { Id = "6", Name = "Alex Candidate", Email = "demo.candidate@talentacquisition.local", Password = "rizwan1234", Role = "Candidate", Department = "Applicant", IsActive = true, IsBlocked = false }
+            );
+        }
+
+        if (!await db.Jobs.AnyAsync())
+        {
+            var now = DateTime.UtcNow.ToString("O");
+            db.Jobs.AddRange(
+                new JobEntity
+                {
+                    Id = "job-1",
+                    Title = "Senior .NET & React Engineer",
+                    Department = "Engineering",
+                    Location = "Remote / Hybrid",
+                    Type = "Full-time",
+                    Description = "We are looking for an experienced Senior Full Stack Engineer with expertise in .NET Core, C#, React, and Cloud Infrastructure.",
+                    Requirements = "5+ years experience with C#, .NET, ASP.NET Core, React, TypeScript, SQL Server.",
+                    Skills = new() { "C#", ".NET", "ASP.NET Core", "React", "TypeScript", "SQL Server" },
+                    QuizId = "quiz-1",
+                    MinAiScore = 70,
+                    Status = "Published",
+                    CreatedAt = now
+                },
+                new JobEntity
+                {
+                    Id = "job-2",
+                    Title = "Product Manager - AI Platform",
+                    Department = "Product",
+                    Location = "New York, NY",
+                    Type = "Full-time",
+                    Description = "Lead product strategy and execution for our AI-powered hiring and talent acquisition workflow platform.",
+                    Requirements = "4+ years in product management, experience with AI/ML products, agile methodologies.",
+                    Skills = new() { "Product Management", "AI/ML", "Agile" },
+                    MinAiScore = 65,
+                    Status = "Published",
+                    CreatedAt = now
+                }
+            );
+        }
+
+        if (!await db.Quizzes.AnyAsync())
+        {
+            db.Quizzes.Add(new QuizEntity
+            {
+                Id = "quiz-1",
+                JobId = "job-1",
+                Title = ".NET & System Architecture Assessment",
+                PassingScore = 70,
+                Questions = new()
+                {
+                    new QuizQuestion
+                    {
+                        Id = "q1",
+                        Text = "What is the primary benefit of Dependency Injection in ASP.NET Core?",
+                        Options = new() { "Tight coupling", "Loose coupling and testability", "Faster database queries", "Smaller bundle size" },
+                        Correct = 1
+                    },
+                    new QuizQuestion
+                    {
+                        Id = "q2",
+                        Text = "Which HTTP status code indicates resource creation successfully?",
+                        Options = new() { "200 OK", "201 Created", "204 No Content", "400 Bad Request" },
+                        Correct = 1
+                    },
+                    new QuizQuestion
+                    {
+                        Id = "q3",
+                        Text = "What is async/await used for in C#?",
+                        Options = new() { "Multi-threading", "Non-blocking asynchronous I/O operations", "Garbage collection", "Memory allocation" },
+                        Correct = 1
+                    }
+                }
+            });
+        }
+
+        if (!await db.Applications.AnyAsync())
+        {
+            var twoDaysAgo = DateTime.UtcNow.AddDays(-2).ToString("O");
+            var threeDaysAgo = DateTime.UtcNow.AddDays(-3).ToString("O");
+            db.Applications.Add(new ApplicationEntity
+            {
+                Id = "app-1",
+                JobId = "job-1",
+                CandidateId = "6",
+                CandidateName = "Alex Candidate",
+                CandidateEmail = "demo.candidate@talentacquisition.local",
+                CurrentStep = 4,
+                Status = "AiEvaluated",
+                ResumeText = "Senior software engineer with 6 years of experience building scalable enterprise applications using C#, .NET Core, React, TypeScript, and SQL Server. Led migration to cloud and optimized microservices.",
+                AiScore = 88,
+                AiFeedback = "Strong match for .NET and React requirements. Excellent enterprise architecture background.",
+                History = new()
+                {
+                    new HistoryItem { Step = 1, Stage = "Job opening posted", Actor = "System", Title = "Job opening posted", Timestamp = threeDaysAgo },
+                    new HistoryItem { Step = 2, Stage = "Applied", Actor = "Alex Candidate", Title = "Applied & registered", Timestamp = twoDaysAgo },
+                    new HistoryItem { Step = 3, Stage = "Resume uploaded", Actor = "Alex Candidate", Title = "CV Uploaded", Timestamp = twoDaysAgo },
+                    new HistoryItem { Step = 4, Stage = "AI evaluation", Actor = "System", Title = "AI Resume Evaluation Completed (Score: 88)", Timestamp = twoDaysAgo }
+                },
+                CreatedAt = twoDaysAgo
+            });
+        }
+
+        if (!await db.LearningModules.AnyAsync())
+        {
+            db.LearningModules.AddRange(
+                new LearningModuleEntity { Id = "m1", Title = "Company Culture & Values", Description = "Understand our mission, core values, and remote-first collaboration culture.", Duration = "30 mins", Completed = false },
+                new LearningModuleEntity { Id = "m2", Title = "Engineering Best Practices & Security", Description = "Review our secure coding standards, CI/CD pipelines, and git workflow.", Duration = "45 mins", Completed = false },
+                new LearningModuleEntity { Id = "m3", Title = "Security Awareness & Compliance", Description = "Mandatory data privacy, SOC2 compliance, and cybersecurity training.", Duration = "30 mins", Completed = false }
+            );
+        }
+
+        await db.SaveChangesAsync();
+    }
+}

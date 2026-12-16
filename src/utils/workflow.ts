@@ -1,4 +1,4 @@
-import { Application, Job } from '../types';
+import { Application, Job, Quiz } from '../types';
 
 export type StepVisualState = 'completed' | 'rejected' | 'current' | 'upcoming';
 
@@ -53,6 +53,23 @@ export function parseSkillsInput(raw: string): string[] {
   );
 }
 
+export function findQuizForJob(job: Job | undefined | null, quizzes: Quiz[]): Quiz | undefined {
+  if (!job) return undefined;
+  if (job.quizId === null) return undefined;
+  if (job.quizId) {
+    return quizzes.find((q) => q.id === job.quizId);
+  }
+  return quizzes.find((q) => q.jobId === job.id);
+}
+
+export function isAtsQualified(app: Application, job?: Job): boolean {
+  if (app.status === 'AiRejected') return false;
+  if (app.status === 'AiPassed') return true;
+  if (app.currentStep > 4) return true;
+  const minAi = job?.minAiScore ?? 70;
+  return app.aiScore >= minAi;
+}
+
 export function buildDefaultOfferLetterBody(params: {
   candidateName: string;
   jobTitle: string;
@@ -83,10 +100,21 @@ export function buildDefaultOfferLetterBody(params: {
   ].join('\n');
 }
 
-export function buildApplicationStepProgress(app: Application, job?: Job): StepProgressItem[] {
+export function buildApplicationStepProgress(
+  app: Application,
+  job?: Job,
+  quiz?: Quiz | null
+): StepProgressItem[] {
   const minAi = job?.minAiScore ?? 70;
-  const atsFailed = app.status === 'AiRejected' || (app.currentStep === 4 && app.aiScore < minAi);
+  const atsQualified = isAtsQualified(app, job);
+  const atsFailed = app.status === 'AiRejected' || (app.currentStep === 4 && !atsQualified);
   const quizFailed = app.status === 'QuizFailed';
+  const quizAssigned =
+    app.status === 'QuizSkipped'
+      ? false
+      : quiz !== undefined
+      ? Boolean(quiz)
+      : job?.quizId !== null;
   const rejected = app.status === 'Rejected' || app.status === 'OfferDeclined';
 
   return HIRING_STEP_LABELS.map((label, idx) => {
@@ -107,18 +135,24 @@ export function buildApplicationStepProgress(app: Application, job?: Job): StepP
       if (atsFailed) {
         state = 'rejected';
         detail = `ATS Rejected (${app.aiScore}% < ${minAi}%)`;
-      } else if (app.currentStep >= 4) {
+      } else if (app.currentStep >= 4 && atsQualified) {
         state = 'completed';
-        detail = `ATS Passed (${app.aiScore}% >= ${minAi}%)`;
+        detail =
+          app.status === 'AiPassed' && app.aiScore < minAi
+            ? `Manually Approved (${app.aiScore}%)`
+            : `ATS Passed (${app.aiScore}% >= ${minAi}%)`;
       }
     } else if (step === 5) {
       if (quizFailed) {
         state = 'rejected';
         detail = `Quiz Failed (${app.quizScore ?? 0}% < 70%)`;
+      } else if (app.status === 'QuizSkipped' || (!atsFailed && atsQualified && !quizAssigned)) {
+        state = 'completed';
+        detail = 'No quiz assigned — skipped';
       } else if (app.quizScore !== null && app.currentStep >= 5) {
         state = 'completed';
         detail = `Quiz Passed (${app.quizScore}%)`;
-      } else if (!atsFailed && app.currentStep === 4) {
+      } else if (!atsFailed && atsQualified && app.currentStep === 4) {
         state = 'current';
         detail = 'Ready to start quiz';
       }
@@ -126,7 +160,10 @@ export function buildApplicationStepProgress(app: Application, job?: Job): StepP
       if (app.videoUrl) {
         state = 'completed';
         detail = `Submitted (${app.videoUrl})`;
-      } else if (app.currentStep === 5 && app.status === 'QuizPassed') {
+      } else if (
+        (app.currentStep === 5 && (app.status === 'QuizPassed' || app.status === 'QuizSkipped')) ||
+        (app.currentStep === 4 && atsQualified && !quizAssigned)
+      ) {
         state = 'current';
         detail = 'Ready to record video';
       }

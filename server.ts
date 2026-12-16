@@ -12,6 +12,7 @@ import {
   buildNotification,
   markUserNotificationsRead,
 } from './src/utils/ats';
+import { findQuizForJob } from './src/utils/workflow';
 
 dotenv.config();
 
@@ -679,25 +680,45 @@ app.post('/api/applications/:id/override-score', (req, res) => {
   if (!appItem) return res.status(404).json({ error: 'Application not found' });
 
   const job = db.jobs.find(j => j.id === appItem.jobId);
+  const assignedQuiz = findQuizForJob(job, db.quizzes);
   const minScore = job?.minAiScore ?? 70;
   const numericScore = Number(newScore);
   const passed = numericScore >= minScore;
 
   const oldScore = appItem.aiScore;
+  const now = new Date().toISOString();
   appItem.aiScore = numericScore;
   appItem.aiFeedback = `[ADMIN OVERRIDE by Super Admin]: Previous score ${oldScore}% overridden to ${numericScore}%. Reason: ${reason || 'Administrative manual review qualification.'}`;
-  appItem.status = passed ? 'AiPassed' : 'AiRejected';
   appItem.history.push({
     step: 4,
+    stage: passed ? 'AI evaluation' : 'Not qualified (resume)',
+    actor: 'Super Admin',
     title: `Admin Overrode ATS Score from ${oldScore}% to ${numericScore}% (${reason || 'Manual override'})`,
-    timestamp: new Date().toISOString()
+    timestamp: now
   });
+
+  if (passed && !assignedQuiz) {
+    appItem.currentStep = 5;
+    appItem.status = 'QuizSkipped';
+    appItem.history.push({
+      step: 5,
+      stage: 'Video submission',
+      actor: 'System',
+      title: 'No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.',
+      timestamp: now
+    });
+  } else {
+    appItem.currentStep = 4;
+    appItem.status = passed ? 'AiPassed' : 'AiRejected';
+  }
 
   const notif = buildNotification(
     appItem.candidateId,
     passed ? 'ATS Score Overridden — Qualified!' : 'ATS Score Updated',
     passed
-      ? `An Admin overrode your ATS score for "${job?.title || 'Job Opening'}" from ${oldScore}% to ${numericScore}%. You can now proceed to Step 5: Online Quiz.`
+      ? assignedQuiz
+        ? `An Admin overrode your ATS score for "${job?.title || 'Job Opening'}" from ${oldScore}% to ${numericScore}%. You can now proceed to Step 5: Online Quiz.`
+        : `An Admin overrode your ATS score for "${job?.title || 'Job Opening'}" from ${oldScore}% to ${numericScore}%. No quiz is assigned, so you can proceed directly to Step 6: Video Submission.`
       : `An Admin updated your ATS score for "${job?.title || 'Job Opening'}" to ${numericScore}% (${reason || 'Manual review'}).`,
     passed ? 'success' : 'rejected'
   );
@@ -730,7 +751,34 @@ app.post('/api/applications/apply', async (req, res) => {
 
   const providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
   const evalResult = evaluateResumeAgainstJob(combinedResume, job, providerLabel);
+  const assignedQuiz = findQuizForJob(job, db.quizzes);
+  const skipQuiz = evalResult.passed && !assignedQuiz;
   const now = new Date().toISOString();
+
+  const historyItems: any[] = [
+    { step: 1, stage: 'Job opening posted', actor: 'System', title: 'Job opening posted', timestamp: now },
+    { step: 2, stage: 'Applied', actor: candidateName || 'Candidate', title: 'Applied & registered', timestamp: now },
+    { step: 3, stage: 'Resume uploaded', actor: candidateName || 'Candidate', title: cvFileName ? `CV Uploaded securely (${cvFileName})` : 'CV Uploaded securely', timestamp: now },
+    {
+      step: 4,
+      stage: evalResult.passed ? 'AI evaluation' : 'Not qualified (resume)',
+      actor: 'System',
+      title: evalResult.passed
+        ? `AI Resume Evaluation Passed [${providerLabel}] (${evalResult.score}% >= ${job.minAiScore}%)`
+        : `AI resume evaluation: No Match (${evalResult.score}%, required ${job.minAiScore}%)`,
+      timestamp: now
+    }
+  ];
+
+  if (skipQuiz) {
+    historyItems.push({
+      step: 5,
+      stage: 'Video submission',
+      actor: 'System',
+      title: 'No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.',
+      timestamp: now
+    });
+  }
 
   const newApp = {
     id: 'app-' + Date.now(),
@@ -738,8 +786,8 @@ app.post('/api/applications/apply', async (req, res) => {
     candidateId: candidateId || '6',
     candidateName: candidateName || 'Alex Candidate',
     candidateEmail: candidateEmail || 'candidate@talentacquisition.local',
-    currentStep: 4,
-    status: evalResult.status,
+    currentStep: skipQuiz ? 5 : 4,
+    status: skipQuiz ? 'QuizSkipped' : evalResult.status,
     resumeText: combinedResume,
     cvFileName: cvFileName || null,
     cvFileBase64: cvFileBase64 || null,
@@ -758,20 +806,7 @@ app.post('/api/applications/apply', async (req, res) => {
     offerIssued: false,
     offerAccepted: false,
     internalNotes: [],
-    history: [
-      { step: 1, stage: 'Job opening posted', actor: 'System', title: 'Job opening posted', timestamp: now },
-      { step: 2, stage: 'Applied', actor: candidateName || 'Candidate', title: 'Applied & registered', timestamp: now },
-      { step: 3, stage: 'Resume uploaded', actor: candidateName || 'Candidate', title: cvFileName ? `CV Uploaded securely (${cvFileName})` : 'CV Uploaded securely', timestamp: now },
-      {
-        step: 4,
-        stage: evalResult.passed ? 'AI evaluation' : 'Not qualified (resume)',
-        actor: 'System',
-        title: evalResult.passed
-          ? `AI Resume Evaluation Passed [${providerLabel}] (${evalResult.score}% >= ${job.minAiScore}%)`
-          : `AI resume evaluation: No Match (${evalResult.score}%, required ${job.minAiScore}%)`,
-        timestamp: now
-      }
-    ],
+    history: historyItems,
     createdAt: now
   };
 
@@ -779,7 +814,9 @@ app.post('/api/applications/apply', async (req, res) => {
     newApp.candidateId,
     evalResult.passed ? 'ATS Screening Passed!' : 'ATS Screening Result: Rejected',
     evalResult.passed
-      ? `Congratulations! Your CV${cvFileName ? ` (${cvFileName})` : ''} for "${job.title}" scored ${evalResult.score}% (min ${job.minAiScore}%). Proceed to Step 5: Online Quiz.`
+      ? assignedQuiz
+        ? `Congratulations! Your CV${cvFileName ? ` (${cvFileName})` : ''} for "${job.title}" scored ${evalResult.score}% (min ${job.minAiScore}%). Proceed to Step 5: Online Quiz.`
+        : `Congratulations! Your CV${cvFileName ? ` (${cvFileName})` : ''} for "${job.title}" scored ${evalResult.score}% (min ${job.minAiScore}%). No quiz is assigned — proceed directly to Step 6: Video Submission.`
       : `Your CV${cvFileName ? ` (${cvFileName})` : ''} for "${job.title}" scored ${evalResult.score}% (minimum required ${job.minAiScore}%). Your application was rejected at Step 4 unless overridden by an Admin.`,
     evalResult.passed ? 'success' : 'rejected'
   );
@@ -787,7 +824,7 @@ app.post('/api/applications/apply', async (req, res) => {
   db.applications.push(newApp);
   db.notifications.push(notif);
   saveDb(db);
-  res.json({ application: newApp, notification: notif, atsPassed: evalResult.passed });
+  res.json({ application: newApp, notification: notif, atsPassed: evalResult.passed, quizAssigned: Boolean(assignedQuiz) });
 });
 
 app.get('/api/applications/:id/cv', (req, res) => {
@@ -832,18 +869,32 @@ app.post('/api/applications/:id/recalculate-ats', (req, res) => {
   };
   const providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
   const evalResult = evaluateResumeAgainstJob(appItem.resumeText || '', job, providerLabel);
+  const assignedQuiz = findQuizForJob(job, db.quizzes);
+  const now = new Date().toISOString();
   appItem.aiScore = evalResult.score;
   appItem.aiFeedback = evalResult.feedback;
   appItem.aiBreakdown = evalResult.breakdown;
   if (appItem.currentStep <= 4) {
-    appItem.status = evalResult.status;
+    if (evalResult.passed && !assignedQuiz) {
+      appItem.currentStep = 5;
+      appItem.status = 'QuizSkipped';
+      appItem.history.push({
+        step: 5,
+        stage: 'Video submission',
+        actor: 'System',
+        title: 'No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.',
+        timestamp: now
+      });
+    } else {
+      appItem.status = evalResult.status;
+    }
   }
   appItem.history.push({
     step: 4,
     stage: 'AI evaluation',
     actor: req.body?.actorName || 'System',
     title: `Recalculated ATS score: ${evalResult.score}% (required ${job.minAiScore}%)`,
-    timestamp: new Date().toISOString()
+    timestamp: now
   });
   saveDb(db);
   res.json(appItem);
@@ -882,28 +933,44 @@ app.post('/api/applications/:id/workflow', (req, res) => {
   const actorName = payload?.actorName || 'Super Admin';
 
   switch (action) {
-    case 'manual_ats_decision':
-      appItem.currentStep = 4;
-      appItem.status = payload.proceed ? 'AiPassed' : 'AiRejected';
+    case 'manual_ats_decision': {
+      const assignedQuiz = findQuizForJob(job, db.quizzes);
+      const skipQuiz = Boolean(payload.proceed) && !assignedQuiz;
+      appItem.currentStep = skipQuiz ? 5 : 4;
+      appItem.status = payload.proceed ? (skipQuiz ? 'QuizSkipped' : 'AiPassed') : 'AiRejected';
       appItem.aiFeedback = payload.proceed
-        ? `[Manual TA Decision by ${actorName}]: Approved to proceed to Step 5 Online Quiz. ${payload.reason || ''}`.trim()
+        ? skipQuiz
+          ? `[Manual TA Decision by ${actorName}]: Approved to proceed directly to Step 6 Video Submission (no quiz assigned). ${payload.reason || ''}`.trim()
+          : `[Manual TA Decision by ${actorName}]: Approved to proceed to Step 5 Online Quiz. ${payload.reason || ''}`.trim()
         : `[Manual TA Decision by ${actorName}]: Not advanced. ${payload.reason || ''}`.trim();
       appItem.history.push({
         step: 4,
-        stage: 'Online quiz',
+        stage: payload.proceed ? (skipQuiz ? 'AI evaluation' : 'Online quiz') : 'Not qualified (resume)',
         actor: actorName,
         title: `Manual TA decision: ${payload.proceed ? 'proceed' : 'reject'}${payload.reason ? `. ${payload.reason}` : ''}`,
         timestamp: now
       });
+      if (skipQuiz) {
+        appItem.history.push({
+          step: 5,
+          stage: 'Video submission',
+          actor: 'System',
+          title: 'No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.',
+          timestamp: now
+        });
+      }
       db.notifications.push(buildNotification(
         appItem.candidateId,
-        payload.proceed ? 'Manual TA Approval — Proceed to Quiz' : 'Application Update',
+        payload.proceed ? (skipQuiz ? 'Manual TA Approval — Proceed to Video' : 'Manual TA Approval — Proceed to Quiz') : 'Application Update',
         payload.proceed
-          ? `${actorName} approved your application for "${jobTitle}" to proceed to Step 5: Online Quiz.`
+          ? skipQuiz
+            ? `${actorName} approved your application for "${jobTitle}". No quiz is assigned — proceed directly to Step 6: Video Submission.`
+            : `${actorName} approved your application for "${jobTitle}" to proceed to Step 5: Online Quiz.`
           : `Your application for "${jobTitle}" was not advanced.`,
         payload.proceed ? 'success' : 'rejected'
       ));
       break;
+    }
 
     case 'submit_quiz':
       appItem.quizScore = payload.score;

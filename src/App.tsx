@@ -18,6 +18,7 @@ import { JobPublisherPage } from './components/JobPublisherPage';
 import { ApplicationProgressView } from './components/ApplicationProgressView';
 import { DataTable, DataTableColumn } from './components/DataTable';
 import { formatShortDate, getApplicationStageBadge } from './utils/datatable';
+import { findQuizForJob } from './utils/workflow';
 import {
   InterviewFeedbackModal,
   InterviewNegotiateModal,
@@ -161,6 +162,21 @@ export default function App() {
     }
   };
 
+  const syncSelectedAppFromList = (freshApps: Application[]) => {
+    setSelectedAppDetail(prev => {
+      if (!prev) return null;
+      const fresh = freshApps.find(a => a.id === prev.id);
+      if (!fresh) return prev;
+      return JSON.stringify(fresh) === JSON.stringify(prev) ? prev : fresh;
+    });
+    setOfferViewerApp(prev => {
+      if (!prev) return null;
+      const fresh = freshApps.find(a => a.id === prev.id);
+      if (!fresh) return prev;
+      return JSON.stringify(fresh) === JSON.stringify(prev) ? prev : fresh;
+    });
+  };
+
   const fetchData = async (userOverride?: User | null) => {
     try {
       const [uRes, jRes, aRes, lRes, qRes, rRes, aiRes] = await Promise.all([
@@ -175,6 +191,7 @@ export default function App() {
       setUsers(uRes);
       setJobs(jRes);
       setApplications(aRes);
+      syncSelectedAppFromList(aRes);
       setLearningModules(lRes);
       setQuizzes(qRes);
       setRoles(rRes);
@@ -187,6 +204,65 @@ export default function App() {
       console.error('Failed to fetch data:', e);
     }
   };
+
+  // Live auto-sync so approvals, overrides, interviews, and offers update directly without manual page refresh
+  useEffect(() => {
+    if (!currentUser) return;
+    let isDisposed = false;
+    let inFlight = false;
+
+    const syncLive = async () => {
+      if (inFlight || isDisposed) return;
+      inFlight = true;
+      try {
+        const [aRes, jRes, qRes, lRes, uRes] = await Promise.all([
+          fetch('/api/applications').then(r => r.json()),
+          fetch('/api/jobs').then(r => r.json()),
+          fetch('/api/quizzes').then(r => r.json()),
+          fetch('/api/learning').then(r => r.json()),
+          fetch('/api/users').then(r => r.json()),
+        ]);
+        if (isDisposed) return;
+        if (Array.isArray(aRes)) {
+          setApplications(prev => (JSON.stringify(prev) === JSON.stringify(aRes) ? prev : aRes));
+          syncSelectedAppFromList(aRes);
+        }
+        if (Array.isArray(jRes)) {
+          setJobs(prev => (JSON.stringify(prev) === JSON.stringify(jRes) ? prev : jRes));
+        }
+        if (Array.isArray(qRes)) {
+          setQuizzes(prev => (JSON.stringify(prev) === JSON.stringify(qRes) ? prev : qRes));
+        }
+        if (Array.isArray(lRes)) {
+          setLearningModules(prev => (JSON.stringify(prev) === JSON.stringify(lRes) ? prev : lRes));
+        }
+        if (Array.isArray(uRes)) {
+          setUsers(prev => (JSON.stringify(prev) === JSON.stringify(uRes) ? prev : uRes));
+        }
+        await fetchNotifications(currentUser);
+      } catch {
+        // Ignore transient background poll errors
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(syncLive, 2500);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncLive();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      isDisposed = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [currentUser?.id, currentUser?.role]);
 
   const openNotificationsModal = async () => {
     setShowAlertsModal(true);
@@ -340,7 +416,11 @@ export default function App() {
       setCvFile(null);
       setActiveTab('applications');
       if (data.atsPassed) {
-        showToast(`ATS Passed (${createdApp.aiScore}%)! Notification sent — proceed to Step 5: Online Quiz.`);
+        showToast(
+          data.quizAssigned === false
+            ? `ATS Passed (${createdApp.aiScore}%)! No quiz assigned — proceed directly to Step 6: Video Submission.`
+            : `ATS Passed (${createdApp.aiScore}%)! Notification sent — proceed to Step 5: Online Quiz.`
+        );
       } else {
         showToast(`ATS Rejected (${createdApp.aiScore}%). Check Notifications for details.`, 'error');
       }
@@ -1164,7 +1244,7 @@ export default function App() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {jobs.map(job => {
-                      const linkedQuiz = quizzes.find(q => q.id === job.quizId || q.jobId === job.id);
+                      const linkedQuiz = findQuizForJob(job, quizzes);
                       return (
                         <div key={job.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
                           <div>
@@ -1225,7 +1305,7 @@ export default function App() {
             {currentTab === 'applications' && (() => {
               const selectedJobForDetail = selectedAppDetail ? jobs.find(j => j.id === selectedAppDetail.jobId) : undefined;
               const selectedQuizForDetail = selectedAppDetail
-                ? quizzes.find(q => q.id === selectedJobForDetail?.quizId || q.jobId === selectedAppDetail.jobId)
+                ? findQuizForJob(selectedJobForDetail, quizzes)
                 : undefined;
 
               if (selectedAppDetail) {
@@ -1306,9 +1386,15 @@ export default function App() {
                   key: 'stage',
                   label: 'Stage',
                   sortable: true,
-                  sortValue: (app) => getApplicationStageBadge(app.status, app.currentStep).label,
+                  sortValue: (app) => {
+                    const job = jobs.find(j => j.id === app.jobId);
+                    const hasQuiz = Boolean(findQuizForJob(job, quizzes));
+                    return getApplicationStageBadge(app.status, app.currentStep, hasQuiz).label;
+                  },
                   render: (app) => {
-                    const badge = getApplicationStageBadge(app.status, app.currentStep);
+                    const job = jobs.find(j => j.id === app.jobId);
+                    const hasQuiz = Boolean(findQuizForJob(job, quizzes));
+                    const badge = getApplicationStageBadge(app.status, app.currentStep, hasQuiz);
                     const tone =
                       badge.tone === 'green'
                         ? 'bg-emerald-600 text-white'
@@ -1404,7 +1490,8 @@ export default function App() {
                     getRowKey={(app) => app.id}
                     getSearchText={(app) => {
                       const job = jobs.find(j => j.id === app.jobId);
-                      const stage = getApplicationStageBadge(app.status, app.currentStep).label;
+                      const hasQuiz = Boolean(findQuizForJob(job, quizzes));
+                      const stage = getApplicationStageBadge(app.status, app.currentStep, hasQuiz).label;
                       return `${app.candidateName} ${app.candidateEmail} ${job?.title || ''} ${job?.department || ''} ${stage}`;
                     }}
                     defaultSortKey="applied"
@@ -2244,15 +2331,44 @@ export default function App() {
 
       {activeQuizApp && (() => {
         const matchedJob = jobs.find(j => j.id === activeQuizApp.jobId);
-        const matchedQuiz = quizzes.find(q => q.id === matchedJob?.quizId || q.jobId === activeQuizApp.jobId) || quizzes[0];
-        const quizQuestions = matchedQuiz?.questions || [
-          { id: '1', text: 'What is Dependency Injection?', options: ['Tight coupling', 'Loose coupling and testability', 'Faster queries'], correct: 1 },
-          { id: '2', text: 'HTTP status code for resource creation?', options: ['200 OK', '201 Created', '400 Bad Request'], correct: 1 }
-        ];
+        const matchedQuiz = findQuizForJob(matchedJob, quizzes);
+        if (!matchedQuiz) {
+          return (
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                <h3 className="text-xl font-bold text-slate-900">No Quiz Assigned</h3>
+                <p className="text-sm text-slate-600">
+                  No online quiz is assigned to this job opening. You can proceed directly to Step 6: Video Submission.
+                </p>
+                <div className="flex justify-end space-x-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuizApp(null)}
+                    className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const appTarget = activeQuizApp;
+                      setActiveQuizApp(null);
+                      setActiveVideoApp(appTarget);
+                    }}
+                    className="bg-indigo-600 text-white px-5 py-2 rounded-xl text-sm font-semibold"
+                  >
+                    Record Video
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+        const quizQuestions = matchedQuiz.questions || [];
         return (
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6 max-h-[85vh] overflow-y-auto">
-              <h3 className="text-xl font-bold text-slate-900">{matchedQuiz?.title || 'Technical Competency Test'}</h3>
+              <h3 className="text-xl font-bold text-slate-900">{matchedQuiz.title}</h3>
               <div className="space-y-4">
                 {quizQuestions.map((item: any, idx: number) => (
                   <div key={item.id || idx} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">

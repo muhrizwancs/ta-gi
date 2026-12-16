@@ -1,0 +1,1366 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using TalentAcquisition.Api.Data;
+using TalentAcquisition.Api.Models;
+using TalentAcquisition.Api.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.PropertyNameCaseInsensitive = true;
+});
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Server=(localdb)\\MSSQLLocalDB;Database=TalentAcquisitionPlatform;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(connectionString));
+
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<CvTextExtractorService>();
+builder.Services.AddSingleton<AtsEvaluatorService>();
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+});
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await DbSeeder.SeedAsync(db, app.Configuration);
+}
+
+app.UseCors();
+
+// Serve built React frontend from wwwroot or ../dist if available
+var wwwrootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var parentDistPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "dist"));
+string? spaStaticRoot = File.Exists(Path.Combine(wwwrootPath, "index.html"))
+    ? wwwrootPath
+    : (File.Exists(Path.Combine(parentDistPath, "index.html")) ? parentDistPath : null);
+
+if (spaStaticRoot != null)
+{
+    var fileProvider = new PhysicalFileProvider(spaStaticRoot);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = fileProvider });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = fileProvider });
+}
+
+// Helpers for reading dynamic JsonElement payload properties safely
+static string? GetStr(JsonElement el, string prop)
+{
+    if (el.ValueKind != JsonValueKind.Object) return null;
+    foreach (var p in el.EnumerateObject())
+    {
+        if (string.Equals(p.Name, prop, StringComparison.OrdinalIgnoreCase))
+        {
+            return p.Value.ValueKind switch
+            {
+                JsonValueKind.String => p.Value.GetString(),
+                JsonValueKind.Number => p.Value.GetRawText(),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                _ => null
+            };
+        }
+    }
+    return null;
+}
+
+static bool? GetBool(JsonElement el, string prop)
+{
+    if (el.ValueKind != JsonValueKind.Object) return null;
+    foreach (var p in el.EnumerateObject())
+    {
+        if (string.Equals(p.Name, prop, StringComparison.OrdinalIgnoreCase))
+        {
+            if (p.Value.ValueKind == JsonValueKind.True) return true;
+            if (p.Value.ValueKind == JsonValueKind.False) return false;
+            if (p.Value.ValueKind == JsonValueKind.String && bool.TryParse(p.Value.GetString(), out var b)) return b;
+        }
+    }
+    return null;
+}
+
+static double? GetDouble(JsonElement el, string prop)
+{
+    if (el.ValueKind != JsonValueKind.Object) return null;
+    foreach (var p in el.EnumerateObject())
+    {
+        if (string.Equals(p.Name, prop, StringComparison.OrdinalIgnoreCase))
+        {
+            if (p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetDouble(out var d)) return d;
+            if (p.Value.ValueKind == JsonValueKind.String && double.TryParse(p.Value.GetString(), out var ds)) return ds;
+        }
+    }
+    return null;
+}
+
+static int? GetInt(JsonElement el, string prop)
+{
+    var d = GetDouble(el, prop);
+    return d.HasValue ? (int)Math.Round(d.Value) : null;
+}
+
+// ==================== HEALTH ====================
+app.MapGet("/api/health", () => Results.Ok(new
+{
+    status = "healthy",
+    database = "SQL Server (ASP.NET Core + EF Core)",
+    timestamp = DateTime.UtcNow.ToString("O")
+}));
+
+// ==================== AUTHENTICATION ====================
+app.MapPost("/api/auth/login", async (LoginRequest req, AppDbContext db) =>
+{
+    var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+    var password = req.Password ?? string.Empty;
+    if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+    {
+        return Results.BadRequest(new { error = "Email and password are required" });
+    }
+
+    var user = await db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email);
+    if (user == null || user.Password != password)
+    {
+        return Results.Json(new { error = "Invalid email or password" }, statusCode: 401);
+    }
+    if (user.IsBlocked)
+    {
+        return Results.Json(new { error = "Your account has been blocked by the Super Admin." }, statusCode: 403);
+    }
+
+    return Results.Ok(new { success = true, user = user.ToSafeDto() });
+});
+
+app.MapPost("/api/auth/register", async (RegisterRequest req, AppDbContext db) =>
+{
+    var cleanName = (req.Name ?? string.Empty).Trim();
+    var cleanEmail = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+    var cleanPassword = req.Password ?? string.Empty;
+
+    if (string.IsNullOrEmpty(cleanName) || string.IsNullOrEmpty(cleanEmail) || string.IsNullOrEmpty(cleanPassword))
+    {
+        return Results.BadRequest(new { error = "Full name, email, and password are required" });
+    }
+    if (cleanEmail == DbSeeder.SuperAdminEmail)
+    {
+        return Results.BadRequest(new { error = "This email is reserved" });
+    }
+    if (await db.Users.AnyAsync(u => u.Email.ToLower() == cleanEmail))
+    {
+        return Results.BadRequest(new { error = "Email already registered" });
+    }
+
+    var newUser = new UserEntity
+    {
+        Id = $"user-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+        Name = cleanName,
+        Email = cleanEmail,
+        Password = cleanPassword,
+        Role = "Candidate",
+        Department = "Applicant",
+        IsActive = true,
+        IsBlocked = false
+    };
+    db.Users.Add(newUser);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { success = true, user = newUser.ToSafeDto() });
+});
+
+app.MapGet("/api/auth/me", async (string? userId, AppDbContext db) =>
+{
+    var cleanId = (userId ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(cleanId))
+    {
+        return Results.Json(new { error = "Not authenticated" }, statusCode: 401);
+    }
+    var user = await db.Users.FindAsync(cleanId);
+    if (user == null)
+    {
+        return Results.Json(new { error = "Session user not found" }, statusCode: 401);
+    }
+    if (user.IsBlocked)
+    {
+        return Results.Json(new { error = "Your account has been blocked by the Super Admin." }, statusCode: 403);
+    }
+    return Results.Ok(new { success = true, user = user.ToSafeDto() });
+});
+
+// ==================== AI SETTINGS & CHAT ====================
+app.MapGet("/api/ai-settings", async (AppDbContext db) =>
+{
+    var cfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    return Results.Ok(cfg);
+});
+
+app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db) =>
+{
+    var cfg = await db.AiConfigs.FirstOrDefaultAsync();
+    if (cfg == null)
+    {
+        cfg = incoming;
+        cfg.Id = 1;
+        db.AiConfigs.Add(cfg);
+    }
+    else
+    {
+        cfg.Provider = incoming.Provider;
+        cfg.CustomProviderName = incoming.CustomProviderName;
+        cfg.Model = incoming.Model;
+        cfg.ApiUrl = incoming.ApiUrl;
+        cfg.ApiKey = incoming.ApiKey;
+    }
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, aiConfig = cfg });
+});
+
+app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory) =>
+{
+    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var userApps = await db.Applications.Where(a => a.CandidateId == (req.CandidateId ?? "")).ToListAsync();
+    var jobTitles = await db.Jobs.Select(j => j.Title).ToListAsync();
+
+    if (!string.IsNullOrWhiteSpace(aiCfg.ApiKey) && aiCfg.Provider != "Local")
+    {
+        try
+        {
+            var endpoint = aiCfg.Provider == "Gemini"
+                ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+                : (string.IsNullOrWhiteSpace(aiCfg.ApiUrl) ? "https://api.openai.com/v1/chat/completions" : aiCfg.ApiUrl);
+
+            var contextSummary = $"User active applications: {JsonSerializer.Serialize(userApps.Select(a => new { a.Id, a.JobId, a.CurrentStep, a.Status, a.AiScore }))}. Available jobs: {JsonSerializer.Serialize(jobTitles)}.";
+
+            using var client = httpClientFactory.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", aiCfg.ApiKey);
+            var payload = new
+            {
+                model = aiCfg.Model,
+                messages = new object[]
+                {
+                    new { role = "system", content = "You are an expert AI Talent Acquisition Assistant. Help candidates and recruiters with application status and recommendations. Context: " + contextSummary },
+                    new { role = "user", content = req.Message ?? string.Empty }
+                },
+                temperature = 0.7,
+                max_tokens = 300
+            };
+
+            var response = await client.PostAsJsonAsync(endpoint, payload);
+            if (response.IsSuccessStatusCode)
+            {
+                var doc = await response.Content.ReadFromJsonAsync<JsonElement>();
+                if (doc.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+                {
+                    var content = choices[0].GetProperty("message").GetProperty("content").GetString();
+                    if (!string.IsNullOrWhiteSpace(content))
+                    {
+                        return Results.Ok(new { reply = content });
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to deterministic assistant reply
+        }
+    }
+
+    var reply = new StringBuilder("Hello! I am your TA Assistant. ");
+    var lower = (req.Message ?? string.Empty).ToLowerInvariant();
+    if (lower.Contains("status") || lower.Contains("application"))
+    {
+        if (userApps.Count > 0)
+        {
+            var appItem = userApps[0];
+            var job = await db.Jobs.FindAsync(appItem.JobId);
+            reply.Append($"You have an active application for \"{job?.Title ?? "Job Opening"}\". Current status is **Step {appItem.CurrentStep}: {appItem.Status}** with an AI resume score of {appItem.AiScore}%.");
+        }
+        else
+        {
+            reply.Append("You currently have no active applications. Check out the 'Job Openings' tab to apply!");
+        }
+    }
+    else if (lower.Contains("recommend") || lower.Contains("apply") || lower.Contains("jobs"))
+    {
+        var firstJob = await db.Jobs.FirstOrDefaultAsync();
+        if (firstJob != null)
+        {
+            reply.Append($"Based on your profile, we strongly recommend applying for **{firstJob.Title}** (Department: {firstJob.Department}, Min AI Score: {firstJob.MinAiScore}%).");
+        }
+        else
+        {
+            reply.Append("Check the Job Openings page for active vacancies.");
+        }
+    }
+    else
+    {
+        reply.Append("I can help you check your job status, recommend open roles, or guide you through the 13-step hiring process. How can I assist you today?");
+    }
+
+    return Results.Ok(new { reply = reply.ToString() });
+});
+
+// ==================== ROLES ====================
+app.MapGet("/api/roles", async (AppDbContext db) => Results.Ok(await db.Roles.ToListAsync()));
+
+app.MapPost("/api/roles", async (RoleEntity req, AppDbContext db) =>
+{
+    var name = (req.Name ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(name)) return Results.BadRequest(new { error = "Role name is required" });
+    if (string.Equals(name, "superadmin", StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Json(new { error = "Only one SuperAdmin role is permitted" }, statusCode: 403);
+    }
+
+    var newRole = new RoleEntity
+    {
+        Id = $"role-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+        Name = name,
+        Description = req.Description ?? string.Empty,
+        Permissions = req.Permissions ?? new()
+    };
+    db.Roles.Add(newRole);
+    await db.SaveChangesAsync();
+    return Results.Ok(newRole);
+});
+
+app.MapPut("/api/roles/{id}", async (string id, RoleEntity req, AppDbContext db) =>
+{
+    var existing = await db.Roles.FindAsync(id);
+    if (existing == null) return Results.NotFound(new { error = "Role not found" });
+
+    if (existing.Name == "SuperAdmin" && !string.IsNullOrWhiteSpace(req.Name) && req.Name != "SuperAdmin")
+    {
+        return Results.Json(new { error = "Cannot rename the SuperAdmin role" }, statusCode: 403);
+    }
+
+    if (!string.IsNullOrWhiteSpace(req.Name)) existing.Name = req.Name.Trim();
+    existing.Description = req.Description ?? existing.Description;
+    existing.Permissions = req.Permissions ?? existing.Permissions;
+    await db.SaveChangesAsync();
+    return Results.Ok(existing);
+});
+
+app.MapDelete("/api/roles/{id}", async (string id, AppDbContext db) =>
+{
+    var target = await db.Roles.FindAsync(id);
+    if (target == null) return Results.NotFound(new { error = "Role not found" });
+    if (target.Name == "SuperAdmin")
+    {
+        return Results.Json(new { error = "Cannot delete the SuperAdmin role" }, statusCode: 403);
+    }
+    db.Roles.Remove(target);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true });
+});
+
+// ==================== USERS ====================
+app.MapGet("/api/users", async (AppDbContext db) =>
+{
+    var users = await db.Users.ToListAsync();
+    return Results.Ok(users.Select(u => u.ToSafeDto()));
+});
+
+app.MapPost("/api/users", async (CreateUserRequest req, AppDbContext db) =>
+{
+    var cleanName = (req.Name ?? string.Empty).Trim();
+    var cleanEmail = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+    var cleanPassword = req.Password ?? string.Empty;
+    var requestedRole = string.IsNullOrWhiteSpace(req.Role) ? "Candidate" : req.Role.Trim();
+    var cleanDept = string.IsNullOrWhiteSpace(req.Department) ? "General" : req.Department.Trim();
+
+    if (string.IsNullOrEmpty(cleanName) || string.IsNullOrEmpty(cleanEmail) || string.IsNullOrEmpty(cleanPassword))
+    {
+        return Results.BadRequest(new { error = "Name, email, and password are required" });
+    }
+    if (string.Equals(requestedRole, "superadmin", StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Json(new { error = "Only one Super Admin (muhrizwan@gmail.com) is allowed." }, statusCode: 403);
+    }
+    if (await db.Users.AnyAsync(u => u.Email.ToLower() == cleanEmail))
+    {
+        return Results.BadRequest(new { error = "A user with this email already exists" });
+    }
+
+    var newUser = new UserEntity
+    {
+        Id = $"user-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+        Name = cleanName,
+        Email = cleanEmail,
+        Password = cleanPassword,
+        Role = requestedRole,
+        Department = cleanDept,
+        IsActive = true,
+        IsBlocked = false
+    };
+    db.Users.Add(newUser);
+    await db.SaveChangesAsync();
+    return Results.Ok(newUser.ToSafeDto());
+});
+
+app.MapDelete("/api/users/{id}", async (string id, AppDbContext db) =>
+{
+    var target = await db.Users.FindAsync(id);
+    if (target == null) return Results.Ok(new { success = true });
+    if (target.Email.Equals(DbSeeder.SuperAdminEmail, StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Json(new { error = "Cannot delete the Super Admin account" }, statusCode: 403);
+    }
+    db.Users.Remove(target);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true });
+});
+
+app.MapPatch("/api/users/{id}/toggle-block", async (string id, AppDbContext db) =>
+{
+    var user = await db.Users.FindAsync(id);
+    if (user == null) return Results.NotFound(new { error = "User not found" });
+    if (user.Email.Equals(DbSeeder.SuperAdminEmail, StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Json(new { error = "Cannot block the Super Admin account" }, statusCode: 403);
+    }
+    user.IsBlocked = !user.IsBlocked;
+    await db.SaveChangesAsync();
+    return Results.Ok(user.ToSafeDto());
+});
+
+// ==================== JOBS ====================
+app.MapGet("/api/jobs", async (AppDbContext db) => Results.Ok(await db.Jobs.ToListAsync()));
+
+app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Description) || string.IsNullOrWhiteSpace(req.Requirements))
+    {
+        return Results.BadRequest(new { error = "Job title, description, and requirements are required" });
+    }
+
+    var jobId = $"job-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+    var now = DateTime.UtcNow.ToString("O");
+    string? linkedQuizId = null;
+    QuizEntity? createdQuiz = null;
+
+    if (req.QuizMode == "existing" && !string.IsNullOrWhiteSpace(req.SelectedQuizId))
+    {
+        var existingQuiz = await db.Quizzes.FindAsync(req.SelectedQuizId);
+        if (existingQuiz != null) linkedQuizId = existingQuiz.Id;
+    }
+    else if (req.QuizMode == "new" && req.NewQuiz != null && !string.IsNullOrWhiteSpace(req.NewQuiz.Title))
+    {
+        var validQuestions = (req.NewQuiz.Questions ?? new())
+            .Where(q => !string.IsNullOrWhiteSpace(q.Text))
+            .ToList();
+
+        if (validQuestions.Count > 0)
+        {
+            var quizId = $"quiz-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+            createdQuiz = new QuizEntity
+            {
+                Id = quizId,
+                JobId = jobId,
+                Title = req.NewQuiz.Title.Trim(),
+                PassingScore = req.NewQuiz.PassingScore ?? 70,
+                Questions = validQuestions.Select((q, idx) => new QuizQuestion
+                {
+                    Id = string.IsNullOrWhiteSpace(q.Id) ? $"q_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{idx}" : q.Id,
+                    Text = q.Text.Trim(),
+                    Options = q.Options.Count > 0 ? q.Options.Select(o => string.IsNullOrWhiteSpace(o) ? "Option" : o.Trim()).ToList() : new() { "Option A", "Option B", "Option C", "Option D" },
+                    Correct = q.Correct
+                }).ToList()
+            };
+            db.Quizzes.Add(createdQuiz);
+            linkedQuizId = createdQuiz.Id;
+        }
+    }
+
+    var newJob = new JobEntity
+    {
+        Id = jobId,
+        Title = req.Title.Trim(),
+        Department = string.IsNullOrWhiteSpace(req.Department) ? "Engineering" : req.Department.Trim(),
+        Location = string.IsNullOrWhiteSpace(req.Location) ? "Remote" : req.Location.Trim(),
+        Type = string.IsNullOrWhiteSpace(req.Type) ? "Full-time" : req.Type.Trim(),
+        Description = req.Description.Trim(),
+        Requirements = req.Requirements.Trim(),
+        Skills = req.Skills ?? new(),
+        SalaryRange = (req.SalaryRange ?? string.Empty).Trim(),
+        ClosingDate = (req.ClosingDate ?? string.Empty).Trim(),
+        QuizId = linkedQuizId,
+        MinAiScore = req.MinAiScore ?? 70,
+        Status = "Published",
+        CreatedAt = now
+    };
+
+    db.Jobs.Add(newJob);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { job = newJob, createdQuiz });
+});
+
+// ==================== QUIZZES ====================
+app.MapGet("/api/quizzes", async (AppDbContext db) => Results.Ok(await db.Quizzes.ToListAsync()));
+
+app.MapPost("/api/quizzes", async (QuizEntity req, AppDbContext db) =>
+{
+    req.Id = string.IsNullOrWhiteSpace(req.Id) ? $"quiz-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}" : req.Id;
+    db.Quizzes.Add(req);
+    await db.SaveChangesAsync();
+    return Results.Ok(req);
+});
+
+app.MapPost("/api/quizzes/upload", async (QuizUploadRequest req, AppDbContext db) =>
+{
+    var lines = (req.Content ?? string.Empty)
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var questions = new List<QuizQuestion>();
+    var stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    if (req.Format == "csv")
+    {
+        for (int idx = 0; idx < lines.Length; idx++)
+        {
+            var parts = lines[idx].Split(',').Select(p => p.Trim()).ToArray();
+            if (parts.Length >= 6)
+            {
+                int.TryParse(parts[5], out var correctIdx);
+                questions.Add(new QuizQuestion
+                {
+                    Id = $"q_{stamp}_{idx}",
+                    Text = parts[0],
+                    Options = new() { parts[1], parts[2], parts[3], parts[4] },
+                    Correct = correctIdx
+                });
+            }
+        }
+    }
+    else
+    {
+        for (int i = 0; i < lines.Length; i += 3)
+        {
+            questions.Add(new QuizQuestion
+            {
+                Id = $"q_{stamp}_{i}",
+                Text = lines[i],
+                Options = new()
+                {
+                    i + 1 < lines.Length ? lines[i + 1] : "Option A",
+                    i + 2 < lines.Length ? lines[i + 2] : "Option B",
+                    "Option C",
+                    "Option D"
+                },
+                Correct = 0
+            });
+        }
+    }
+
+    if (questions.Count == 0)
+    {
+        questions.Add(new QuizQuestion
+        {
+            Id = "q_def_1",
+            Text = "Sample parsed question from uploaded file?",
+            Options = new() { "Yes", "No", "Maybe", "None" },
+            Correct = 0
+        });
+    }
+
+    var newQuiz = new QuizEntity
+    {
+        Id = $"quiz-{stamp}",
+        JobId = string.IsNullOrWhiteSpace(req.JobId) ? "job-1" : req.JobId,
+        Title = string.IsNullOrWhiteSpace(req.Title) ? "Imported Assessment Quiz" : req.Title,
+        PassingScore = 70,
+        Questions = questions
+    };
+
+    db.Quizzes.Add(newQuiz);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, quiz = newQuiz });
+});
+
+// ==================== NOTIFICATIONS ====================
+app.MapGet("/api/notifications", async (string? userId, AppDbContext db) =>
+{
+    var cleanId = userId ?? string.Empty;
+    var list = await db.Notifications
+        .Where(n => n.UserId == cleanId)
+        .ToListAsync();
+    var sorted = list.OrderByDescending(n => DateTime.TryParse(n.CreatedAt, out var dt) ? dt : DateTime.MinValue).ToList();
+    return Results.Ok(sorted);
+});
+
+app.MapPost("/api/notifications/mark-read", async (MarkReadRequest req, AppDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.UserId)) return Results.BadRequest(new { error = "userId is required" });
+    var list = await db.Notifications.Where(n => n.UserId == req.UserId).ToListAsync();
+    foreach (var n in list) n.Read = true;
+    await db.SaveChangesAsync();
+
+    var sorted = list.OrderByDescending(n => DateTime.TryParse(n.CreatedAt, out var dt) ? dt : DateTime.MinValue).ToList();
+    return Results.Ok(sorted);
+});
+
+app.MapDelete("/api/notifications", async (string? userId, AppDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(userId)) return Results.BadRequest(new { error = "userId is required" });
+    var list = await db.Notifications.Where(n => n.UserId == userId).ToListAsync();
+    db.Notifications.RemoveRange(list);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, notifications = Array.Empty<NotificationEntity>() });
+});
+
+// ==================== APPLICATIONS & WORKFLOW ====================
+app.MapGet("/api/applications", async (string? candidateId, string? jobId, AppDbContext db) =>
+{
+    var query = db.Applications.AsQueryable();
+    if (!string.IsNullOrWhiteSpace(candidateId)) query = query.Where(a => a.CandidateId == candidateId);
+    if (!string.IsNullOrWhiteSpace(jobId)) query = query.Where(a => a.JobId == jobId);
+    return Results.Ok(await query.ToListAsync());
+});
+
+app.MapPost("/api/applications/apply", async (
+    ApplyRequest req,
+    AppDbContext db,
+    CvTextExtractorService extractor,
+    AtsEvaluatorService ats) =>
+{
+    var job = await db.Jobs.FindAsync(req.JobId ?? "") ?? new JobEntity
+    {
+        Id = req.JobId ?? string.Empty,
+        Title = "Job Opening",
+        Requirements = string.Empty,
+        MinAiScore = 70
+    };
+
+    var extracted = (!string.IsNullOrWhiteSpace(req.CvFileBase64) && !string.IsNullOrWhiteSpace(req.CvFileName))
+        ? extractor.ExtractText(req.CvFileName, req.CvFileBase64)
+        : string.Empty;
+
+    var combinedResume = string.Join("\n\n", new[] { extracted, req.ResumeText ?? string.Empty }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
+    if (string.IsNullOrWhiteSpace(combinedResume))
+    {
+        return Results.BadRequest(new { error = "Please upload a PDF/DOC/DOCX CV file or enter resume details." });
+    }
+
+    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+    var evalResult = ats.EvaluateResumeAgainstJob(combinedResume, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
+
+    var quizzes = await db.Quizzes.ToListAsync();
+    var assignedQuiz = ats.FindQuizForJob(job, quizzes);
+    var skipQuiz = evalResult.Passed && assignedQuiz == null;
+    var now = DateTime.UtcNow.ToString("O");
+
+    var history = new List<HistoryItem>
+    {
+        new() { Step = 1, Stage = "Job opening posted", Actor = "System", Title = "Job opening posted", Timestamp = now },
+        new() { Step = 2, Stage = "Applied", Actor = req.CandidateName ?? "Candidate", Title = "Applied & registered", Timestamp = now },
+        new() { Step = 3, Stage = "Resume uploaded", Actor = req.CandidateName ?? "Candidate", Title = !string.IsNullOrWhiteSpace(req.CvFileName) ? $"CV Uploaded securely ({req.CvFileName})" : "CV Uploaded securely", Timestamp = now },
+        new()
+        {
+            Step = 4,
+            Stage = evalResult.Passed ? "AI evaluation" : "Not qualified (resume)",
+            Actor = "System",
+            Title = evalResult.Passed
+                ? $"AI Resume Evaluation Passed [{providerLabel}] ({evalResult.Score}% >= {job.MinAiScore}%)"
+                : $"AI resume evaluation: No Match ({evalResult.Score}%, required {job.MinAiScore}%)",
+            Timestamp = now
+        }
+    };
+
+    if (skipQuiz)
+    {
+        history.Add(new HistoryItem
+        {
+            Step = 5,
+            Stage = "Video submission",
+            Actor = "System",
+            Title = "No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.",
+            Timestamp = now
+        });
+    }
+
+    var newApp = new ApplicationEntity
+    {
+        Id = $"app-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+        JobId = job.Id,
+        CandidateId = string.IsNullOrWhiteSpace(req.CandidateId) ? "6" : req.CandidateId,
+        CandidateName = string.IsNullOrWhiteSpace(req.CandidateName) ? "Alex Candidate" : req.CandidateName,
+        CandidateEmail = string.IsNullOrWhiteSpace(req.CandidateEmail) ? "candidate@talentacquisition.local" : req.CandidateEmail,
+        CurrentStep = skipQuiz ? 5 : 4,
+        Status = skipQuiz ? "QuizSkipped" : evalResult.Status,
+        ResumeText = combinedResume,
+        CvFileName = req.CvFileName,
+        CvFileBase64 = req.CvFileBase64,
+        AiScore = evalResult.Score,
+        AiFeedback = evalResult.Feedback,
+        AiBreakdown = evalResult.Breakdown,
+        History = history,
+        CreatedAt = now
+    };
+
+    var notifMsg = evalResult.Passed
+        ? (assignedQuiz != null
+            ? $"Congratulations! Your CV{(req.CvFileName != null ? $" ({req.CvFileName})" : "")} for \"{job.Title}\" scored {evalResult.Score}% (min {job.MinAiScore}%). Proceed to Step 5: Online Quiz."
+            : $"Congratulations! Your CV{(req.CvFileName != null ? $" ({req.CvFileName})" : "")} for \"{job.Title}\" scored {evalResult.Score}% (min {job.MinAiScore}%). No quiz is assigned — proceed directly to Step 6: Video Submission.")
+        : $"Your CV{(req.CvFileName != null ? $" ({req.CvFileName})" : "")} for \"{job.Title}\" scored {evalResult.Score}% (minimum required {job.MinAiScore}%). Your application was rejected at Step 4 unless overridden by an Admin.";
+
+    var notif = ats.BuildNotification(
+        newApp.CandidateId,
+        evalResult.Passed ? "ATS Screening Passed!" : "ATS Screening Result: Rejected",
+        notifMsg,
+        evalResult.Passed ? "success" : "rejected"
+    );
+
+    db.Applications.Add(newApp);
+    db.Notifications.Add(notif);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { application = newApp, notification = notif, atsPassed = evalResult.Passed, quizAssigned = assignedQuiz != null });
+});
+
+app.MapGet("/api/applications/{id}/cv", async (string id, AppDbContext db) =>
+{
+    var appItem = await db.Applications.FindAsync(id);
+    if (appItem == null) return Results.NotFound(new { error = "Application not found" });
+
+    if (!string.IsNullOrWhiteSpace(appItem.CvFileBase64) && !string.IsNullOrWhiteSpace(appItem.CvFileName))
+    {
+        var cleanBase64 = appItem.CvFileBase64.Contains(',') ? appItem.CvFileBase64.Split(',', 2)[1] : appItem.CvFileBase64;
+        var buffer = Convert.FromBase64String(cleanBase64);
+        var lower = appItem.CvFileName.ToLowerInvariant();
+        var mime = lower.EndsWith(".pdf") ? "application/pdf"
+            : lower.EndsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            : lower.EndsWith(".doc") ? "application/msword"
+            : "text/plain; charset=utf-8";
+        return Results.File(buffer, mime, appItem.CvFileName.Replace("\"", ""));
+    }
+
+    var fallbackBytes = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(appItem.ResumeText) ? "No CV content recorded." : appItem.ResumeText);
+    var safeName = string.Concat((appItem.CandidateName ?? "candidate").Select(ch => char.IsLetterOrDigit(ch) || ch == '-' || ch == '_' ? ch : '_')) + "_CV.txt";
+    return Results.File(fallbackBytes, "text/plain; charset=utf-8", safeName);
+});
+
+app.MapPost("/api/applications/{id}/override-score", async (string id, OverrideScoreRequest req, AppDbContext db, AtsEvaluatorService ats) =>
+{
+    var appItem = await db.Applications.FindAsync(id);
+    if (appItem == null) return Results.NotFound(new { error = "Application not found" });
+
+    var job = await db.Jobs.FindAsync(appItem.JobId);
+    var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
+    var minScore = job?.MinAiScore ?? 70;
+    var passed = req.NewScore >= minScore;
+    var oldScore = appItem.AiScore;
+    var now = DateTime.UtcNow.ToString("O");
+
+    appItem.AiScore = req.NewScore;
+    appItem.AiFeedback = $"[ADMIN OVERRIDE by Super Admin]: Previous score {oldScore}% overridden to {req.NewScore}%. Reason: {(string.IsNullOrWhiteSpace(req.Reason) ? "Administrative manual review qualification." : req.Reason)}";
+
+    var updatedHistory = new List<HistoryItem>(appItem.History)
+    {
+        new()
+        {
+            Step = 4,
+            Stage = passed ? "AI evaluation" : "Not qualified (resume)",
+            Actor = "Super Admin",
+            Title = $"Admin Overrode ATS Score from {oldScore}% to {req.NewScore}% ({(string.IsNullOrWhiteSpace(req.Reason) ? "Manual override" : req.Reason)})",
+            Timestamp = now
+        }
+    };
+
+    if (passed && assignedQuiz == null)
+    {
+        appItem.CurrentStep = 5;
+        appItem.Status = "QuizSkipped";
+        updatedHistory.Add(new HistoryItem
+        {
+            Step = 5,
+            Stage = "Video submission",
+            Actor = "System",
+            Title = "No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.",
+            Timestamp = now
+        });
+    }
+    else
+    {
+        appItem.CurrentStep = 4;
+        appItem.Status = passed ? "AiPassed" : "AiRejected";
+    }
+    appItem.History = updatedHistory;
+
+    db.Notifications.Add(ats.BuildNotification(
+        appItem.CandidateId,
+        passed ? "ATS Score Overridden — Qualified!" : "ATS Score Updated",
+        passed
+            ? (assignedQuiz != null
+                ? $"An Admin overrode your ATS score for \"{job?.Title ?? "Job Opening"}\" from {oldScore}% to {req.NewScore}%. You can now proceed to Step 5: Online Quiz."
+                : $"An Admin overrode your ATS score for \"{job?.Title ?? "Job Opening"}\" from {oldScore}% to {req.NewScore}%. No quiz is assigned, so you can proceed directly to Step 6: Video Submission.")
+            : $"An Admin updated your ATS score for \"{job?.Title ?? "Job Opening"}\" to {req.NewScore}% ({(string.IsNullOrWhiteSpace(req.Reason) ? "Manual review" : req.Reason)}).",
+        passed ? "success" : "rejected"
+    ));
+
+    await db.SaveChangesAsync();
+    return Results.Ok(appItem);
+});
+
+app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAtsRequest? req, AppDbContext db, AtsEvaluatorService ats) =>
+{
+    var appItem = await db.Applications.FindAsync(id);
+    if (appItem == null) return Results.NotFound(new { error = "Application not found" });
+
+    var job = await db.Jobs.FindAsync(appItem.JobId) ?? new JobEntity
+    {
+        Id = appItem.JobId,
+        Title = "Job Opening",
+        Requirements = string.Empty,
+        MinAiScore = 70
+    };
+
+    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+    var evalResult = ats.EvaluateResumeAgainstJob(appItem.ResumeText, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
+    var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
+    var now = DateTime.UtcNow.ToString("O");
+
+    appItem.AiScore = evalResult.Score;
+    appItem.AiFeedback = evalResult.Feedback;
+    appItem.AiBreakdown = evalResult.Breakdown;
+
+    var updatedHistory = new List<HistoryItem>(appItem.History);
+    if (appItem.CurrentStep <= 4)
+    {
+        if (evalResult.Passed && assignedQuiz == null)
+        {
+            appItem.CurrentStep = 5;
+            appItem.Status = "QuizSkipped";
+            updatedHistory.Add(new HistoryItem
+            {
+                Step = 5,
+                Stage = "Video submission",
+                Actor = "System",
+                Title = "No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.",
+                Timestamp = now
+            });
+        }
+        else
+        {
+            appItem.Status = evalResult.Status;
+        }
+    }
+
+    updatedHistory.Add(new HistoryItem
+    {
+        Step = 4,
+        Stage = "AI evaluation",
+        Actor = string.IsNullOrWhiteSpace(req?.ActorName) ? "System" : req.ActorName,
+        Title = $"Recalculated ATS score: {evalResult.Score}% (required {job.MinAiScore}%)",
+        Timestamp = now
+    });
+    appItem.History = updatedHistory;
+
+    await db.SaveChangesAsync();
+    return Results.Ok(appItem);
+});
+
+app.MapPost("/api/applications/{id}/notes", async (string id, AddNoteRequest req, AppDbContext db) =>
+{
+    var appItem = await db.Applications.FindAsync(id);
+    if (appItem == null) return Results.NotFound(new { error = "Application not found" });
+
+    var text = (req.Text ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(text)) return Results.BadRequest(new { error = "Note text is required" });
+
+    var author = string.IsNullOrWhiteSpace(req.AuthorName)
+        ? (string.IsNullOrWhiteSpace(req.ActorName) ? "Staff" : req.ActorName.Trim())
+        : req.AuthorName.Trim();
+
+    var notes = new List<InternalNote>(appItem.InternalNotes);
+    notes.Insert(0, new InternalNote
+    {
+        Id = $"note-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+        AuthorName = author,
+        Text = text,
+        CreatedAt = DateTime.UtcNow.ToString("O")
+    });
+    appItem.InternalNotes = notes;
+
+    await db.SaveChangesAsync();
+    return Results.Ok(appItem);
+});
+
+app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionRequest req, AppDbContext db, AtsEvaluatorService ats) =>
+{
+    var appItem = await db.Applications.FindAsync(id);
+    if (appItem == null) return Results.NotFound(new { error = "Application not found" });
+
+    var job = await db.Jobs.FindAsync(appItem.JobId);
+    var jobTitle = job?.Title ?? "Job Opening";
+    var now = DateTime.UtcNow.ToString("O");
+    var payload = req.Payload;
+    var actorName = GetStr(payload, "actorName") ?? "Super Admin";
+    var history = new List<HistoryItem>(appItem.History);
+
+    switch (req.Action)
+    {
+        case "manual_ats_decision":
+        {
+            var proceed = GetBool(payload, "proceed") ?? false;
+            var reason = GetStr(payload, "reason") ?? string.Empty;
+            var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
+            var skipQuiz = proceed && assignedQuiz == null;
+
+            appItem.CurrentStep = skipQuiz ? 5 : 4;
+            appItem.Status = proceed ? (skipQuiz ? "QuizSkipped" : "AiPassed") : "AiRejected";
+            appItem.AiFeedback = proceed
+                ? (skipQuiz
+                    ? $"[Manual TA Decision by {actorName}]: Approved to proceed directly to Step 6 Video Submission (no quiz assigned). {reason}".Trim()
+                    : $"[Manual TA Decision by {actorName}]: Approved to proceed to Step 5 Online Quiz. {reason}".Trim())
+                : $"[Manual TA Decision by {actorName}]: Not advanced. {reason}".Trim();
+
+            history.Add(new HistoryItem
+            {
+                Step = 4,
+                Stage = proceed ? (skipQuiz ? "AI evaluation" : "Online quiz") : "Not qualified (resume)",
+                Actor = actorName,
+                Title = $"Manual TA decision: {(proceed ? "proceed" : "reject")}{(string.IsNullOrWhiteSpace(reason) ? "" : $". {reason}")}",
+                Timestamp = now
+            });
+            if (skipQuiz)
+            {
+                history.Add(new HistoryItem
+                {
+                    Step = 5,
+                    Stage = "Video submission",
+                    Actor = "System",
+                    Title = "No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.",
+                    Timestamp = now
+                });
+            }
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                proceed ? (skipQuiz ? "Manual TA Approval — Proceed to Video" : "Manual TA Approval — Proceed to Quiz") : "Application Update",
+                proceed
+                    ? (skipQuiz
+                        ? $"{actorName} approved your application for \"{jobTitle}\". No quiz is assigned — proceed directly to Step 6: Video Submission."
+                        : $"{actorName} approved your application for \"{jobTitle}\" to proceed to Step 5: Online Quiz.")
+                    : $"Your application for \"{jobTitle}\" was not advanced.",
+                proceed ? "success" : "rejected"
+            ));
+            break;
+        }
+
+        case "submit_quiz":
+        {
+            var score = GetDouble(payload, "score") ?? 0;
+            var passed = GetBool(payload, "passed") ?? false;
+            appItem.QuizScore = score;
+            appItem.CurrentStep = 5;
+            appItem.Status = passed ? "QuizPassed" : "QuizFailed";
+            history.Add(new HistoryItem
+            {
+                Step = 5,
+                Stage = passed ? "Video submission" : "Not qualified (quiz)",
+                Actor = appItem.CandidateName,
+                Title = $"Quiz {(passed ? "passed" : "failed")} with {score}% (required 70.00%).",
+                Timestamp = now
+            });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                passed ? "Step 5 Quiz Passed!" : "Step 5 Quiz Not Passed",
+                passed
+                    ? $"You scored {score}% on the \"{jobTitle}\" quiz. You can now proceed to Step 6: Video Interview."
+                    : $"You scored {score}% on the \"{jobTitle}\" quiz (70% required to pass).",
+                passed ? "success" : "rejected"
+            ));
+            break;
+        }
+
+        case "submit_video":
+        {
+            appItem.VideoUrl = GetStr(payload, "videoUrl") ?? "recorded_video_session.webm";
+            appItem.VideoDurationSec = GetInt(payload, "durationSec") ?? 35;
+            appItem.CurrentStep = 6;
+            appItem.Status = "VideoSubmitted";
+            history.Add(new HistoryItem
+            {
+                Step = 6,
+                Stage = "TA review",
+                Actor = appItem.CandidateName,
+                Title = $"Video submitted ({appItem.VideoDurationSec}s).",
+                Timestamp = now
+            });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                "Step 6 Video Interview Submitted",
+                $"Your video interview for \"{jobTitle}\" has been submitted and is now awaiting Step 7: TA Review.",
+                "info"
+            ));
+            break;
+        }
+
+        case "ta_review":
+        {
+            var approved = GetBool(payload, "approved") ?? true;
+            var notes = GetStr(payload, "notes") ?? string.Empty;
+            appItem.CurrentStep = 7;
+            appItem.VideoReview = new VideoReviewInfo { ReviewerName = actorName, Approved = approved, ReviewedAt = now };
+            appItem.Status = approved ? "TaApproved" : "Rejected";
+            history.Add(new HistoryItem
+            {
+                Step = 7,
+                Stage = approved ? "TA interview" : "Not selected",
+                Actor = actorName,
+                Title = $"TA review: {(approved ? "approved for interview." : "rejected.")} {(string.IsNullOrWhiteSpace(notes) ? "" : $"({notes})")}".Trim(),
+                Timestamp = now
+            });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                approved ? "Step 7: TA Review Approved" : "Step 7: Application Not Selected",
+                approved
+                    ? $"Talent Acquisition approved your application for \"{jobTitle}\". Proceeding to Step 8: TA Interview."
+                    : $"Your application for \"{jobTitle}\" was not selected during TA review.",
+                approved ? "success" : "rejected"
+            ));
+            break;
+        }
+
+        case "schedule_ta_interview":
+        {
+            var date = GetStr(payload, "date") ?? string.Empty;
+            var time = GetStr(payload, "time") ?? string.Empty;
+            var location = GetStr(payload, "location") ?? string.Empty;
+            appItem.TaInterview = new InterviewDetails
+            {
+                Stage = "TA",
+                Status = "Scheduled",
+                Date = date,
+                Time = time,
+                Location = location,
+                Interviewer = GetStr(payload, "interviewer") ?? "Talent Acquisition Team",
+                Notes = GetStr(payload, "notes") ?? string.Empty,
+                UpdatedAt = now
+            };
+            appItem.Status = "TaInterviewScheduled";
+            history.Add(new HistoryItem { Step = 8, Title = $"TA Interview Scheduled for {date} at {time} ({location})", Timestamp = now });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                "Step 8: TA Interview Scheduled",
+                $"Your TA interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
+                "info"
+            ));
+            break;
+        }
+
+        case "schedule_hiring_interview":
+        {
+            var date = GetStr(payload, "date") ?? string.Empty;
+            var time = GetStr(payload, "time") ?? string.Empty;
+            var location = GetStr(payload, "location") ?? string.Empty;
+            appItem.HiringInterview = new InterviewDetails
+            {
+                Stage = "HiringDepartment",
+                Status = "Scheduled",
+                Date = date,
+                Time = time,
+                Location = location,
+                Interviewer = GetStr(payload, "interviewer") ?? "Hiring Department Lead",
+                Notes = GetStr(payload, "notes") ?? string.Empty,
+                UpdatedAt = now
+            };
+            appItem.Status = "HiringInterviewScheduled";
+            history.Add(new HistoryItem { Step = 9, Title = $"Hiring Dept Interview Scheduled for {date} at {time} ({location})", Timestamp = now });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                "Step 9: Hiring Department Interview Scheduled",
+                $"Your Hiring Department interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
+                "info"
+            ));
+            break;
+        }
+
+        case "respond_interview":
+        {
+            var isHiring = GetStr(payload, "stage") == "HiringDepartment";
+            var response = GetStr(payload, "response") ?? "confirm";
+            var stepNum = isHiring ? 9 : 8;
+            var existing = (isHiring ? appItem.HiringInterview : appItem.TaInterview) ?? new InterviewDetails { Stage = isHiring ? "HiringDepartment" : "TA" };
+
+            if (response == "confirm")
+            {
+                existing.Status = "Confirmed";
+                existing.CandidateNote = GetStr(payload, "candidateNote") ?? "Candidate confirmed availability.";
+                existing.UpdatedAt = now;
+                appItem.Status = isHiring ? "HiringInterviewConfirmed" : "TaInterviewConfirmed";
+                history.Add(new HistoryItem { Step = stepNum, Title = $"Candidate Confirmed {(isHiring ? "Hiring Dept" : "TA")} Interview ({existing.Date} at {existing.Time})", Timestamp = now });
+            }
+            else
+            {
+                var proposedDate = GetStr(payload, "proposedDate") ?? string.Empty;
+                var proposedTime = GetStr(payload, "proposedTime") ?? string.Empty;
+                var note = GetStr(payload, "candidateNote") ?? "Not available on scheduled date/time.";
+                existing.Status = "RescheduleRequested";
+                existing.ProposedDate = proposedDate;
+                existing.ProposedTime = proposedTime;
+                existing.CandidateNote = note;
+                existing.UpdatedAt = now;
+                appItem.Status = isHiring ? "HiringInterviewRescheduleRequested" : "TaInterviewRescheduleRequested";
+                history.Add(new HistoryItem { Step = stepNum, Title = $"Candidate Requested Reschedule ({proposedDate} {proposedTime} — {note})", Timestamp = now });
+                db.Notifications.Add(ats.BuildNotification(
+                    appItem.CandidateId,
+                    $"Reschedule Request Sent ({(isHiring ? "Step 9" : "Step 8")})",
+                    $"Your proposed availability ({proposedDate} {proposedTime}) for \"{jobTitle}\" has been shared with the interview team.",
+                    "info"
+                ));
+            }
+
+            if (isHiring) appItem.HiringInterview = existing;
+            else appItem.TaInterview = existing;
+            break;
+        }
+
+        case "update_interview":
+        {
+            var isHiring = GetStr(payload, "stage") == "HiringDepartment";
+            var stepNum = isHiring ? 9 : 8;
+            var date = GetStr(payload, "date") ?? string.Empty;
+            var time = GetStr(payload, "time") ?? string.Empty;
+            var location = GetStr(payload, "location") ?? string.Empty;
+            var existing = (isHiring ? appItem.HiringInterview : appItem.TaInterview) ?? new InterviewDetails { Stage = isHiring ? "HiringDepartment" : "TA" };
+
+            existing.Status = "Scheduled";
+            existing.Date = date;
+            existing.Time = time;
+            existing.Location = location;
+            existing.Notes = GetStr(payload, "notes") ?? existing.Notes ?? string.Empty;
+            existing.ProposedDate = null;
+            existing.ProposedTime = null;
+            existing.UpdatedAt = now;
+
+            if (isHiring) appItem.HiringInterview = existing;
+            else appItem.TaInterview = existing;
+
+            appItem.Status = isHiring ? "HiringInterviewScheduled" : "TaInterviewScheduled";
+            history.Add(new HistoryItem { Step = stepNum, Title = $"Interview Schedule Updated to {date} at {time} ({location})", Timestamp = now });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                $"Interview Rescheduled ({(isHiring ? "Step 9" : "Step 8")})",
+                $"Your interview for \"{jobTitle}\" has been updated to {date} at {time} ({location}).",
+                "info"
+            ));
+            break;
+        }
+
+        case "ta_interview":
+        case "complete_ta_interview":
+        {
+            var recommended = GetBool(payload, "recommended") ?? true;
+            var rating = GetInt(payload, "rating") ?? 4;
+            var feedback = GetStr(payload, "feedback") ?? "Recommended to advance.";
+            appItem.CurrentStep = 8;
+            var existing = appItem.TaInterview ?? new InterviewDetails { Stage = "TA" };
+            existing.Stage = "TA";
+            existing.Status = "Completed";
+            existing.Date = GetStr(payload, "date") ?? (string.IsNullOrWhiteSpace(existing.Date) ? "Completed" : existing.Date);
+            existing.Time = GetStr(payload, "time") ?? existing.Time;
+            existing.Location = GetStr(payload, "location") ?? (string.IsNullOrWhiteSpace(existing.Location) ? "Onsite / Video" : existing.Location);
+            existing.ReviewerName = actorName;
+            existing.Rating = rating;
+            existing.Feedback = feedback;
+            existing.Recommended = recommended;
+            existing.UpdatedAt = now;
+            appItem.TaInterview = existing;
+            appItem.Status = recommended ? "TaInterviewCompleted" : "Rejected";
+            history.Add(new HistoryItem
+            {
+                Step = 8,
+                Stage = recommended ? "Hiring dept. interview" : "Not selected",
+                Actor = actorName,
+                Title = recommended ? "TA interview passed. Forwarded to the hiring department." : "TA interview completed: Not recommended.",
+                Timestamp = now
+            });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                recommended ? "Step 8: TA Interview Passed" : "Step 8: TA Interview Outcome",
+                recommended
+                    ? $"Your TA interview for \"{jobTitle}\" is complete and recommended. Advancing to Step 9: Hiring Department Interview."
+                    : $"Your TA interview for \"{jobTitle}\" was not recommended to advance.",
+                recommended ? "success" : "rejected"
+            ));
+            break;
+        }
+
+        case "hiring_interview":
+        case "complete_hiring_interview":
+        {
+            var approved = GetBool(payload, "approved") ?? true;
+            var rating = GetInt(payload, "rating") ?? 4;
+            var feedback = GetStr(payload, "feedback") ?? "Approved by Hiring Department.";
+            appItem.CurrentStep = 9;
+            var existing = appItem.HiringInterview ?? new InterviewDetails { Stage = "HiringDepartment" };
+            existing.Stage = "HiringDepartment";
+            existing.Status = "Completed";
+            existing.Date = GetStr(payload, "date") ?? (string.IsNullOrWhiteSpace(existing.Date) ? "Completed" : existing.Date);
+            existing.Time = GetStr(payload, "time") ?? existing.Time;
+            existing.Location = GetStr(payload, "location") ?? (string.IsNullOrWhiteSpace(existing.Location) ? "Onsite / Video" : existing.Location);
+            existing.ReviewerName = actorName;
+            existing.Rating = rating;
+            existing.Feedback = feedback;
+            existing.Approved = approved;
+            existing.UpdatedAt = now;
+            appItem.HiringInterview = existing;
+            appItem.Status = approved ? "HiringDeptApproved" : "Rejected";
+            history.Add(new HistoryItem
+            {
+                Step = 9,
+                Stage = approved ? "Final approval" : "Not selected",
+                Actor = actorName,
+                Title = approved ? "Hiring department approved the candidate." : "Hiring department did not approve the candidate.",
+                Timestamp = now
+            });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                approved ? "Step 9: Hiring Dept Approved!" : "Step 9: Hiring Dept Decision",
+                approved
+                    ? $"Hiring Department approved your interview for \"{jobTitle}\". Advancing to HR & LMS pre-onboarding."
+                    : $"Hiring Department did not approve the application for \"{jobTitle}\".",
+                approved ? "success" : "rejected"
+            ));
+            break;
+        }
+
+        case "forward_to_hr":
+        {
+            appItem.CurrentStep = 11;
+            appItem.ForwardToHr = true;
+            appItem.LmsEnrolled = true;
+            appItem.FinalApproval = new FinalApprovalInfo { ApprovedBy = actorName, ApprovedAt = now };
+            appItem.Status = "ForwardedToHr";
+            history.Add(new HistoryItem
+            {
+                Step = 10,
+                Stage = "Final approval",
+                Actor = actorName,
+                Title = "Final approval granted and forwarded to HR & Pre-Onboarding LMS.",
+                Timestamp = now
+            });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                "Steps 10-11: Forwarded to HR & LMS Enrolled",
+                $"You are enrolled in the Pre-Onboarding Learning Portal for \"{jobTitle}\". HR will issue your formal offer letter in Step 12.",
+                "success"
+            ));
+            break;
+        }
+
+        case "issue_offer":
+        {
+            appItem.CurrentStep = 12;
+            appItem.OfferIssued = true;
+            appItem.Status = "OfferIssued";
+            var opName = GetStr(payload, "operatorName") ?? actorName ?? "HR Officer";
+            appItem.OfferLetter = new OfferLetter
+            {
+                CandidateName = appItem.CandidateName,
+                CandidateEmail = appItem.CandidateEmail,
+                JobTitle = GetStr(payload, "title") ?? jobTitle,
+                Department = GetStr(payload, "department") ?? job?.Department ?? "Engineering",
+                EmploymentType = GetStr(payload, "employmentType") ?? job?.Type ?? "Full-time",
+                Salary = GetStr(payload, "salary") ?? "$135,000 / yr",
+                StartDate = GetStr(payload, "startDate") ?? DateTime.UtcNow.AddDays(14).ToString("yyyy-MM-dd"),
+                ValidUntil = GetStr(payload, "validUntil") ?? DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-dd"),
+                Location = GetStr(payload, "location") ?? job?.Location ?? "Remote / Hybrid",
+                OperatorName = opName,
+                AdditionalTerms = GetStr(payload, "additionalTerms") ?? string.Empty,
+                Body = GetStr(payload, "body") ?? string.Empty,
+                IssuedAt = now
+            };
+            history.Add(new HistoryItem { Step = 12, Stage = "Offer extended", Actor = opName, Title = "Offer letter issued.", Timestamp = now });
+            db.Notifications.Add(ats.BuildNotification(
+                appItem.CandidateId,
+                "Step 12: Formal Offer Letter Issued!",
+                $"You have received a formal offer letter for \"{appItem.OfferLetter.JobTitle}\" ({appItem.OfferLetter.Salary}). Open your application to review the full letter and accept or decline.",
+                "success"
+            ));
+            break;
+        }
+
+        case "respond_offer":
+        {
+            var accepted = GetBool(payload, "accepted") ?? false;
+            appItem.OfferAccepted = accepted;
+            if (accepted)
+            {
+                appItem.CurrentStep = 13;
+                appItem.Status = "OnboardedEmployee";
+                history.Add(new HistoryItem { Step = 13, Stage = "Onboarding", Actor = appItem.CandidateName, Title = "Candidate accepted the offer.", Timestamp = now });
+                db.Notifications.Add(ats.BuildNotification(
+                    appItem.CandidateId,
+                    "Step 13: Welcome Onboard!",
+                    $"Congratulations! You accepted the formal offer for \"{jobTitle}\" and are now onboarded.",
+                    "success"
+                ));
+            }
+            else
+            {
+                appItem.Status = "OfferDeclined";
+                history.Add(new HistoryItem { Step = 13, Stage = "Offer declined", Actor = appItem.CandidateName, Title = "Offer declined by candidate.", Timestamp = now });
+                db.Notifications.Add(ats.BuildNotification(
+                    appItem.CandidateId,
+                    "Step 13: Offer Declined",
+                    $"You declined the offer for \"{jobTitle}\".",
+                    "info"
+                ));
+            }
+            break;
+        }
+
+        default:
+            return Results.BadRequest(new { error = "Unknown workflow action" });
+    }
+
+    appItem.History = history;
+    await db.SaveChangesAsync();
+    return Results.Ok(appItem);
+});
+
+// ==================== LEARNING MODULES ====================
+app.MapGet("/api/learning", async (AppDbContext db) => Results.Ok(await db.LearningModules.ToListAsync()));
+
+app.MapPost("/api/learning/{id}/complete", async (string id, AppDbContext db) =>
+{
+    var mod = await db.LearningModules.FindAsync(id);
+    if (mod != null)
+    {
+        mod.Completed = true;
+        await db.SaveChangesAsync();
+    }
+    return Results.Ok(await db.LearningModules.ToListAsync());
+});
+
+if (spaStaticRoot != null)
+{
+    app.MapFallback(async context =>
+    {
+        var indexFile = Path.Combine(spaStaticRoot, "index.html");
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(indexFile);
+    });
+}
+else
+{
+    app.MapGet("/", () => Results.Text(
+        "TalentAcquisition ASP.NET Core API + SQL Server is running on /api/*. Run 'npm run build' in the repository root so Visual Studio serves the compiled React frontend directly, or run Vite dev server with DOTNET_BACKEND_URL=http://localhost:5050.",
+        "text/plain"
+    ));
+}
+
+app.Run();

@@ -64,7 +64,11 @@ export interface StageBadgeInfo {
   tone: 'green' | 'red' | 'blue' | 'amber' | 'slate';
 }
 
-export function getApplicationStageBadge(status: string, currentStep: number): StageBadgeInfo {
+export function getApplicationStageBadge(
+  status: string,
+  currentStep: number,
+  hasQuiz: boolean = true
+): StageBadgeInfo {
   switch (status) {
     case 'OnboardedEmployee':
       return { label: 'Onboarding', tone: 'green' };
@@ -91,12 +95,13 @@ export function getApplicationStageBadge(status: string, currentStep: number): S
     case 'VideoSubmitted':
       return { label: 'TA review', tone: 'blue' };
     case 'QuizPassed':
+    case 'QuizSkipped':
       return { label: 'Video submission', tone: 'blue' };
     case 'QuizFailed':
       return { label: 'Not qualified (quiz)', tone: 'red' };
     case 'AiPassed':
     case 'AiEvaluated':
-      return { label: 'Online quiz', tone: 'blue' };
+      return { label: hasQuiz ? 'Online quiz' : 'Video submission', tone: 'blue' };
     case 'AiRejected':
       return { label: 'Not qualified (resume)', tone: 'red' };
     case 'Rejected':
