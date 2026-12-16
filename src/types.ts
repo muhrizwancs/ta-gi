@@ -67,6 +67,7 @@ export interface Application {
   currentStep: number;
   status: string;
   resumeText: string;
+  cvFileName?: string | null;
   aiScore: number;
   aiFeedback: string;
   quizScore: number | null;
@@ -88,4 +89,14 @@ export interface LearningModule {
   description: string;
   duration: string;
   completed: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: 'success' | 'rejected' | 'info';
+  read: boolean;
+  createdAt: string;
 }

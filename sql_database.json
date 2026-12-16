@@ -266,5 +266,6 @@
       "duration": "30 mins",
       "completed": false
     }
-  ]
+  ],
+  "notifications": []
 }

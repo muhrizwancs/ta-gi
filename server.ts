@@ -5,6 +5,13 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import mammoth from 'mammoth';
+import { PDFParse } from 'pdf-parse';
+import {
+  evaluateResumeAgainstJob,
+  buildNotification,
+  markUserNotificationsRead,
+} from './src/utils/ats';
 
 dotenv.config();
 
@@ -13,7 +20,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 // Persistent SQL-style JSON Database File Storage
 const DB_FILE = path.join(__dirname, 'sql_database.json');
@@ -26,6 +33,7 @@ interface DatabaseSchema {
   quizzes: any[];
   applications: any[];
   learningModules: any[];
+  notifications: any[];
 }
 
 const defaultDb: DatabaseSchema = {
@@ -125,14 +133,17 @@ const defaultDb: DatabaseSchema = {
     { id: 'm1', title: 'Company Culture & Values', description: 'Understand our mission, core values, and remote-first collaboration culture.', duration: '30 mins', completed: false },
     { id: 'm2', title: 'Engineering Best Practices & Security', description: 'Review our secure coding standards, CI/CD pipelines, and git workflow.', duration: '45 mins', completed: false },
     { id: 'm3', title: 'Security Awareness & Compliance', description: 'Mandatory data privacy, SOC2 compliance, and cybersecurity training.', duration: '30 mins', completed: false }
-  ]
+  ],
+  notifications: []
 };
 
 function loadDb(): DatabaseSchema {
   try {
     if (fs.existsSync(DB_FILE)) {
       const data = fs.readFileSync(DB_FILE, 'utf-8');
-      return JSON.parse(data);
+      const parsed = JSON.parse(data);
+      if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
+      return parsed;
     }
   } catch (e) {
     console.error('Error loading SQL database file:', e);
@@ -147,6 +158,57 @@ function saveDb(db: DatabaseSchema) {
   } catch (e) {
     console.error('Error saving SQL database file:', e);
   }
+}
+
+async function extractCvTextFromFile(fileName: string, fileBase64: string): Promise<string> {
+  if (!fileBase64) return '';
+  const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
+  const buffer = Buffer.from(cleanBase64, 'base64');
+  const lowerName = (fileName || '').toLowerCase();
+
+  if (lowerName.endsWith('.pdf')) {
+    try {
+      const parser = new PDFParse({ data: buffer });
+      const textResult = await parser.getText();
+      await parser.destroy();
+      if (textResult?.text && textResult.text.trim().length > 0) {
+        return textResult.text.trim();
+      }
+    } catch (e) {
+      console.warn('PDFParse fallback triggered:', e);
+    }
+    // Readable ASCII fallback for minimal/uncompressed PDF streams
+    const raw = buffer.toString('latin1');
+    const chunks = raw.match(/[A-Za-z0-9.,;:+#@/\-\s]{4,}/g) || [];
+    return chunks.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  if (lowerName.endsWith('.docx')) {
+    try {
+      const result = await mammoth.extractRawText({ buffer });
+      if (result?.value && result.value.trim().length > 0) {
+        return result.value.trim();
+      }
+    } catch (e) {
+      console.warn('Mammoth DOCX fallback triggered:', e);
+    }
+  }
+
+  if (lowerName.endsWith('.doc')) {
+    try {
+      const result = await mammoth.extractRawText({ buffer });
+      if (result?.value && result.value.trim().length > 0) {
+        return result.value.trim();
+      }
+    } catch {
+      // Binary .doc fallback: extract readable text sequences
+    }
+    const raw = buffer.toString('utf8');
+    const chunks = raw.match(/[A-Za-z0-9.,;:+#@/\-\s]{4,}/g) || [];
+    return chunks.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  return buffer.toString('utf-8').trim();
 }
 
 let db = loadDb();
@@ -485,6 +547,37 @@ app.post('/api/quizzes/upload', (req, res) => {
   res.json({ success: true, quiz: newQuiz });
 });
 
+// Notifications API
+app.get('/api/notifications', (req, res) => {
+  db = loadDb();
+  const userId = String(req.query.userId || '');
+  const list = db.notifications
+    .filter(n => n.userId === userId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  res.json(list);
+});
+
+app.post('/api/notifications/mark-read', (req, res) => {
+  db = loadDb();
+  const userId = String(req.body.userId || '');
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  db.notifications = markUserNotificationsRead(db.notifications, userId);
+  saveDb(db);
+  const list = db.notifications
+    .filter(n => n.userId === userId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  res.json(list);
+});
+
+app.delete('/api/notifications', (req, res) => {
+  db = loadDb();
+  const userId = String(req.query.userId || req.body?.userId || '');
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  db.notifications = db.notifications.filter(n => n.userId !== userId);
+  saveDb(db);
+  res.json({ success: true, notifications: [] });
+});
+
 app.get('/api/applications', (req, res) => {
   db = loadDb();
   const { candidateId, jobId } = req.query;
@@ -498,39 +591,62 @@ app.post('/api/applications/:id/override-score', (req, res) => {
   db = loadDb();
   const { id } = req.params;
   const { newScore, reason } = req.body;
-  const app = db.applications.find(a => a.id === id);
-  if (!app) return res.status(404).json({ error: 'Application not found' });
+  const appItem = db.applications.find(a => a.id === id);
+  if (!appItem) return res.status(404).json({ error: 'Application not found' });
 
-  const oldScore = app.aiScore;
-  app.aiScore = Number(newScore);
-  app.aiFeedback = `[ADMIN OVERRIDE by Super Admin]: Previous score ${oldScore}% overridden to ${newScore}%. Reason: ${reason || 'Administrative manual review qualification.'}`;
-  app.status = 'AiEvaluated';
-  app.history.push({
+  const job = db.jobs.find(j => j.id === appItem.jobId);
+  const minScore = job?.minAiScore ?? 70;
+  const numericScore = Number(newScore);
+  const passed = numericScore >= minScore;
+
+  const oldScore = appItem.aiScore;
+  appItem.aiScore = numericScore;
+  appItem.aiFeedback = `[ADMIN OVERRIDE by Super Admin]: Previous score ${oldScore}% overridden to ${numericScore}%. Reason: ${reason || 'Administrative manual review qualification.'}`;
+  appItem.status = passed ? 'AiPassed' : 'AiRejected';
+  appItem.history.push({
     step: 4,
-    title: `Admin Overrode ATS Score from ${oldScore}% to ${newScore}% (${reason || 'Manual override'})`,
+    title: `Admin Overrode ATS Score from ${oldScore}% to ${numericScore}% (${reason || 'Manual override'})`,
     timestamp: new Date().toISOString()
   });
 
+  const notif = buildNotification(
+    appItem.candidateId,
+    passed ? 'ATS Score Overridden — Qualified!' : 'ATS Score Updated',
+    passed
+      ? `An Admin overrode your ATS score for "${job?.title || 'Job Opening'}" from ${oldScore}% to ${numericScore}%. You can now proceed to Step 5: Online Quiz.`
+      : `An Admin updated your ATS score for "${job?.title || 'Job Opening'}" to ${numericScore}% (${reason || 'Manual review'}).`,
+    passed ? 'success' : 'rejected'
+  );
+  db.notifications.push(notif);
+
   saveDb(db);
-  res.json(app);
+  res.json(appItem);
 });
 
 app.post('/api/applications/apply', async (req, res) => {
   db = loadDb();
-  const { jobId, candidateId, candidateName, candidateEmail, resumeText } = req.body;
-  
-  let aiScore = 75;
-  let providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
-  let aiFeedback = `Evaluated via ${providerLabel} (${db.aiConfig.model}).`;
-  
-  const lower = (resumeText || '').toLowerCase();
-  if (lower.includes('.net') || lower.includes('c#') || lower.includes('react') || lower.includes('engineer')) {
-    aiScore = 88;
-    aiFeedback = `High relevance to technical stack. Evaluated successfully using ${providerLabel}.`;
-  } else {
-    aiScore = 58;
-    aiFeedback = `General background. Evaluated using ${providerLabel}.`;
+  const { jobId, candidateId, candidateName, candidateEmail, resumeText, cvFileName, cvFileBase64 } = req.body;
+
+  const job = db.jobs.find(j => j.id === jobId) || {
+    id: jobId,
+    title: 'Job Opening',
+    requirements: '',
+    minAiScore: 70
+  };
+
+  let extractedText = '';
+  if (cvFileBase64 && cvFileName) {
+    extractedText = await extractCvTextFromFile(cvFileName, cvFileBase64);
   }
+
+  const combinedResume = [extractedText, resumeText || ''].filter(Boolean).join('\n\n').trim();
+  if (!combinedResume) {
+    return res.status(400).json({ error: 'Please upload a PDF/DOC/DOCX CV file or enter resume details.' });
+  }
+
+  const providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
+  const evalResult = evaluateResumeAgainstJob(combinedResume, job, providerLabel);
+  const now = new Date().toISOString();
 
   const newApp = {
     id: 'app-' + Date.now(),
@@ -539,10 +655,11 @@ app.post('/api/applications/apply', async (req, res) => {
     candidateName: candidateName || 'Alex Candidate',
     candidateEmail: candidateEmail || 'candidate@talentacquisition.local',
     currentStep: 4,
-    status: 'AiEvaluated',
-    resumeText,
-    aiScore,
-    aiFeedback,
+    status: evalResult.status,
+    resumeText: combinedResume,
+    cvFileName: cvFileName || null,
+    aiScore: evalResult.score,
+    aiFeedback: evalResult.feedback,
     quizScore: null,
     videoUrl: null,
     videoReview: null,
@@ -553,89 +670,161 @@ app.post('/api/applications/apply', async (req, res) => {
     offerIssued: false,
     offerAccepted: false,
     history: [
-      { step: 1, title: 'Job opening posted', timestamp: new Date().toISOString() },
-      { step: 2, title: 'Applied & registered', timestamp: new Date().toISOString() },
-      { step: 3, title: 'CV Uploaded securely', timestamp: new Date().toISOString() },
-      { step: 4, title: `AI Resume Evaluation Completed [${providerLabel}] (Score: ${aiScore})`, timestamp: new Date().toISOString() }
+      { step: 1, title: 'Job opening posted', timestamp: now },
+      { step: 2, title: 'Applied & registered', timestamp: now },
+      { step: 3, title: cvFileName ? `CV Uploaded securely (${cvFileName})` : 'CV Uploaded securely', timestamp: now },
+      {
+        step: 4,
+        title: evalResult.passed
+          ? `ATS Screening Passed [${providerLabel}] (Score: ${evalResult.score}% >= ${job.minAiScore}%) — Qualified for Step 5`
+          : `ATS Screening Rejected [${providerLabel}] (Score: ${evalResult.score}% < ${job.minAiScore}%)`,
+        timestamp: now
+      }
     ],
-    createdAt: new Date().toISOString()
+    createdAt: now
   };
 
+  const notif = buildNotification(
+    newApp.candidateId,
+    evalResult.passed ? 'ATS Screening Passed!' : 'ATS Screening Result: Rejected',
+    evalResult.passed
+      ? `Congratulations! Your CV${cvFileName ? ` (${cvFileName})` : ''} for "${job.title}" scored ${evalResult.score}% (min ${job.minAiScore}%). Proceed to Step 5: Online Quiz.`
+      : `Your CV${cvFileName ? ` (${cvFileName})` : ''} for "${job.title}" scored ${evalResult.score}% (minimum required ${job.minAiScore}%). Your application was rejected at Step 4 unless overridden by an Admin.`,
+    evalResult.passed ? 'success' : 'rejected'
+  );
+
   db.applications.push(newApp);
+  db.notifications.push(notif);
   saveDb(db);
-  res.json(newApp);
+  res.json({ application: newApp, notification: notif, atsPassed: evalResult.passed });
 });
 
 app.post('/api/applications/:id/workflow', (req, res) => {
   db = loadDb();
   const { id } = req.params;
   const { action, payload } = req.body;
-  const app = db.applications.find(a => a.id === id);
-  if (!app) return res.status(404).json({ error: 'Application not found' });
+  const appItem = db.applications.find(a => a.id === id);
+  if (!appItem) return res.status(404).json({ error: 'Application not found' });
 
+  const job = db.jobs.find(j => j.id === appItem.jobId);
+  const jobTitle = job?.title || 'Job Opening';
   const now = new Date().toISOString();
 
   switch (action) {
     case 'submit_quiz':
-      app.quizScore = payload.score;
-      app.currentStep = 5;
-      app.status = payload.passed ? 'QuizPassed' : 'QuizFailed';
-      app.history.push({ step: 5, title: `Online Quiz Completed (Score: ${payload.score}%) - ${payload.passed ? 'Passed' : 'Failed'}`, timestamp: now });
+      appItem.quizScore = payload.score;
+      appItem.currentStep = 5;
+      appItem.status = payload.passed ? 'QuizPassed' : 'QuizFailed';
+      appItem.history.push({ step: 5, title: `Online Quiz Completed (Score: ${payload.score}%) - ${payload.passed ? 'Passed' : 'Failed'}`, timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        payload.passed ? 'Step 5 Quiz Passed!' : 'Step 5 Quiz Not Passed',
+        payload.passed
+          ? `You scored ${payload.score}% on the "${jobTitle}" quiz. You can now proceed to Step 6: Video Interview.`
+          : `You scored ${payload.score}% on the "${jobTitle}" quiz (70% required to pass).`,
+        payload.passed ? 'success' : 'rejected'
+      ));
       break;
 
     case 'submit_video':
-      app.videoUrl = payload.videoUrl || 'recorded_video_session.webm';
-      app.currentStep = 6;
-      app.status = 'VideoSubmitted';
-      app.history.push({ step: 6, title: 'Video Interview Submitted (30-60s)', timestamp: now });
+      appItem.videoUrl = payload.videoUrl || 'recorded_video_session.webm';
+      appItem.currentStep = 6;
+      appItem.status = 'VideoSubmitted';
+      appItem.history.push({ step: 6, title: 'Video Interview Submitted (30-60s)', timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        'Step 6 Video Interview Submitted',
+        `Your video interview for "${jobTitle}" has been submitted and is now awaiting Step 7: TA Review.`,
+        'info'
+      ));
       break;
 
     case 'ta_review':
-      app.currentStep = 7;
-      app.status = payload.approved ? 'TaApproved' : 'Rejected';
-      app.history.push({ step: 7, title: `TA Review: ${payload.approved ? 'Approved & Recommended' : 'Rejected'} (${payload.notes || ''})`, timestamp: now });
+      appItem.currentStep = 7;
+      appItem.status = payload.approved ? 'TaApproved' : 'Rejected';
+      appItem.history.push({ step: 7, title: `TA Review: ${payload.approved ? 'Approved & Recommended' : 'Rejected'} (${payload.notes || ''})`, timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        payload.approved ? 'Step 7: TA Review Approved' : 'Step 7: Application Not Selected',
+        payload.approved
+          ? `Talent Acquisition approved your application for "${jobTitle}". Proceeding to Step 8: TA Interview.`
+          : `Your application for "${jobTitle}" was not selected during TA review.`,
+        payload.approved ? 'success' : 'rejected'
+      ));
       break;
 
     case 'ta_interview':
-      app.currentStep = 8;
-      app.taInterview = { scheduled: payload.date, feedback: payload.feedback, recommended: payload.recommended };
-      app.status = 'TaInterviewCompleted';
-      app.history.push({ step: 8, title: `TA Interview Completed: ${payload.recommended ? 'Recommended' : 'Not Recommended'}`, timestamp: now });
+      appItem.currentStep = 8;
+      appItem.taInterview = { scheduled: payload.date, feedback: payload.feedback, recommended: payload.recommended };
+      appItem.status = 'TaInterviewCompleted';
+      appItem.history.push({ step: 8, title: `TA Interview Completed: ${payload.recommended ? 'Recommended' : 'Not Recommended'}`, timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        'Step 8: TA Interview Completed',
+        `Your TA interview for "${jobTitle}" is complete. Advancing to Step 9: Hiring Department Interview.`,
+        'info'
+      ));
       break;
 
     case 'hiring_interview':
-      app.currentStep = 9;
-      app.hiringInterview = { scheduled: payload.date, feedback: payload.feedback, approved: payload.approved };
-      app.status = 'HiringDeptApproved';
-      app.history.push({ step: 9, title: `Hiring Department Interview: ${payload.approved ? 'Final Approval' : 'Rejected'}`, timestamp: now });
+      appItem.currentStep = 9;
+      appItem.hiringInterview = { scheduled: payload.date, feedback: payload.feedback, approved: payload.approved };
+      appItem.status = 'HiringDeptApproved';
+      appItem.history.push({ step: 9, title: `Hiring Department Interview: ${payload.approved ? 'Final Approval' : 'Rejected'}`, timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        payload.approved ? 'Step 9: Hiring Dept Approved!' : 'Step 9: Hiring Dept Decision',
+        payload.approved
+          ? `Hiring Department approved your interview for "${jobTitle}". Advancing to HR & LMS pre-onboarding.`
+          : `Hiring Department did not approve the application for "${jobTitle}".`,
+        payload.approved ? 'success' : 'rejected'
+      ));
       break;
 
     case 'forward_to_hr':
-      app.currentStep = 10;
-      app.forwardToHr = true;
-      app.status = 'ForwardedToHr';
-      app.history.push({ step: 10, title: 'Approved and Forwarded to HR', timestamp: now });
-      app.currentStep = 11;
-      app.lmsEnrolled = true;
-      app.history.push({ step: 11, title: 'Enrolled in Pre-onboarding Learning Portal', timestamp: now });
+      appItem.currentStep = 10;
+      appItem.forwardToHr = true;
+      appItem.status = 'ForwardedToHr';
+      appItem.history.push({ step: 10, title: 'Approved and Forwarded to HR', timestamp: now });
+      appItem.currentStep = 11;
+      appItem.lmsEnrolled = true;
+      appItem.history.push({ step: 11, title: 'Enrolled in Pre-onboarding Learning Portal', timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        'Steps 10-11: Forwarded to HR & LMS Enrolled',
+        `You are enrolled in the Pre-Onboarding Learning Portal for "${jobTitle}". HR will issue your offer letter in Step 12.`,
+        'success'
+      ));
       break;
 
     case 'issue_offer':
-      app.currentStep = 12;
-      app.offerIssued = true;
-      app.status = 'OfferIssued';
-      app.history.push({ step: 12, title: `Offer Letter Issued (${payload.salary || '$120,000'} / ${payload.title || 'Senior Engineer'})`, timestamp: now });
+      appItem.currentStep = 12;
+      appItem.offerIssued = true;
+      appItem.status = 'OfferIssued';
+      appItem.history.push({ step: 12, title: `Offer Letter Issued (${payload.salary || '$120,000'} / ${payload.title || jobTitle})`, timestamp: now });
+      db.notifications.push(buildNotification(
+        appItem.candidateId,
+        'Step 12: Offer Letter Issued!',
+        `You have received an offer letter for "${jobTitle}" (${payload.salary || '$135,000 / yr'}). Accept or decline in Step 13.`,
+        'success'
+      ));
       break;
 
     case 'respond_offer':
-      app.offerAccepted = payload.accepted;
+      appItem.offerAccepted = payload.accepted;
       if (payload.accepted) {
-        app.currentStep = 13;
-        app.status = 'OnboardedEmployee';
-        app.history.push({ step: 13, title: 'Offer Accepted! Onboarded as Employee', timestamp: now });
+        appItem.currentStep = 13;
+        appItem.status = 'OnboardedEmployee';
+        appItem.history.push({ step: 13, title: 'Offer Accepted! Onboarded as Employee', timestamp: now });
+        db.notifications.push(buildNotification(
+          appItem.candidateId,
+          'Step 13: Welcome Onboard!',
+          `Congratulations! You accepted the offer for "${jobTitle}" and are now onboarded.`,
+          'success'
+        ));
       } else {
-        app.status = 'OfferDeclined';
-        app.history.push({ step: 13, title: 'Offer Declined by Candidate', timestamp: now });
+        appItem.status = 'OfferDeclined';
+        appItem.history.push({ step: 13, title: 'Offer Declined by Candidate', timestamp: now });
       }
       break;
 
@@ -644,7 +833,7 @@ app.post('/api/applications/:id/workflow', (req, res) => {
   }
 
   saveDb(db);
-  res.json(app);
+  res.json(appItem);
 });
 
 app.get('/api/learning', (req, res) => {
