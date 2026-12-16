@@ -1,0 +1,270 @@
+{
+  "aiConfig": {
+    "provider": "Gemini",
+    "customProviderName": "",
+    "model": "gemini-2.5-flash",
+    "apiUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "apiKey": ""
+  },
+  "roles": [
+    {
+      "id": "r1",
+      "name": "SuperAdmin",
+      "description": "Full system access and settings configuration.",
+      "permissions": [
+        "manage_jobs",
+        "review_applications",
+        "issue_offers",
+        "manage_users",
+        "manage_quizzes",
+        "ai_settings",
+        "override_ats"
+      ]
+    },
+    {
+      "id": "r2",
+      "name": "TalentAcquisition",
+      "description": "Manages job postings and candidate screening.",
+      "permissions": [
+        "manage_jobs",
+        "review_applications",
+        "manage_quizzes",
+        "override_ats"
+      ]
+    },
+    {
+      "id": "r3",
+      "name": "Management",
+      "description": "Executive video review and strategic oversight.",
+      "permissions": [
+        "review_applications"
+      ]
+    },
+    {
+      "id": "r4",
+      "name": "HiringDepartment",
+      "description": "Department technical interviews and final approvals.",
+      "permissions": [
+        "review_applications"
+      ]
+    },
+    {
+      "id": "r5",
+      "name": "HR",
+      "description": "Issues offer letters and manages onboarding.",
+      "permissions": [
+        "issue_offers",
+        "review_applications"
+      ]
+    },
+    {
+      "id": "r6",
+      "name": "Candidate",
+      "description": "Applies for jobs, takes quizzes, records video.",
+      "permissions": [
+        "take_quizzes",
+        "view_jobs"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "1",
+      "name": "Super Admin",
+      "email": "muhrizwan@gmail.com",
+      "password": "rizwan1234",
+      "role": "SuperAdmin",
+      "department": "Executive",
+      "isActive": true,
+      "isBlocked": false
+    },
+    {
+      "id": "2",
+      "name": "TA Manager",
+      "email": "demo.talentacquisition@talentacquisition.local",
+      "password": "rizwan1234",
+      "role": "TalentAcquisition",
+      "department": "Talent Acquisition",
+      "isActive": true,
+      "isBlocked": false
+    },
+    {
+      "id": "3",
+      "name": "Executive Director",
+      "email": "demo.management@talentacquisition.local",
+      "password": "rizwan1234",
+      "role": "Management",
+      "department": "Executive",
+      "isActive": true,
+      "isBlocked": false
+    },
+    {
+      "id": "4",
+      "name": "Lead Engineer",
+      "email": "demo.hiringdepartment@talentacquisition.local",
+      "password": "rizwan1234",
+      "role": "HiringDepartment",
+      "department": "Engineering",
+      "isActive": true,
+      "isBlocked": false
+    },
+    {
+      "id": "5",
+      "name": "HR Officer",
+      "email": "demo.hrdepartment@talentacquisition.local",
+      "password": "rizwan1234",
+      "role": "HR",
+      "department": "Human Resources",
+      "isActive": true,
+      "isBlocked": false
+    },
+    {
+      "id": "6",
+      "name": "Alex Candidate",
+      "email": "demo.candidate@talentacquisition.local",
+      "password": "rizwan1234",
+      "role": "Candidate",
+      "department": "Applicant",
+      "isActive": true,
+      "isBlocked": false
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job-1",
+      "title": "Senior .NET & React Engineer",
+      "department": "Engineering",
+      "location": "Remote / Hybrid",
+      "type": "Full-time",
+      "description": "We are looking for an experienced Senior Full Stack Engineer with expertise in .NET Core, C#, React, and Cloud Infrastructure.",
+      "requirements": "5+ years experience with C#, .NET, ASP.NET Core, React, TypeScript, SQL Server.",
+      "minAiScore": 70,
+      "status": "Published",
+      "createdAt": "2026-12-16T17:13:08.171Z"
+    },
+    {
+      "id": "job-2",
+      "title": "Product Manager - AI Platform",
+      "department": "Product",
+      "location": "New York, NY",
+      "type": "Full-time",
+      "description": "Lead product strategy and execution for our AI-powered hiring and talent acquisition workflow platform.",
+      "requirements": "4+ years in product management, experience with AI/ML products, agile methodologies.",
+      "minAiScore": 65,
+      "status": "Published",
+      "createdAt": "2026-12-16T17:13:08.172Z"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "quiz-1",
+      "jobId": "job-1",
+      "title": ".NET & System Architecture Assessment",
+      "passingScore": 70,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "What is the primary benefit of Dependency Injection in ASP.NET Core?",
+          "options": [
+            "Tight coupling",
+            "Loose coupling and testability",
+            "Faster database queries",
+            "Smaller bundle size"
+          ],
+          "correct": 1
+        },
+        {
+          "id": "q2",
+          "text": "Which HTTP status code indicates resource creation successfully?",
+          "options": [
+            "200 OK",
+            "201 Created",
+            "204 No Content",
+            "400 Bad Request"
+          ],
+          "correct": 1
+        },
+        {
+          "id": "q3",
+          "text": "What is async/await used for in C#?",
+          "options": [
+            "Multi-threading",
+            "Non-blocking asynchronous I/O operations",
+            "Garbage collection",
+            "Memory allocation"
+          ],
+          "correct": 1
+        }
+      ]
+    }
+  ],
+  "applications": [
+    {
+      "id": "app-1",
+      "jobId": "job-1",
+      "candidateId": "6",
+      "candidateName": "Alex Candidate",
+      "candidateEmail": "demo.candidate@talentacquisition.local",
+      "currentStep": 4,
+      "status": "AiEvaluated",
+      "resumeText": "Senior software engineer with 6 years of experience building scalable enterprise applications using C#, .NET Core, React, TypeScript, and SQL Server. Led migration to cloud and optimized microservices.",
+      "aiScore": 88,
+      "aiFeedback": "Strong match for .NET and React requirements. Excellent enterprise architecture background.",
+      "quizScore": null,
+      "videoUrl": null,
+      "videoReview": null,
+      "taInterview": null,
+      "hiringInterview": null,
+      "forwardToHr": false,
+      "lmsEnrolled": false,
+      "offerIssued": false,
+      "offerAccepted": false,
+      "history": [
+        {
+          "step": 1,
+          "title": "Job opening posted",
+          "timestamp": "2026-12-13T17:13:08.172Z"
+        },
+        {
+          "step": 2,
+          "title": "Applied & registered",
+          "timestamp": "2026-12-14T17:13:08.172Z"
+        },
+        {
+          "step": 3,
+          "title": "CV Uploaded",
+          "timestamp": "2026-12-14T17:13:08.172Z"
+        },
+        {
+          "step": 4,
+          "title": "AI Resume Evaluation Completed (Score: 88)",
+          "timestamp": "2026-12-14T17:13:08.172Z"
+        }
+      ],
+      "createdAt": "2026-12-14T17:13:08.172Z"
+    }
+  ],
+  "learningModules": [
+    {
+      "id": "m1",
+      "title": "Company Culture & Values",
+      "description": "Understand our mission, core values, and remote-first collaboration culture.",
+      "duration": "30 mins",
+      "completed": false
+    },
+    {
+      "id": "m2",
+      "title": "Engineering Best Practices & Security",
+      "description": "Review our secure coding standards, CI/CD pipelines, and git workflow.",
+      "duration": "45 mins",
+      "completed": false
+    },
+    {
+      "id": "m3",
+      "title": "Security Awareness & Compliance",
+      "description": "Mandatory data privacy, SOC2 compliance, and cybersecurity training.",
+      "duration": "30 mins",
+      "completed": false
+    }
+  ]
+}

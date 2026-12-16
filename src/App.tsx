@@ -4,11 +4,19 @@ import {
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
   BookOpen, Building, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert
 } from 'lucide-react';
-import { User, Job, Application, LearningModule, UserRole } from './types';
+import { User, Job, Application, LearningModule, RoleDefinition } from './types';
+import {
+  isSuperAdmin,
+  hasPermission,
+  getVisibleTabs,
+  filterApplicationsForUser,
+  calculateQuizScore,
+  AppTab,
+} from './utils/rbac';
 
 export default function App() {
   const [users, setUsers] = useState<User[]>([]);
-  const [roles, setRoles] = useState<any[]>([]);
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
@@ -23,7 +31,7 @@ export default function App() {
   const [learningModules, setLearningModules] = useState<LearningModule[]>([]);
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [aiConfig, setAiConfig] = useState({ provider: 'Gemini', customProviderName: '', model: 'gemini-2.5-flash', apiUrl: '', apiKey: '' });
-  const [activeTab, setActiveTab] = useState<'home' | 'dashboard' | 'jobs' | 'applications' | 'quizzes' | 'learning' | 'roles' | 'admin' | 'settings'>('home');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // Modal & Chat states
@@ -54,12 +62,26 @@ export default function App() {
 
   // Password visibility toggle states
   const [showPassword, setShowPassword] = useState(false);
+  const [showNewUserPassword, setShowNewUserPassword] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
+
+  // Notification & confirmation states (avoid window.alert / window.confirm)
+  const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [createUserError, setCreateUserError] = useState('');
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setToastMessage({ type, text });
+    setTimeout(() => {
+      setToastMessage((prev) => (prev?.text === text ? null : prev));
+    }, 4000);
+  };
 
   // New Job form
   const [newJobForm, setNewJobForm] = useState({ title: '', department: 'Engineering', location: 'Remote', type: 'Full-time', description: '', requirements: '', minAiScore: 70 });
   // New User form
-  const [newUserForm, setNewUserForm] = useState({ name: '', email: '', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition' });
+  const [newUserForm, setNewUserForm] = useState({ name: '', email: '', password: '', role: 'TalentAcquisition', department: 'Talent Acquisition' });
   // Role Edit/Create form
   const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: [] as string[] });
   // Quiz Upload form
@@ -105,6 +127,7 @@ export default function App() {
       if (res.ok && data.success) {
         setCurrentUser(data.user);
         setActiveTab('home');
+        fetchData();
       } else {
         setAuthError(data.error || 'Login failed');
       }
@@ -125,7 +148,11 @@ export default function App() {
       const data = await res.json();
       if (res.ok && data.success) {
         setCurrentUser(data.user);
-        setActiveTab('home');
+        setRegisterName('');
+        setRegisterEmail('');
+        setRegisterPassword('');
+        setActiveTab('dashboard');
+        fetchData();
       } else {
         setAuthError(data.error || 'Registration failed');
       }
@@ -217,10 +244,12 @@ export default function App() {
       setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
       setShowOverrideModal(false);
       setOverrideApp(null);
+      setOverrideReason('');
       setSelectedAppDetail(updated);
-      alert('ATS score overridden successfully by Super Admin!');
+      showToast('ATS score overridden successfully!');
     } catch (e) {
       console.error('Override score error:', e);
+      showToast('Failed to override ATS score', 'error');
     }
   };
 
@@ -236,13 +265,16 @@ export default function App() {
       setJobs(prev => [...prev, data]);
       setShowCreateJobModal(false);
       setNewJobForm({ title: '', department: 'Engineering', location: 'Remote', type: 'Full-time', description: '', requirements: '', minAiScore: 70 });
+      showToast('Job opening posted successfully!');
     } catch (e) {
       console.error('Create job error:', e);
+      showToast('Failed to post job opening', 'error');
     }
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateUserError('');
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
@@ -250,19 +282,31 @@ export default function App() {
         body: JSON.stringify(newUserForm)
       });
       const data = await res.json();
+      if (!res.ok) {
+        setCreateUserError(data.error || 'Failed to create user');
+        return;
+      }
       setUsers(prev => [...prev, data]);
       setShowCreateUserModal(false);
-      setNewUserForm({ name: '', email: '', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition' });
+      setNewUserForm({ name: '', email: '', password: '', role: 'TalentAcquisition', department: 'Talent Acquisition' });
+      showToast(`User ${data.name} (${data.role}) created and saved to SQL storage!`);
     } catch (e) {
       console.error('Create user error:', e);
+      setCreateUserError('Network error while creating user');
     }
   };
 
   const handleDeleteUser = async (userId: string) => {
-    if (!confirm('Are you sure you want to delete this user?')) return;
     try {
-      await fetch(`/api/users/${userId}`, { method: 'DELETE' });
-      setUsers(prev => prev.filter(u => u.id !== userId));
+      const res = await fetch(`/api/users/${userId}`, { method: 'DELETE' });
+      if (res.ok) {
+        setUsers(prev => prev.filter(u => u.id !== userId));
+        setConfirmDeleteUserId(null);
+        showToast('User deleted successfully');
+      } else {
+        const err = await res.json();
+        showToast(err.error || 'Cannot delete user', 'error');
+      }
     } catch (e) {
       console.error('Delete user error:', e);
     }
@@ -272,7 +316,12 @@ export default function App() {
     try {
       const res = await fetch(`/api/users/${userId}/toggle-block`, { method: 'PATCH' });
       const updated = await res.json();
-      setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
+      if (res.ok) {
+        setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
+        showToast(updated.isBlocked ? 'User blocked' : 'User unblocked');
+      } else {
+        showToast(updated.error || 'Failed to update user status', 'error');
+      }
     } catch (e) {
       console.error('Toggle block error:', e);
     }
@@ -288,6 +337,10 @@ export default function App() {
           body: JSON.stringify(roleForm)
         });
         const updated = await res.json();
+        if (!res.ok) {
+          showToast(updated.error || 'Failed to update role', 'error');
+          return;
+        }
         setRoles(prev => prev.map(r => r.id === updated.id ? updated : r));
       } else {
         const res = await fetch('/api/roles', {
@@ -296,21 +349,32 @@ export default function App() {
           body: JSON.stringify(roleForm)
         });
         const created = await res.json();
+        if (!res.ok) {
+          showToast(created.error || 'Failed to create role', 'error');
+          return;
+        }
         setRoles(prev => [...prev, created]);
       }
       setShowRoleModal(false);
       setEditingRole(null);
       setRoleForm({ name: '', description: '', permissions: [] });
+      showToast('Role saved successfully!');
     } catch (e) {
       console.error('Save role error:', e);
     }
   };
 
   const handleDeleteRole = async (roleId: string) => {
-    if (!confirm('Delete this role?')) return;
     try {
-      await fetch(`/api/roles/${roleId}`, { method: 'DELETE' });
-      setRoles(prev => prev.filter(r => r.id !== roleId));
+      const res = await fetch(`/api/roles/${roleId}`, { method: 'DELETE' });
+      if (res.ok) {
+        setRoles(prev => prev.filter(r => r.id !== roleId));
+        setConfirmDeleteRoleId(null);
+        showToast('Role deleted');
+      } else {
+        const err = await res.json();
+        showToast(err.error || 'Cannot delete role', 'error');
+      }
     } catch (e) {
       console.error('Delete role error:', e);
     }
@@ -329,6 +393,7 @@ export default function App() {
         setQuizzes(prev => [...prev, data.quiz]);
         setShowUploadQuizModal(false);
         setQuizUploadForm({ title: '', jobId: 'job-1', format: 'csv', content: '' });
+        showToast('Quiz uploaded and parsed!');
       }
     } catch (e) {
       console.error('Upload quiz error:', e);
@@ -345,7 +410,7 @@ export default function App() {
       });
       const data = await res.json();
       if (data.success) {
-        alert('AI API settings saved successfully!');
+        showToast('AI API settings saved successfully!');
       }
     } catch (e) {
       console.error('Save AI settings error:', e);
@@ -426,30 +491,33 @@ export default function App() {
           {authMode === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email Address</label>
+                <label htmlFor="login-email" className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
                 <input
+                  id="login-email"
                   type="email"
                   required
                   value={loginEmail}
                   onChange={e => setLoginEmail(e.target.value)}
-                  placeholder="muhrizwan@gmail.com"
+                  placeholder="Enter the email"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                <label htmlFor="login-password" className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
                 <div className="relative">
                   <input
+                    id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={loginPassword}
                     onChange={e => setLoginPassword(e.target.value)}
-                    placeholder="rizwan1234"
+                    placeholder="Enter the password"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
                   >
@@ -473,49 +541,53 @@ export default function App() {
                   onClick={() => { setAuthMode('register'); setAuthError(''); }}
                   className="text-xs text-blue-600 hover:underline font-semibold"
                 >
-                  Don't have an account? Register as Candidate
+                  Don't have an account? Create new account
                 </button>
               </div>
             </form>
           ) : (
             <form onSubmit={handleRegister} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
+                <label htmlFor="register-name" className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
                 <input
+                  id="register-name"
                   type="text"
                   required
                   value={registerName}
                   onChange={e => setRegisterName(e.target.value)}
-                  placeholder="Alex Candidate"
+                  placeholder="Enter full name"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email Address</label>
+                <label htmlFor="register-email" className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
                 <input
+                  id="register-email"
                   type="email"
                   required
                   value={registerEmail}
                   onChange={e => setRegisterEmail(e.target.value)}
-                  placeholder="candidate@example.com"
+                  placeholder="Enter the email"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                <label htmlFor="register-password" className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
                 <div className="relative">
                   <input
+                    id="register-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={registerPassword}
                     onChange={e => setRegisterPassword(e.target.value)}
-                    placeholder="Create password"
+                    placeholder="Enter the password"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
                   >
@@ -550,26 +622,50 @@ export default function App() {
   }
 
   // ==================== MAIN APPLICATION VIEW ====================
+  const visibleTabs = getVisibleTabs(currentUser, roles);
+  const currentTab: AppTab = visibleTabs.includes(activeTab) ? activeTab : 'home';
+  const userIsSuperAdmin = isSuperAdmin(currentUser);
+  const visibleApplications = filterApplicationsForUser(applications, currentUser);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans relative">
+      {toastMessage && (
+        <div
+          role="status"
+          className={`fixed top-16 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold flex items-center space-x-2 ${
+            toastMessage.type === 'error'
+              ? 'bg-rose-50 text-rose-800 border-rose-200'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          }`}
+        >
+          {toastMessage.type === 'error' ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+          <span>{toastMessage.text}</span>
+        </div>
+      )}
+
       {/* Top Navbar */}
       <header className="bg-blue-900 text-white px-6 py-3 flex items-center justify-between shadow-md sticky top-0 z-40">
         <div className="flex items-center space-x-4">
           <button 
             onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label="Toggle Sidebar"
             className="p-1.5 rounded-lg hover:bg-blue-800 text-white transition-colors"
             title="Toggle Sidebar"
           >
             <Menu className="w-6 h-6" />
           </button>
-          <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('home')}>
+          <button
+            type="button"
+            className="flex items-center space-x-2.5 cursor-pointer text-left"
+            onClick={() => setActiveTab('home')}
+          >
             <div className="bg-amber-400 text-blue-950 font-bold px-2.5 py-1 rounded-lg text-sm shadow">
               TA
             </div>
             <span className="text-xl font-bold tracking-tight text-white">
               Talent Acquisition
             </span>
-          </div>
+          </button>
         </div>
 
         <div className="flex items-center space-x-4">
@@ -579,9 +675,9 @@ export default function App() {
           >
             <Bell className="w-3.5 h-3.5 text-amber-300" />
             <span>Alerts</span>
-            {applications.length > 0 && (
+            {visibleApplications.length > 0 && (
               <span className="bg-amber-400 text-blue-950 px-1.5 py-0.2 rounded-full text-[10px] font-bold">
-                {applications.length}
+                {visibleApplications.length}
               </span>
             )}
           </button>
@@ -593,7 +689,11 @@ export default function App() {
 
           <button
             onClick={() => {
-              setCurrentUser(null); // Sign out redirects to login page
+              setCurrentUser(null);
+              setLoginEmail('');
+              setLoginPassword('');
+              setAuthError('');
+              setAuthMode('login');
             }}
             className="bg-white hover:bg-slate-100 text-blue-950 font-semibold px-4 py-1.5 rounded-lg text-xs shadow transition-all flex items-center space-x-1"
           >
@@ -607,43 +707,45 @@ export default function App() {
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
         <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-white border-r border-slate-200 transition-all duration-300 flex flex-col z-30 shadow-sm`}>
-          <div className="p-4 space-y-1.5 flex-1 overflow-y-auto">
+          <nav aria-label="Main navigation" className="p-4 space-y-1.5 flex-1 overflow-y-auto">
             {[
-              { id: 'home', label: 'Home', icon: Building },
-              { id: 'dashboard', label: 'Dashboard', icon: Building },
-              { id: 'jobs', label: 'Job Openings', icon: Briefcase },
-              { id: 'applications', label: 'Funnel & Applications', icon: FileText },
-              { id: 'quizzes', label: 'Quizzes Management', icon: HelpCircle },
-              { id: 'learning', label: 'Learning Portal (LMS)', icon: BookOpen },
-              { id: 'roles', label: 'Role Management', icon: ShieldCheck },
-              { id: 'admin', label: 'User Management', icon: Users },
-              { id: 'settings', label: 'AI API & Custom Servers', icon: Settings },
-            ].map(item => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id as any)}
-                  className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className={`w-5 h-5 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
-                  {sidebarOpen && <span>{item.label}</span>}
-                </button>
-              );
-            })}
-          </div>
+              { id: 'home' as AppTab, label: 'Home', icon: Building },
+              { id: 'dashboard' as AppTab, label: 'Dashboard', icon: Building },
+              { id: 'jobs' as AppTab, label: 'Job Openings', icon: Briefcase },
+              { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Funnel & Applications', icon: FileText },
+              { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
+              { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
+              { id: 'roles' as AppTab, label: 'Role Management', icon: ShieldCheck },
+              { id: 'admin' as AppTab, label: 'User Management', icon: Users },
+              { id: 'settings' as AppTab, label: 'AI API & Custom Servers', icon: Settings },
+            ]
+              .filter(item => visibleTabs.includes(item.id))
+              .map(item => {
+                const Icon = item.icon;
+                const isActive = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveTab(item.id)}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className={`w-5 h-5 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
+                    {sidebarOpen && <span>{item.label}</span>}
+                  </button>
+                );
+              })}
+          </nav>
 
           <div className="p-4 border-t border-slate-200">
             {sidebarOpen && currentUser && (
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
                 <div className="font-bold text-slate-800 flex items-center justify-between">
                   <span>{currentUser.name}</span>
-                  {currentUser.email === 'muhrizwan@gmail.com' && <span className="text-amber-600 font-bold">👑 Super Admin</span>}
+                  {userIsSuperAdmin && <span className="text-amber-600 font-bold">👑 Super Admin</span>}
                 </div>
                 <div className="text-slate-500 truncate">{currentUser.email}</div>
                 <div className="text-blue-600 font-medium">Role: {currentUser.role}</div>
@@ -656,7 +758,7 @@ export default function App() {
         <main className="flex-1 overflow-y-auto p-8 bg-slate-50">
           <div className="max-w-7xl mx-auto">
             {/* ==================== HOME PAGE ==================== */}
-            {activeTab === 'home' && (
+            {currentTab === 'home' && (
               <div className="space-y-8">
                 <div className="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white rounded-3xl p-10 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[380px]">
                   <div className="absolute right-0 top-0 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -689,9 +791,9 @@ export default function App() {
                     <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center font-bold">
                       AI
                     </div>
-                    <h3 className="text-lg font-bold text-slate-800">Admin ATS Score Override</h3>
+                    <h3 className="text-lg font-bold text-slate-800">Smart CV Evaluation</h3>
                     <p className="text-slate-600 text-sm">
-                      Admins can manually override candidate ATS / AI resume scores and qualification status instantly.
+                      Instant ATS screening and feedback across the 13-step transparent recruitment workflow.
                     </p>
                   </div>
 
@@ -699,19 +801,21 @@ export default function App() {
                     <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-bold">
                       ⚙️
                     </div>
-                    <h3 className="text-lg font-bold text-slate-800">Separate Role Management</h3>
+                    <h3 className="text-lg font-bold text-slate-800">Role-Based Workflow</h3>
                     <p className="text-slate-600 text-sm">
-                      Manage roles and granular permissions in a dedicated tab separate from user management.
+                      Tailored views for candidates, hiring departments, talent acquisition, and HR onboarding.
                     </p>
                   </div>
 
                   <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
                     <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center font-bold">
-                      👑
+                      {userIsSuperAdmin ? '👑' : '👤'}
                     </div>
-                    <h3 className="text-lg font-bold text-slate-800">Super Admin Control</h3>
+                    <h3 className="text-lg font-bold text-slate-800">
+                      {userIsSuperAdmin ? 'Super Admin Control' : `Assigned Role: ${currentUser.role}`}
+                    </h3>
                     <p className="text-slate-600 text-sm">
-                      Signed in as <strong>muhrizwan@gmail.com</strong> with full administrative privileges.
+                      Signed in as <strong>{currentUser.email}</strong> ({currentUser.role}).
                     </p>
                   </div>
                 </div>
@@ -719,7 +823,7 @@ export default function App() {
             )}
 
             {/* ==================== DASHBOARD ==================== */}
-            {activeTab === 'dashboard' && (
+            {currentTab === 'dashboard' && (
               <div className="space-y-8">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <div>
@@ -742,8 +846,10 @@ export default function App() {
                     <div className="text-xs text-emerald-600 font-medium mt-1">Active openings</div>
                   </div>
                   <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                    <div className="text-slate-500 text-sm font-medium mb-1">Total Applications</div>
-                    <div className="text-3xl font-extrabold text-slate-900">{applications.length}</div>
+                    <div className="text-slate-500 text-sm font-medium mb-1">
+                      {currentUser.role === 'Candidate' ? 'My Applications' : 'Total Applications'}
+                    </div>
+                    <div className="text-3xl font-extrabold text-slate-900">{visibleApplications.length}</div>
                     <div className="text-xs text-blue-600 font-medium mt-1">Across 13 steps</div>
                   </div>
                   <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
@@ -756,7 +862,7 @@ export default function App() {
                   <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                     <div className="text-slate-500 text-sm font-medium mb-1">Offers Accepted</div>
                     <div className="text-3xl font-extrabold text-slate-900">
-                      {applications.filter(a => a.offerAccepted).length}
+                      {visibleApplications.filter(a => a.offerAccepted).length}
                     </div>
                     <div className="text-xs text-emerald-600 font-medium mt-1">Onboarded employees</div>
                   </div>
@@ -770,7 +876,7 @@ export default function App() {
                   <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
                     {stepTitles.map((title, idx) => {
                       const stepNum = idx + 1;
-                      const count = applications.filter(a => a.currentStep >= stepNum).length;
+                      const count = visibleApplications.filter(a => a.currentStep >= stepNum).length;
                       return (
                         <div key={stepNum} className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl flex flex-col justify-between">
                           <div className="text-xs text-slate-500 font-mono font-bold">Step {stepNum}</div>
@@ -787,14 +893,14 @@ export default function App() {
             )}
 
             {/* ==================== JOBS ==================== */}
-            {activeTab === 'jobs' && (
+            {currentTab === 'jobs' && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-900">Job Openings</h2>
                     <p className="text-slate-600 text-sm">Explore open roles or post new vacancies with AI evaluation settings.</p>
                   </div>
-                  {currentUser?.role !== 'Candidate' && (
+                  {hasPermission(currentUser, roles, 'manage_jobs') && (
                     <button
                       onClick={() => setShowCreateJobModal(true)}
                       className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
@@ -842,165 +948,186 @@ export default function App() {
             )}
 
             {/* ==================== APPLICATIONS & OVERRIDE ==================== */}
-            {activeTab === 'applications' && (
+            {currentTab === 'applications' && (
               <div className="space-y-6">
                 <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-slate-900">Funnel & Applications Tracker</h2>
-                  <p className="text-slate-600 text-sm">Monitor candidate progress. Admins can override ATS/AI scores if candidates scored low.</p>
+                  <h2 className="text-2xl font-bold text-slate-900">
+                    {currentUser.role === 'Candidate' ? 'My Applications' : 'Funnel & Applications Tracker'}
+                  </h2>
+                  <p className="text-slate-600 text-sm">
+                    {currentUser.role === 'Candidate'
+                      ? 'Track your application progress, complete online quizzes, and respond to offers.'
+                      : 'Monitor candidate progress. Admins can override ATS/AI scores if candidates scored low.'}
+                  </p>
                 </div>
 
-                <div className="space-y-4">
-                  {applications.map(app => {
-                    const job = jobs.find(j => j.id === app.jobId);
-                    return (
-                      <div key={app.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-4">
-                          <div>
-                            <div className="flex items-center space-x-3 mb-1">
-                              <h3 className="text-lg font-bold text-slate-900">{app.candidateName}</h3>
-                              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-medium">
-                                {job?.title || 'Job Opening'}
-                              </span>
-                              <span className="bg-purple-50 text-purple-700 border border-purple-200 text-xs px-2.5 py-0.5 rounded-full font-mono font-medium">
-                                ATS Score: {app.aiScore}%
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-500">{app.candidateEmail} • Applied on {new Date(app.createdAt).toLocaleDateString()}</p>
-                          </div>
-
-                          <div className="flex items-center space-x-3">
-                            <div className="text-right mr-2">
-                              <div className="text-xs text-slate-500">Current Progress</div>
-                              <div className="text-sm font-bold text-blue-600">Step {app.currentStep} of 13</div>
-                            </div>
-                            {currentUser?.email === 'muhrizwan@gmail.com' && (
-                              <button
-                                onClick={() => {
-                                  setOverrideApp(app);
-                                  setOverrideScoreVal(app.aiScore);
-                                  setShowOverrideModal(true);
-                                }}
-                                className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1"
-                              >
-                                <ShieldAlert className="w-3.5 h-3.5" />
-                                <span>Override ATS Score</span>
-                              </button>
-                            )}
-                            <button
-                              onClick={() => setSelectedAppDetail(app)}
-                              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition-all"
-                            >
-                              History
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 pt-2 flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                          <div className="text-sm text-slate-700">
-                            <strong className="text-blue-600 font-semibold">Status:</strong> {app.status}
-                          </div>
-
-                          <div className="flex items-center space-x-3">
-                            {app.currentStep === 4 && (
-                              <button
-                                onClick={() => setActiveQuizApp(app)}
-                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
-                              >
-                                <Play className="w-3.5 h-3.5" />
-                                <span>Start Step 5: Online Quiz</span>
-                              </button>
-                            )}
-
-                            {app.currentStep === 5 && app.quizScore !== null && app.quizScore >= 70 && !app.videoUrl && (
-                              <button
-                                onClick={() => setActiveVideoApp(app)}
-                                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
-                              >
-                                <Video className="w-3.5 h-3.5" />
-                                <span>Start Step 6: Record Video</span>
-                              </button>
-                            )}
-
-                            {app.currentStep >= 6 && currentUser?.role !== 'Candidate' && !app.forwardToHr && (
-                              <div className="flex space-x-2">
-                                {app.currentStep === 6 && (
-                                  <button
-                                    onClick={() => performWorkflowAction(app.id, 'ta_review', { approved: true, notes: 'Passed all criteria' })}
-                                    className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                  >
-                                    Step 7: TA Approve
-                                  </button>
-                                )}
-                                {app.currentStep === 7 && (
-                                  <button
-                                    onClick={() => performWorkflowAction(app.id, 'ta_interview', { date: 'Tomorrow 2 PM', feedback: 'Great communication', recommended: true })}
-                                    className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                  >
-                                    Step 8: TA Interview
-                                  </button>
-                                )}
-                                {app.currentStep === 8 && (
-                                  <button
-                                    onClick={() => performWorkflowAction(app.id, 'hiring_interview', { date: 'Friday 10 AM', feedback: 'Exceptional depth', approved: true })}
-                                    className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                  >
-                                    Step 9: Hiring Approval
-                                  </button>
-                                )}
-                                {app.currentStep === 9 && (
-                                  <button
-                                    onClick={() => performWorkflowAction(app.id, 'forward_to_hr', {})}
-                                    className="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                  >
-                                    Steps 10-11: Forward to HR & LMS
-                                  </button>
-                                )}
+                {visibleApplications.length === 0 ? (
+                  <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3 shadow-sm">
+                    <p className="text-slate-600 text-sm">No applications found yet.</p>
+                    <button
+                      onClick={() => setActiveTab('jobs')}
+                      className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-xl text-sm font-semibold shadow"
+                    >
+                      Browse Open Roles
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {visibleApplications.map(app => {
+                      const job = jobs.find(j => j.id === app.jobId);
+                      return (
+                        <div key={app.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                          <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-4">
+                            <div>
+                              <div className="flex items-center space-x-3 mb-1">
+                                <h3 className="text-lg font-bold text-slate-900">{app.candidateName}</h3>
+                                <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-medium">
+                                  {job?.title || 'Job Opening'}
+                                </span>
+                                <span className="bg-purple-50 text-purple-700 border border-purple-200 text-xs px-2.5 py-0.5 rounded-full font-mono font-medium">
+                                  ATS Score: {app.aiScore}%
+                                </span>
                               </div>
-                            )}
+                              <p className="text-xs text-slate-500">{app.candidateEmail} • Applied on {new Date(app.createdAt).toLocaleDateString()}</p>
+                            </div>
 
-                            {app.forwardToHr && !app.offerIssued && currentUser?.role === 'HR' && (
-                              <button
-                                onClick={() => performWorkflowAction(app.id, 'issue_offer', { salary: '$135,000 / yr', title: job?.title })}
-                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                              >
-                                Step 12: Issue Offer Letter
-                              </button>
-                            )}
-
-                            {app.offerIssued && !app.offerAccepted && currentUser?.role === 'Candidate' && (
-                              <div className="flex space-x-2">
+                            <div className="flex items-center space-x-3">
+                              <div className="text-right mr-2">
+                                <div className="text-xs text-slate-500">Current Progress</div>
+                                <div className="text-sm font-bold text-blue-600">Step {app.currentStep} of 13</div>
+                              </div>
+                              {hasPermission(currentUser, roles, 'override_ats') && (
                                 <button
-                                  onClick={() => performWorkflowAction(app.id, 'respond_offer', { accepted: true })}
+                                  onClick={() => {
+                                    setOverrideApp(app);
+                                    setOverrideScoreVal(app.aiScore);
+                                    setShowOverrideModal(true);
+                                  }}
+                                  className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1"
+                                >
+                                  <ShieldAlert className="w-3.5 h-3.5" />
+                                  <span>Override ATS Score</span>
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setSelectedAppDetail(app)}
+                                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition-all"
+                              >
+                                History
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 pt-2 flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div className="text-sm text-slate-700">
+                              <strong className="text-blue-600 font-semibold">Status:</strong> {app.status}
+                            </div>
+
+                            <div className="flex items-center space-x-3">
+                              {app.currentStep === 4 && (
+                                <button
+                                  onClick={() => {
+                                    setQuizAnswers({});
+                                    setActiveQuizApp(app);
+                                  }}
+                                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
+                                >
+                                  <Play className="w-3.5 h-3.5" />
+                                  <span>Start Step 5: Online Quiz</span>
+                                </button>
+                              )}
+
+                              {app.currentStep === 5 && app.quizScore !== null && app.quizScore >= 70 && !app.videoUrl && (
+                                <button
+                                  onClick={() => setActiveVideoApp(app)}
+                                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
+                                >
+                                  <Video className="w-3.5 h-3.5" />
+                                  <span>Start Step 6: Record Video</span>
+                                </button>
+                              )}
+
+                              {app.currentStep >= 6 && hasPermission(currentUser, roles, 'review_applications') && !app.forwardToHr && (
+                                <div className="flex space-x-2">
+                                  {app.currentStep === 6 && (
+                                    <button
+                                      onClick={() => performWorkflowAction(app.id, 'ta_review', { approved: true, notes: 'Passed all criteria' })}
+                                      className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                    >
+                                      Step 7: TA Approve
+                                    </button>
+                                  )}
+                                  {app.currentStep === 7 && (
+                                    <button
+                                      onClick={() => performWorkflowAction(app.id, 'ta_interview', { date: 'Tomorrow 2 PM', feedback: 'Great communication', recommended: true })}
+                                      className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                    >
+                                      Step 8: TA Interview
+                                    </button>
+                                  )}
+                                  {app.currentStep === 8 && (
+                                    <button
+                                      onClick={() => performWorkflowAction(app.id, 'hiring_interview', { date: 'Friday 10 AM', feedback: 'Exceptional depth', approved: true })}
+                                      className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                    >
+                                      Step 9: Hiring Approval
+                                    </button>
+                                  )}
+                                  {app.currentStep === 9 && (
+                                    <button
+                                      onClick={() => performWorkflowAction(app.id, 'forward_to_hr', {})}
+                                      className="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                    >
+                                      Steps 10-11: Forward to HR & LMS
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
+                              {app.forwardToHr && !app.offerIssued && hasPermission(currentUser, roles, 'issue_offers') && (
+                                <button
+                                  onClick={() => performWorkflowAction(app.id, 'issue_offer', { salary: '$135,000 / yr', title: job?.title })}
                                   className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
                                 >
-                                  Step 13: Accept & Onboard
+                                  Step 12: Issue Offer Letter
                                 </button>
-                                <button
-                                  onClick={() => performWorkflowAction(app.id, 'respond_offer', { accepted: false })}
-                                  className="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                                >
-                                  Decline Offer
-                                </button>
-                              </div>
-                            )}
+                              )}
+
+                              {app.offerIssued && !app.offerAccepted && currentUser.role === 'Candidate' && (
+                                <div className="flex space-x-2">
+                                  <button
+                                    onClick={() => performWorkflowAction(app.id, 'respond_offer', { accepted: true })}
+                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                  >
+                                    Step 13: Accept & Onboard
+                                  </button>
+                                  <button
+                                    onClick={() => performWorkflowAction(app.id, 'respond_offer', { accepted: false })}
+                                    className="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                  >
+                                    Decline Offer
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
             {/* ==================== QUIZZES MANAGEMENT ==================== */}
-            {activeTab === 'quizzes' && (
+            {currentTab === 'quizzes' && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-900">Quizzes & Assessments Management</h2>
                     <p className="text-slate-600 text-sm">Upload quiz questions via CSV or PDF text parsing for candidate technical assessments (Step 5).</p>
                   </div>
-                  {currentUser?.role !== 'Candidate' && (
+                  {hasPermission(currentUser, roles, 'manage_quizzes') && (
                     <button
                       onClick={() => setShowUploadQuizModal(true)}
                       className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
@@ -1049,7 +1176,7 @@ export default function App() {
             )}
 
             {/* ==================== LEARNING PORTAL ==================== */}
-            {activeTab === 'learning' && (
+            {currentTab === 'learning' && (
               <div className="space-y-6">
                 <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <h2 className="text-2xl font-bold text-slate-900">Pre-Onboarding Learning Portal (LMS)</h2>
@@ -1095,14 +1222,14 @@ export default function App() {
             )}
 
             {/* ==================== SEPARATE ROLE MANAGEMENT TAB ==================== */}
-            {activeTab === 'roles' && (
+            {currentTab === 'roles' && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-900">Role Management & Permissions</h2>
                     <p className="text-slate-600 text-sm">Create roles, edit permissions, and restrict/allow actions granularly.</p>
                   </div>
-                  {currentUser?.email === 'muhrizwan@gmail.com' && (
+                  {hasPermission(currentUser, roles, 'manage_users') && (
                     <button
                       onClick={() => {
                         setEditingRole(null);
@@ -1125,7 +1252,7 @@ export default function App() {
                           <div className="font-bold text-blue-700 text-lg">{r.name}</div>
                           <div className="text-xs text-slate-600 mt-1">{r.description}</div>
                         </div>
-                        {currentUser?.email === 'muhrizwan@gmail.com' && (
+                        {hasPermission(currentUser, roles, 'manage_users') && r.name !== 'SuperAdmin' && (
                           <div className="flex space-x-2">
                             <button
                               onClick={() => {
@@ -1135,16 +1262,27 @@ export default function App() {
                               }}
                               className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-blue-600 rounded-xl shadow-sm"
                               title="Edit Role"
+                              aria-label={`Edit role ${r.name}`}
                             >
                               <Edit className="w-4 h-4" />
                             </button>
-                            <button
-                              onClick={() => handleDeleteRole(r.id)}
-                              className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-rose-600 rounded-xl shadow-sm"
-                              title="Delete Role"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {confirmDeleteRoleId === r.id ? (
+                              <button
+                                onClick={() => handleDeleteRole(r.id)}
+                                className="px-2.5 py-1 bg-rose-600 text-white rounded-xl text-xs font-semibold"
+                              >
+                                Confirm
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => setConfirmDeleteRoleId(r.id)}
+                                className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-rose-600 rounded-xl shadow-sm"
+                                title="Delete Role"
+                                aria-label={`Delete role ${r.name}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1170,16 +1308,19 @@ export default function App() {
             )}
 
             {/* ==================== USER MANAGEMENT ==================== */}
-            {activeTab === 'admin' && (
+            {currentTab === 'admin' && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-900">User Management</h2>
                     <p className="text-slate-600 text-sm">Create staff accounts, block/unblock access, or delete users.</p>
                   </div>
-                  {currentUser?.email === 'muhrizwan@gmail.com' && (
+                  {hasPermission(currentUser, roles, 'manage_users') && (
                     <button
-                      onClick={() => setShowCreateUserModal(true)}
+                      onClick={() => {
+                        setCreateUserError('');
+                        setShowCreateUserModal(true);
+                      }}
                       className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
                     >
                       <Plus className="w-4 h-4" />
@@ -1205,7 +1346,7 @@ export default function App() {
                         <tr key={u.id} className="hover:bg-slate-50/80">
                           <td className="p-4 font-semibold text-slate-900 flex items-center space-x-2">
                             <span>{u.name}</span>
-                            {u.email === 'muhrizwan@gmail.com' && <span className="text-amber-600 font-bold text-xs">👑</span>}
+                            {isSuperAdmin(u) && <span className="text-amber-600 font-bold text-xs">👑</span>}
                           </td>
                           <td className="p-4 text-slate-600">{u.email}</td>
                           <td className="p-4">
@@ -1228,7 +1369,7 @@ export default function App() {
                             )}
                           </td>
                           <td className="p-4 text-right space-x-2">
-                            {currentUser?.email === 'muhrizwan@gmail.com' && u.email !== 'muhrizwan@gmail.com' && (
+                            {hasPermission(currentUser, roles, 'manage_users') && !isSuperAdmin(u) && (
                               <>
                                 <button
                                   onClick={() => handleToggleBlockUser(u.id)}
@@ -1238,12 +1379,21 @@ export default function App() {
                                 >
                                   {u.isBlocked ? 'Unblock' : 'Block'}
                                 </button>
-                                <button
-                                  onClick={() => handleDeleteUser(u.id)}
-                                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                                >
-                                  Delete
-                                </button>
+                                {confirmDeleteUserId === u.id ? (
+                                  <button
+                                    onClick={() => handleDeleteUser(u.id)}
+                                    className="bg-rose-600 text-white px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                                  >
+                                    Confirm Delete
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => setConfirmDeleteUserId(u.id)}
+                                    className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                                  >
+                                    Delete
+                                  </button>
+                                )}
                               </>
                             )}
                           </td>
@@ -1256,7 +1406,7 @@ export default function App() {
             )}
 
             {/* ==================== AI SETTINGS & API ==================== */}
-            {activeTab === 'settings' && (
+            {currentTab === 'settings' && (
               <div className="space-y-6 max-w-2xl">
                 <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <h2 className="text-2xl font-bold text-slate-900">AI API & Custom Server Integration</h2>
@@ -1548,6 +1698,126 @@ export default function App() {
         </div>
       )}
 
+      {/* ==================== CREATE USER MODAL ==================== */}
+      {showCreateUserModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-bold text-slate-900">Create New User</h3>
+              <button
+                type="button"
+                aria-label="Close Create User Modal"
+                onClick={() => setShowCreateUserModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {createUserError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-semibold flex items-center space-x-2">
+                <AlertCircle className="w-4 h-4" />
+                <span>{createUserError}</span>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="new-user-name" className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
+              <input
+                id="new-user-name"
+                type="text"
+                required
+                value={newUserForm.name}
+                onChange={e => setNewUserForm({ ...newUserForm, name: e.target.value })}
+                placeholder="Enter full name"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="new-user-email" className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
+              <input
+                id="new-user-email"
+                type="email"
+                required
+                value={newUserForm.email}
+                onChange={e => setNewUserForm({ ...newUserForm, email: e.target.value })}
+                placeholder="Enter the email"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="new-user-password" className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+              <div className="relative">
+                <input
+                  id="new-user-password"
+                  type={showNewUserPassword ? 'text' : 'password'}
+                  required
+                  value={newUserForm.password}
+                  onChange={e => setNewUserForm({ ...newUserForm, password: e.target.value })}
+                  placeholder="Enter the password"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900"
+                />
+                <button
+                  type="button"
+                  aria-label={showNewUserPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowNewUserPassword(!showNewUserPassword)}
+                  className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
+                >
+                  {showNewUserPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="new-user-role" className="block text-xs font-bold text-slate-700 uppercase mb-1">Assign Role</label>
+              <select
+                id="new-user-role"
+                value={newUserForm.role}
+                onChange={e => setNewUserForm({ ...newUserForm, role: e.target.value })}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              >
+                {roles
+                  .filter(r => r.name !== 'SuperAdmin')
+                  .map(r => (
+                    <option key={r.id} value={r.name}>{r.name}</option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="new-user-dept" className="block text-xs font-bold text-slate-700 uppercase mb-1">Department</label>
+              <input
+                id="new-user-dept"
+                type="text"
+                required
+                value={newUserForm.department}
+                onChange={e => setNewUserForm({ ...newUserForm, department: e.target.value })}
+                placeholder="e.g. Engineering, HR, Talent Acquisition"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateUserModal(false)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
+              >
+                Create User
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* ==================== OTHER MODALS ==================== */}
       {selectedJob && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -1569,33 +1839,50 @@ export default function App() {
         </div>
       )}
 
-      {activeQuizApp && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6">
-            <h3 className="text-xl font-bold text-slate-900">Technical Competency Test</h3>
-            <div className="space-y-4">
-              {[
-                { id: 1, q: 'What is Dependency Injection?', opts: ['Tight coupling', 'Loose coupling and testability', 'Faster queries'], correct: 1 },
-                { id: 2, q: 'HTTP status code for resource creation?', opts: ['200 OK', '201 Created', '400 Bad Request'], correct: 1 }
-              ].map((item, idx) => (
-                <div key={item.id} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                  <p className="text-sm font-bold text-slate-800">{idx + 1}. {item.q}</p>
-                  {item.opts.map((opt, oIdx) => (
-                    <label key={oIdx} className="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer">
-                      <input type="radio" name={`q_${item.id}`} checked={quizAnswers[item.id] === oIdx} onChange={() => setQuizAnswers({ ...quizAnswers, [item.id]: oIdx })} />
-                      <span>{opt}</span>
-                    </label>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end space-x-3 pt-2">
-              <button onClick={() => setActiveQuizApp(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
-              <button onClick={() => submitQuiz(activeQuizApp, true, 85)} className="bg-emerald-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Submit Answers</button>
+      {activeQuizApp && (() => {
+        const matchedQuiz = quizzes.find(q => q.jobId === activeQuizApp.jobId) || quizzes[0];
+        const quizQuestions = matchedQuiz?.questions || [
+          { id: '1', text: 'What is Dependency Injection?', options: ['Tight coupling', 'Loose coupling and testability', 'Faster queries'], correct: 1 },
+          { id: '2', text: 'HTTP status code for resource creation?', options: ['200 OK', '201 Created', '400 Bad Request'], correct: 1 }
+        ];
+        return (
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6 max-h-[85vh] overflow-y-auto">
+              <h3 className="text-xl font-bold text-slate-900">{matchedQuiz?.title || 'Technical Competency Test'}</h3>
+              <div className="space-y-4">
+                {quizQuestions.map((item: any, idx: number) => (
+                  <div key={item.id || idx} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                    <p className="text-sm font-bold text-slate-800">{idx + 1}. {item.text}</p>
+                    {item.options.map((opt: string, oIdx: number) => (
+                      <label key={oIdx} className="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer">
+                        <input
+                          type="radio"
+                          name={`q_${idx}`}
+                          checked={quizAnswers[idx] === oIdx}
+                          onChange={() => setQuizAnswers({ ...quizAnswers, [idx]: oIdx })}
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end space-x-3 pt-2">
+                <button onClick={() => setActiveQuizApp(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+                <button
+                  onClick={() => {
+                    const result = calculateQuizScore(quizQuestions, quizAnswers);
+                    submitQuiz(activeQuizApp, result.passed, result.score);
+                  }}
+                  className="bg-emerald-600 text-white px-6 py-2 rounded-xl text-sm font-semibold"
+                >
+                  Submit Answers
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeVideoApp && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">

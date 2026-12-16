@@ -156,11 +156,22 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'healthy', database: 'SQL Server Storage (Persistent)', timestamp: new Date().toISOString() });
 });
 
+const SUPER_ADMIN_EMAIL = 'muhrizwan@gmail.com';
+
+function sanitizeUser(user: any) {
+  if (!user) return user;
+  const { password, ...safeUser } = user;
+  return safeUser;
+}
+
 // Authentication
 app.post('/api/auth/login', (req, res) => {
   db = loadDb();
   const { email, password } = req.body;
-  const user = db.users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+  const user = db.users.find(u => u.email.toLowerCase() === String(email).trim().toLowerCase());
   if (!user) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
@@ -170,21 +181,32 @@ app.post('/api/auth/login', (req, res) => {
   if (user.password !== password) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
 app.post('/api/auth/register', (req, res) => {
   db = loadDb();
   const { name, email, password } = req.body;
-  const existing = db.users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
+  const cleanName = String(name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '');
+
+  if (!cleanName || !cleanEmail || !cleanPassword) {
+    return res.status(400).json({ error: 'Full name, email, and password are required' });
+  }
+  if (cleanEmail === SUPER_ADMIN_EMAIL) {
+    return res.status(400).json({ error: 'This email is reserved' });
+  }
+  const existing = db.users.find(u => u.email.toLowerCase() === cleanEmail);
   if (existing) {
     return res.status(400).json({ error: 'Email already registered' });
   }
+  // Every self-registered user is strictly assigned the Candidate role
   const newUser = {
     id: 'user-' + Date.now(),
-    name,
-    email,
-    password: password || 'rizwan1234',
+    name: cleanName,
+    email: cleanEmail,
+    password: cleanPassword,
     role: 'Candidate',
     department: 'Applicant',
     isActive: true,
@@ -192,7 +214,7 @@ app.post('/api/auth/register', (req, res) => {
   };
   db.users.push(newUser);
   saveDb(db);
-  res.json({ success: true, user: newUser });
+  res.json({ success: true, user: sanitizeUser(newUser) });
 });
 
 // AI Settings
@@ -255,9 +277,9 @@ app.post('/api/ai-chat', async (req, res) => {
 
   if (lowerMsg.includes('status') || lowerMsg.includes('application')) {
     if (userApps.length > 0) {
-      const app = userApps[0];
-      const job = db.jobs.find(j => j.id === app.jobId);
-      reply += `You have an active application for "${job?.title || 'Job Opening'}". Current status is **Step ${app.currentStep}: ${app.status}** with an AI resume score of ${app.aiScore}%.`;
+      const appItem = userApps[0];
+      const job = db.jobs.find(j => j.id === appItem.jobId);
+      reply += `You have an active application for "${job?.title || 'Job Opening'}". Current status is **Step ${appItem.currentStep}: ${appItem.status}** with an AI resume score of ${appItem.aiScore}%.`;
     } else {
       reply += "You currently have no active applications. Check out the 'Job Openings' tab to apply!";
     }
@@ -278,7 +300,14 @@ app.get('/api/roles', (req, res) => {
 
 app.post('/api/roles', (req, res) => {
   db = loadDb();
-  const newRole = { id: 'role-' + Date.now(), ...req.body };
+  const roleName = String(req.body.name || '').trim();
+  if (!roleName) {
+    return res.status(400).json({ error: 'Role name is required' });
+  }
+  if (roleName.toLowerCase() === 'superadmin') {
+    return res.status(403).json({ error: 'Only one SuperAdmin role is permitted' });
+  }
+  const newRole = { id: 'role-' + Date.now(), ...req.body, name: roleName };
   db.roles.push(newRole);
   saveDb(db);
   res.json(newRole);
@@ -289,6 +318,9 @@ app.put('/api/roles/:id', (req, res) => {
   const { id } = req.params;
   const index = db.roles.findIndex(r => r.id === id);
   if (index !== -1) {
+    if (db.roles[index].name === 'SuperAdmin' && req.body.name && req.body.name !== 'SuperAdmin') {
+      return res.status(403).json({ error: 'Cannot rename the SuperAdmin role' });
+    }
     db.roles[index] = { ...db.roles[index], ...req.body };
     saveDb(db);
     res.json(db.roles[index]);
@@ -300,6 +332,10 @@ app.put('/api/roles/:id', (req, res) => {
 app.delete('/api/roles/:id', (req, res) => {
   db = loadDb();
   const { id } = req.params;
+  const target = db.roles.find(r => r.id === id);
+  if (target?.name === 'SuperAdmin') {
+    return res.status(403).json({ error: 'Cannot delete the SuperAdmin role' });
+  }
   db.roles = db.roles.filter(r => r.id !== id);
   saveDb(db);
   res.json({ success: true });
@@ -308,26 +344,49 @@ app.delete('/api/roles/:id', (req, res) => {
 // Users
 app.get('/api/users', (req, res) => {
   db = loadDb();
-  res.json(db.users);
+  res.json(db.users.map(sanitizeUser));
 });
 
 app.post('/api/users', (req, res) => {
   db = loadDb();
+  const cleanName = String(req.body.name || '').trim();
+  const cleanEmail = String(req.body.email || '').trim().toLowerCase();
+  const cleanPassword = String(req.body.password || '');
+  const requestedRole = String(req.body.role || 'Candidate').trim();
+  const cleanDepartment = String(req.body.department || 'General').trim();
+
+  if (!cleanName || !cleanEmail || !cleanPassword) {
+    return res.status(400).json({ error: 'Name, email, and password are required' });
+  }
+  if (requestedRole.toLowerCase() === 'superadmin') {
+    return res.status(403).json({ error: 'Only one Super Admin (muhrizwan@gmail.com) is allowed.' });
+  }
+  if (db.users.some(u => u.email.toLowerCase() === cleanEmail)) {
+    return res.status(400).json({ error: 'A user with this email already exists' });
+  }
+
   const newUser = { 
     id: 'user-' + Date.now(), 
-    ...req.body, 
-    password: req.body.password || 'rizwan1234', 
+    name: cleanName,
+    email: cleanEmail,
+    password: cleanPassword,
+    role: requestedRole,
+    department: cleanDepartment,
     isActive: true, 
     isBlocked: false 
   };
   db.users.push(newUser);
   saveDb(db);
-  res.json(newUser);
+  res.json(sanitizeUser(newUser));
 });
 
 app.delete('/api/users/:id', (req, res) => {
   db = loadDb();
   const { id } = req.params;
+  const target = db.users.find(u => u.id === id);
+  if (target && target.email.toLowerCase() === SUPER_ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Cannot delete the Super Admin account' });
+  }
   db.users = db.users.filter(u => u.id !== id);
   saveDb(db);
   res.json({ success: true });
@@ -337,11 +396,15 @@ app.patch('/api/users/:id/toggle-block', (req, res) => {
   db = loadDb();
   const { id } = req.params;
   const user = db.users.find(u => u.id === id);
-  if (user) {
-    user.isBlocked = !user.isBlocked;
-    saveDb(db);
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
   }
-  res.json(user);
+  if (user.email.toLowerCase() === SUPER_ADMIN_EMAIL) {
+    return res.status(403).json({ error: 'Cannot block the Super Admin account' });
+  }
+  user.isBlocked = !user.isBlocked;
+  saveDb(db);
+  res.json(sanitizeUser(user));
 });
 
 // Jobs
