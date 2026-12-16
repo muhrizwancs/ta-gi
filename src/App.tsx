@@ -1,0 +1,1507 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
+  XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
+  BookOpen, Building, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert
+} from 'lucide-react';
+import { User, Job, Application, LearningModule, UserRole } from './types';
+
+export default function App() {
+  const [users, setUsers] = useState<User[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [learningModules, setLearningModules] = useState<LearningModule[]>([]);
+  const [quizzes, setQuizzes] = useState<any[]>([]);
+  const [aiConfig, setAiConfig] = useState({ provider: 'Gemini', customProviderName: '', model: 'gemini-2.5-flash', apiUrl: '', apiKey: '' });
+  const [activeTab, setActiveTab] = useState<'home' | 'dashboard' | 'jobs' | 'applications' | 'quizzes' | 'learning' | 'roles' | 'admin' | 'settings'>('home');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  // Modal & Chat states
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [applyResumeText, setApplyResumeText] = useState('');
+  const [activeQuizApp, setActiveQuizApp] = useState<Application | null>(null);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [activeVideoApp, setActiveVideoApp] = useState<Application | null>(null);
+  const [selectedAppDetail, setSelectedAppDetail] = useState<Application | null>(null);
+  const [showCreateJobModal, setShowCreateJobModal] = useState(false);
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+  const [showUploadQuizModal, setShowUploadQuizModal] = useState(false);
+  const [showAlertsModal, setShowAlertsModal] = useState(false);
+  const [showRoleModal, setShowRoleModal] = useState(false);
+  const [editingRole, setEditingRole] = useState<any | null>(null);
+  const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [overrideApp, setOverrideApp] = useState<Application | null>(null);
+  const [overrideScoreVal, setOverrideScoreVal] = useState(85);
+  const [overrideReason, setOverrideReason] = useState('');
+
+  // AI Assistant Chat Widget states
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai', text: string }>>([
+    { sender: 'ai', text: 'Hi! I am powered by your configured AI API for instant answers. Ask me about your job status or recommended jobs!' }
+  ]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+
+  // Password visibility toggle states
+  const [showPassword, setShowPassword] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
+
+  // New Job form
+  const [newJobForm, setNewJobForm] = useState({ title: '', department: 'Engineering', location: 'Remote', type: 'Full-time', description: '', requirements: '', minAiScore: 70 });
+  // New User form
+  const [newUserForm, setNewUserForm] = useState({ name: '', email: '', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition' });
+  // Role Edit/Create form
+  const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: [] as string[] });
+  // Quiz Upload form
+  const [quizUploadForm, setQuizUploadForm] = useState({ title: '', jobId: 'job-1', format: 'csv', content: '' });
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const fetchData = async () => {
+    try {
+      const [uRes, jRes, aRes, lRes, qRes, rRes, aiRes] = await Promise.all([
+        fetch('/api/users').then(r => r.json()),
+        fetch('/api/jobs').then(r => r.json()),
+        fetch('/api/applications').then(r => r.json()),
+        fetch('/api/learning').then(r => r.json()),
+        fetch('/api/quizzes').then(r => r.json()),
+        fetch('/api/roles').then(r => r.json()),
+        fetch('/api/ai-settings').then(r => r.json()),
+      ]);
+      setUsers(uRes);
+      setJobs(jRes);
+      setApplications(aRes);
+      setLearningModules(lRes);
+      setQuizzes(qRes);
+      setRoles(rRes);
+      setAiConfig(aiRes);
+      if (uRes.length > 0 && !currentUser) {
+        const superAdmin = uRes.find((u: User) => u.email === 'muhrizwan@gmail.com') || uRes[0];
+        setCurrentUser(superAdmin);
+      }
+    } catch (e) {
+      console.error('Failed to fetch data:', e);
+    }
+  };
+
+  const handleApply = async () => {
+    if (!selectedJob || !currentUser) return;
+    try {
+      const res = await fetch('/api/applications/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: selectedJob.id,
+          candidateId: currentUser.id,
+          candidateName: currentUser.name,
+          candidateEmail: currentUser.email,
+          resumeText: applyResumeText || 'Experienced Software Engineer skilled in C#, .NET, React, and cloud architectures.'
+        })
+      });
+      const data = await res.json();
+      setApplications(prev => [...prev, data]);
+      setSelectedJob(null);
+      setApplyResumeText('');
+      setActiveTab('applications');
+    } catch (e) {
+      console.error('Apply error:', e);
+    }
+  };
+
+  const submitQuiz = async (app: Application, passed: boolean, score: number) => {
+    try {
+      const res = await fetch(`/api/applications/${app.id}/workflow`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'submit_quiz', payload: { score, passed } })
+      });
+      const updated = await res.json();
+      setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+      setActiveQuizApp(null);
+      setQuizAnswers({});
+    } catch (e) {
+      console.error('Submit quiz error:', e);
+    }
+  };
+
+  const submitVideo = async (app: Application) => {
+    try {
+      const res = await fetch(`/api/applications/${app.id}/workflow`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'submit_video', payload: { videoUrl: 'webcam_recorded_interview_45s.webm' } })
+      });
+      const updated = await res.json();
+      setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+      setActiveVideoApp(null);
+    } catch (e) {
+      console.error('Submit video error:', e);
+    }
+  };
+
+  const performWorkflowAction = async (appId: string, action: string, payload: any) => {
+    try {
+      const res = await fetch(`/api/applications/${appId}/workflow`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, payload })
+      });
+      const updated = await res.json();
+      setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+      setSelectedAppDetail(updated);
+    } catch (e) {
+      console.error('Workflow action error:', e);
+    }
+  };
+
+  const handleOverrideScore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overrideApp) return;
+    try {
+      const res = await fetch(`/api/applications/${overrideApp.id}/override-score`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newScore: overrideScoreVal, reason: overrideReason })
+      });
+      const updated = await res.json();
+      setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+      setShowOverrideModal(false);
+      setOverrideApp(null);
+      setSelectedAppDetail(updated);
+      alert('ATS score overridden successfully by Super Admin!');
+    } catch (e) {
+      console.error('Override score error:', e);
+    }
+  };
+
+  const handleCreateJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newJobForm)
+      });
+      const data = await res.json();
+      setJobs(prev => [...prev, data]);
+      setShowCreateJobModal(false);
+      setNewJobForm({ title: '', department: 'Engineering', location: 'Remote', type: 'Full-time', description: '', requirements: '', minAiScore: 70 });
+    } catch (e) {
+      console.error('Create job error:', e);
+    }
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newUserForm)
+      });
+      const data = await res.json();
+      setUsers(prev => [...prev, data]);
+      setShowCreateUserModal(false);
+      setNewUserForm({ name: '', email: '', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition' });
+    } catch (e) {
+      console.error('Create user error:', e);
+    }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    if (!confirm('Are you sure you want to delete this user?')) return;
+    try {
+      await fetch(`/api/users/${userId}`, { method: 'DELETE' });
+      setUsers(prev => prev.filter(u => u.id !== userId));
+    } catch (e) {
+      console.error('Delete user error:', e);
+    }
+  };
+
+  const handleToggleBlockUser = async (userId: string) => {
+    try {
+      const res = await fetch(`/api/users/${userId}/toggle-block`, { method: 'PATCH' });
+      const updated = await res.json();
+      setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
+    } catch (e) {
+      console.error('Toggle block error:', e);
+    }
+  };
+
+  const handleSaveRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingRole) {
+        const res = await fetch(`/api/roles/${editingRole.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(roleForm)
+        });
+        const updated = await res.json();
+        setRoles(prev => prev.map(r => r.id === updated.id ? updated : r));
+      } else {
+        const res = await fetch('/api/roles', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(roleForm)
+        });
+        const created = await res.json();
+        setRoles(prev => [...prev, created]);
+      }
+      setShowRoleModal(false);
+      setEditingRole(null);
+      setRoleForm({ name: '', description: '', permissions: [] });
+    } catch (e) {
+      console.error('Save role error:', e);
+    }
+  };
+
+  const handleDeleteRole = async (roleId: string) => {
+    if (!confirm('Delete this role?')) return;
+    try {
+      await fetch(`/api/roles/${roleId}`, { method: 'DELETE' });
+      setRoles(prev => prev.filter(r => r.id !== roleId));
+    } catch (e) {
+      console.error('Delete role error:', e);
+    }
+  };
+
+  const handleUploadQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/quizzes/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(quizUploadForm)
+      });
+      const data = await res.json();
+      if (data.success) {
+        setQuizzes(prev => [...prev, data.quiz]);
+        setShowUploadQuizModal(false);
+        setQuizUploadForm({ title: '', jobId: 'job-1', format: 'csv', content: '' });
+      }
+    } catch (e) {
+      console.error('Upload quiz error:', e);
+    }
+  };
+
+  const saveAiSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/ai-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(aiConfig)
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('AI API settings saved successfully!');
+      }
+    } catch (e) {
+      console.error('Save AI settings error:', e);
+    }
+  };
+
+  const sendChatMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim() || chatLoading) return;
+    const userMsg = chatInput;
+    setChatMessages(prev => [...prev, { sender: 'user', text: userMsg }]);
+    setChatInput('');
+    setChatLoading(true);
+
+    try {
+      const res = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMsg, candidateId: currentUser?.id })
+      });
+      const data = await res.json();
+      setChatMessages(prev => [...prev, { sender: 'ai', text: data.reply }]);
+    } catch (e) {
+      setChatMessages(prev => [...prev, { sender: 'ai', text: 'Error connecting to AI API.' }]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const completeLearningModule = async (id: string) => {
+    try {
+      const res = await fetch(`/api/learning/${id}/complete`, { method: 'POST' });
+      const data = await res.json();
+      setLearningModules(data);
+    } catch (e) {
+      console.error('Learning error:', e);
+    }
+  };
+
+  const stepTitles = [
+    '1. Job Posted',
+    '2. Apply & Register',
+    '3. Secure CV Upload',
+    '4. AI Resume Evaluation',
+    '5. Online Quiz Assessment',
+    '6. Video Interview (30-60s)',
+    '7. TA Review & Approval',
+    '8. TA Interview',
+    '9. Hiring Dept Interview',
+    '10. Forward to HR',
+    '11. LMS Pre-Onboarding',
+    '12. Issue Offer Letter',
+    '13. Onboard & Employee'
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans relative">
+      {/* Top Navbar */}
+      <header className="bg-blue-900 text-white px-6 py-3 flex items-center justify-between shadow-md sticky top-0 z-40">
+        <div className="flex items-center space-x-4">
+          <button 
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="p-1.5 rounded-lg hover:bg-blue-800 text-white transition-colors"
+            title="Toggle Sidebar"
+          >
+            <Menu className="w-6 h-6" />
+          </button>
+          <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('home')}>
+            <div className="bg-amber-400 text-blue-950 font-bold px-2.5 py-1 rounded-lg text-sm shadow">
+              TA
+            </div>
+            <span className="text-xl font-bold tracking-tight text-white">
+              Talent Acquisition
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center space-x-4">
+          <button 
+            onClick={() => setShowAlertsModal(true)}
+            className="bg-blue-800 hover:bg-blue-700 text-white px-3 py-1.5 rounded-full text-xs font-medium border border-blue-700 transition-all flex items-center space-x-1.5"
+          >
+            <Bell className="w-3.5 h-3.5 text-amber-300" />
+            <span>Alerts</span>
+            {applications.length > 0 && (
+              <span className="bg-amber-400 text-blue-950 px-1.5 py-0.2 rounded-full text-[10px] font-bold">
+                {applications.length}
+              </span>
+            )}
+          </button>
+
+          <div className="hidden md:flex items-center space-x-2 text-sm text-slate-200">
+            <select 
+              value={currentUser?.id || ''} 
+              onChange={e => {
+                const found = users.find(u => u.id === e.target.value);
+                if (found) setCurrentUser(found);
+              }}
+              className="bg-blue-800 text-white text-xs px-2.5 py-1.5 rounded-lg border border-blue-700 cursor-pointer focus:outline-none"
+            >
+              {users.map(u => (
+                <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                  {u.name} ({u.role}) {u.email === 'muhrizwan@gmail.com' ? '👑 Super Admin' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            onClick={() => {
+              alert('Signed out successfully.');
+              const candidate = users.find(u => u.role === 'Candidate') || users[0];
+              setCurrentUser(candidate);
+              setActiveTab('home');
+            }}
+            className="bg-white hover:bg-slate-100 text-blue-950 font-semibold px-4 py-1.5 rounded-lg text-xs shadow transition-all"
+          >
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      {/* Main Body */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Sidebar */}
+        <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-white border-r border-slate-200 transition-all duration-300 flex flex-col z-30 shadow-sm`}>
+          <div className="p-4 space-y-1.5 flex-1 overflow-y-auto">
+            {[
+              { id: 'home', label: 'Home', icon: Building },
+              { id: 'dashboard', label: 'Dashboard', icon: Building },
+              { id: 'jobs', label: 'Job Openings', icon: Briefcase },
+              { id: 'applications', label: 'Funnel & Applications', icon: FileText },
+              { id: 'quizzes', label: 'Quizzes Management', icon: HelpCircle },
+              { id: 'learning', label: 'Learning Portal (LMS)', icon: BookOpen },
+              { id: 'roles', label: 'Role Management', icon: ShieldCheck },
+              { id: 'admin', label: 'User Management', icon: Users },
+              { id: 'settings', label: 'AI API & Custom Servers', icon: Settings },
+            ].map(item => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id as any)}
+                  className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'bg-blue-50 text-blue-700 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className={`w-5 h-5 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
+                  {sidebarOpen && <span>{item.label}</span>}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="p-4 border-t border-slate-200">
+            {sidebarOpen && currentUser && (
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                <div className="font-bold text-slate-800 flex items-center justify-between">
+                  <span>{currentUser.name}</span>
+                  {currentUser.email === 'muhrizwan@gmail.com' && <span className="text-amber-600 font-bold">👑 Super Admin</span>}
+                </div>
+                <div className="text-slate-500 truncate">{currentUser.email}</div>
+                <div className="text-blue-600 font-medium">Role: {currentUser.role}</div>
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* Content Area */}
+        <main className="flex-1 overflow-y-auto p-8 bg-slate-50">
+          <div className="max-w-7xl mx-auto">
+            {/* ==================== HOME PAGE ==================== */}
+            {activeTab === 'home' && (
+              <div className="space-y-8">
+                <div className="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white rounded-3xl p-10 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[380px]">
+                  <div className="absolute right-0 top-0 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl pointer-events-none"></div>
+
+                  <div className="max-w-2xl relative z-10 space-y-4">
+                    <span className="bg-amber-400 text-blue-950 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wider inline-block shadow">
+                      Technology-enabled hiring
+                    </span>
+                    <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight leading-tight">
+                      Find the right people. Faster, fairer, fully tracked.
+                    </h1>
+                    <p className="text-blue-100 text-base md:text-lg leading-relaxed">
+                      From job posting to onboarding: smart CV screening, online quizzes, video answers, interviews and offers in one transparent process.
+                    </p>
+                  </div>
+
+                  <div className="relative z-10 pt-6">
+                    <button
+                      onClick={() => setActiveTab('jobs')}
+                      className="bg-white hover:bg-slate-100 text-blue-950 font-bold px-8 py-3.5 rounded-xl shadow-lg transition-all flex items-center space-x-2 text-sm"
+                    >
+                      <span>Browse open roles</span>
+                      <ArrowRight className="w-4 h-4 text-blue-950" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
+                    <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center font-bold">
+                      AI
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-800">Admin ATS Score Override</h3>
+                    <p className="text-slate-600 text-sm">
+                      Admins can manually override candidate ATS / AI resume scores and qualification status instantly.
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
+                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-bold">
+                      ⚙️
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-800">Separate Role Management</h3>
+                    <p className="text-slate-600 text-sm">
+                      Manage roles and granular permissions in a dedicated tab separate from user management.
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
+                    <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center font-bold">
+                      👑
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-800">Super Admin Control</h3>
+                    <p className="text-slate-600 text-sm">
+                      Sign in as <strong>muhrizwan@gmail.com</strong> for full administrative privileges.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ==================== DASHBOARD ==================== */}
+            {activeTab === 'dashboard' && (
+              <div className="space-y-8">
+                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900 mb-1">Dashboard & Recruitment Funnel</h2>
+                    <p className="text-slate-600 text-sm">Overview of active vacancies, application metrics, and funnel progression.</p>
+                  </div>
+                  <button 
+                    onClick={() => setActiveTab('jobs')}
+                    className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                  >
+                    <Briefcase className="w-4 h-4" />
+                    <span>View Jobs</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 text-sm font-medium mb-1">Published Jobs</div>
+                    <div className="text-3xl font-extrabold text-slate-900">{jobs.length}</div>
+                    <div className="text-xs text-emerald-600 font-medium mt-1">Active openings</div>
+                  </div>
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 text-sm font-medium mb-1">Total Applications</div>
+                    <div className="text-3xl font-extrabold text-slate-900">{applications.length}</div>
+                    <div className="text-xs text-blue-600 font-medium mt-1">Across 13 steps</div>
+                  </div>
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 text-sm font-medium mb-1">AI API Provider</div>
+                    <div className="text-xl font-extrabold text-slate-900 truncate">
+                      {aiConfig.provider === 'Custom' ? aiConfig.customProviderName : aiConfig.provider}
+                    </div>
+                    <div className="text-xs text-purple-600 font-medium mt-1">⚡ Instant AI Active</div>
+                  </div>
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 text-sm font-medium mb-1">Offers Accepted</div>
+                    <div className="text-3xl font-extrabold text-slate-900">
+                      {applications.filter(a => a.offerAccepted).length}
+                    </div>
+                    <div className="text-xs text-emerald-600 font-medium mt-1">Onboarded employees</div>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
+                  <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+                    <ShieldCheck className="w-5 h-5 text-blue-600" />
+                    <span>Recruitment Funnel & 13-Step Process</span>
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                    {stepTitles.map((title, idx) => {
+                      const stepNum = idx + 1;
+                      const count = applications.filter(a => a.currentStep >= stepNum).length;
+                      return (
+                        <div key={stepNum} className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl flex flex-col justify-between">
+                          <div className="text-xs text-slate-500 font-mono font-bold">Step {stepNum}</div>
+                          <div className="text-xs font-medium text-slate-800 my-2">{title.split('. ')[1]}</div>
+                          <div className="text-xs font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded w-fit">
+                            {count} active
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ==================== JOBS ==================== */}
+            {activeTab === 'jobs' && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Job Openings</h2>
+                    <p className="text-slate-600 text-sm">Explore open roles or post new vacancies with AI evaluation settings.</p>
+                  </div>
+                  {currentUser?.role !== 'Candidate' && (
+                    <button
+                      onClick={() => setShowCreateJobModal(true)}
+                      className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Post Job Opening</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {jobs.map(job => (
+                    <div key={job.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                      <div>
+                        <div className="flex justify-between items-start mb-3">
+                          <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-3 py-1 rounded-full font-semibold">
+                            {job.department}
+                          </span>
+                          <span className="text-xs text-slate-500 font-mono">Min AI Score: {job.minAiScore}%</span>
+                        </div>
+                        <h3 className="text-xl font-bold text-slate-900 mb-2">{job.title}</h3>
+                        <p className="text-slate-600 text-sm mb-4 line-clamp-3">{job.description}</p>
+                        <div className="text-xs text-slate-500 space-y-1 mb-4">
+                          <div><strong className="text-slate-700">Location:</strong> {job.location}</div>
+                          <div><strong className="text-slate-700">Requirements:</strong> {job.requirements}</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                        <span className="text-xs text-emerald-600 font-semibold flex items-center space-x-1">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{job.status}</span>
+                        </span>
+                        <button
+                          onClick={() => setSelectedJob(job)}
+                          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-all shadow"
+                        >
+                          Apply Now
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== APPLICATIONS & OVERRIDE ==================== */}
+            {activeTab === 'applications' && (
+              <div className="space-y-6">
+                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <h2 className="text-2xl font-bold text-slate-900">Funnel & Applications Tracker</h2>
+                  <p className="text-slate-600 text-sm">Monitor candidate progress. Admins can override ATS/AI scores if candidates scored low.</p>
+                </div>
+
+                <div className="space-y-4">
+                  {applications.map(app => {
+                    const job = jobs.find(j => j.id === app.jobId);
+                    return (
+                      <div key={app.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-4">
+                          <div>
+                            <div className="flex items-center space-x-3 mb-1">
+                              <h3 className="text-lg font-bold text-slate-900">{app.candidateName}</h3>
+                              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-medium">
+                                {job?.title || 'Job Opening'}
+                              </span>
+                              <span className="bg-purple-50 text-purple-700 border border-purple-200 text-xs px-2.5 py-0.5 rounded-full font-mono font-medium">
+                                ATS Score: {app.aiScore}%
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500">{app.candidateEmail} • Applied on {new Date(app.createdAt).toLocaleDateString()}</p>
+                          </div>
+
+                          <div className="flex items-center space-x-3">
+                            <div className="text-right mr-2">
+                              <div className="text-xs text-slate-500">Current Progress</div>
+                              <div className="text-sm font-bold text-blue-600">Step {app.currentStep} of 13</div>
+                            </div>
+                            {currentUser?.email === 'muhrizwan@gmail.com' && (
+                              <button
+                                onClick={() => {
+                                  setOverrideApp(app);
+                                  setOverrideScoreVal(app.aiScore);
+                                  setShowOverrideModal(true);
+                                }}
+                                className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1"
+                              >
+                                <ShieldAlert className="w-3.5 h-3.5" />
+                                <span>Override ATS Score</span>
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setSelectedAppDetail(app)}
+                              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition-all"
+                            >
+                              History
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 pt-2 flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                          <div className="text-sm text-slate-700">
+                            <strong className="text-blue-600 font-semibold">Status:</strong> {app.status}
+                          </div>
+
+                          <div className="flex items-center space-x-3">
+                            {app.currentStep === 4 && (
+                              <button
+                                onClick={() => setActiveQuizApp(app)}
+                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
+                              >
+                                <Play className="w-3.5 h-3.5" />
+                                <span>Start Step 5: Online Quiz</span>
+                              </button>
+                            )}
+
+                            {app.currentStep === 5 && app.quizScore !== null && app.quizScore >= 70 && !app.videoUrl && (
+                              <button
+                                onClick={() => setActiveVideoApp(app)}
+                                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5"
+                              >
+                                <Video className="w-3.5 h-3.5" />
+                                <span>Start Step 6: Record Video</span>
+                              </button>
+                            )}
+
+                            {app.currentStep >= 6 && currentUser?.role !== 'Candidate' && !app.forwardToHr && (
+                              <div className="flex space-x-2">
+                                {app.currentStep === 6 && (
+                                  <button
+                                    onClick={() => performWorkflowAction(app.id, 'ta_review', { approved: true, notes: 'Passed all criteria' })}
+                                    className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                  >
+                                    Step 7: TA Approve
+                                  </button>
+                                )}
+                                {app.currentStep === 7 && (
+                                  <button
+                                    onClick={() => performWorkflowAction(app.id, 'ta_interview', { date: 'Tomorrow 2 PM', feedback: 'Great communication', recommended: true })}
+                                    className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                  >
+                                    Step 8: TA Interview
+                                  </button>
+                                )}
+                                {app.currentStep === 8 && (
+                                  <button
+                                    onClick={() => performWorkflowAction(app.id, 'hiring_interview', { date: 'Friday 10 AM', feedback: 'Exceptional depth', approved: true })}
+                                    className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                  >
+                                    Step 9: Hiring Approval
+                                  </button>
+                                )}
+                                {app.currentStep === 9 && (
+                                  <button
+                                    onClick={() => performWorkflowAction(app.id, 'forward_to_hr', {})}
+                                    className="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                  >
+                                    Steps 10-11: Forward to HR & LMS
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {app.forwardToHr && !app.offerIssued && currentUser?.role === 'HR' && (
+                              <button
+                                onClick={() => performWorkflowAction(app.id, 'issue_offer', { salary: '$135,000 / yr', title: job?.title })}
+                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                              >
+                                Step 12: Issue Offer Letter
+                              </button>
+                            )}
+
+                            {app.offerIssued && !app.offerAccepted && currentUser?.role === 'Candidate' && (
+                              <div className="flex space-x-2">
+                                <button
+                                  onClick={() => performWorkflowAction(app.id, 'respond_offer', { accepted: true })}
+                                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                >
+                                  Step 13: Accept & Onboard
+                                </button>
+                                <button
+                                  onClick={() => performWorkflowAction(app.id, 'respond_offer', { accepted: false })}
+                                  className="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                >
+                                  Decline Offer
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== QUIZZES MANAGEMENT ==================== */}
+            {activeTab === 'quizzes' && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Quizzes & Assessments Management</h2>
+                    <p className="text-slate-600 text-sm">Upload quiz questions via CSV or PDF text parsing for candidate technical assessments (Step 5).</p>
+                  </div>
+                  {currentUser?.role !== 'Candidate' && (
+                    <button
+                      onClick={() => setShowUploadQuizModal(true)}
+                      className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                    >
+                      <Upload className="w-4 h-4" />
+                      <span>Upload CSV / PDF Quiz</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {quizzes.map(quiz => {
+                    const job = jobs.find(j => j.id === quiz.jobId);
+                    return (
+                      <div key={quiz.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                              Passing Score: {quiz.passingScore}%
+                            </span>
+                            <h3 className="text-xl font-bold text-slate-900 mt-2">{quiz.title}</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">Linked Job: {job?.title || 'General Assessment'}</p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="text-xs font-bold text-slate-700 uppercase">Questions ({quiz.questions.length})</div>
+                          {quiz.questions.map((q: any, i: number) => (
+                            <div key={q.id || i} className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                              <div className="font-bold text-slate-800">{i + 1}. {q.text}</div>
+                              <div className="text-slate-600 pl-3 space-y-0.5">
+                                {q.options.map((opt: string, oIdx: number) => (
+                                  <div key={oIdx} className={oIdx === q.correct ? 'text-emerald-700 font-semibold' : ''}>
+                                    • {opt} {oIdx === q.correct ? '(Correct)' : ''}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== LEARNING PORTAL ==================== */}
+            {activeTab === 'learning' && (
+              <div className="space-y-6">
+                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <h2 className="text-2xl font-bold text-slate-900">Pre-Onboarding Learning Portal (LMS)</h2>
+                  <p className="text-slate-600 text-sm">Mandatory training modules for newly accepted candidates and staff onboarding (Step 11).</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {learningModules.map(mod => (
+                    <div key={mod.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                      <div>
+                        <div className="flex justify-between items-start mb-3">
+                          <span className="text-xs text-slate-500 font-mono font-medium flex items-center space-x-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{mod.duration}</span>
+                          </span>
+                          {mod.completed ? (
+                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded-full flex items-center space-x-1 font-semibold">
+                              <Check className="w-3 h-3" />
+                              <span>Completed</span>
+                            </span>
+                          ) : (
+                            <span className="bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                              Pending
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-lg font-bold text-slate-900 mb-2">{mod.title}</h3>
+                        <p className="text-slate-600 text-sm mb-6">{mod.description}</p>
+                      </div>
+
+                      {!mod.completed && (
+                        <button
+                          onClick={() => completeLearningModule(mod.id)}
+                          className="w-full bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-xl text-sm font-semibold shadow transition-all"
+                        >
+                          Complete Module
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== SEPARATE ROLE MANAGEMENT TAB ==================== */}
+            {activeTab === 'roles' && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Role Management & Permissions</h2>
+                    <p className="text-slate-600 text-sm">Create roles, edit permissions, and restrict/allow actions granularly.</p>
+                  </div>
+                  {currentUser?.email === 'muhrizwan@gmail.com' && (
+                    <button
+                      onClick={() => {
+                        setEditingRole(null);
+                        setRoleForm({ name: '', description: '', permissions: [] });
+                        setShowRoleModal(true);
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Create New Role</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {roles.map(r => (
+                    <div key={r.id} className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <div className="font-bold text-blue-700 text-lg">{r.name}</div>
+                          <div className="text-xs text-slate-600 mt-1">{r.description}</div>
+                        </div>
+                        {currentUser?.email === 'muhrizwan@gmail.com' && (
+                          <div className="flex space-x-2">
+                            <button
+                              onClick={() => {
+                                setEditingRole(r);
+                                setRoleForm({ name: r.name, description: r.description, permissions: r.permissions || [] });
+                                setShowRoleModal(true);
+                              }}
+                              className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-blue-600 rounded-xl shadow-sm"
+                              title="Edit Role"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteRole(r.id)}
+                              className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-rose-600 rounded-xl shadow-sm"
+                              title="Delete Role"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-bold text-slate-500 uppercase">Assigned Permissions:</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {r.permissions && r.permissions.length > 0 ? (
+                            r.permissions.map((p: string) => (
+                              <span key={p} className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                                {p}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-slate-400 italic">No permissions assigned</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== USER MANAGEMENT ==================== */}
+            {activeTab === 'admin' && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">User Management</h2>
+                    <p className="text-slate-600 text-sm">Create staff accounts, block/unblock access, or delete users.</p>
+                  </div>
+                  {currentUser?.email === 'muhrizwan@gmail.com' && (
+                    <button
+                      onClick={() => setShowCreateUserModal(true)}
+                      className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Create User</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200 font-semibold">
+                        <th className="p-4">Name</th>
+                        <th className="p-4">Email</th>
+                        <th className="p-4">Role</th>
+                        <th className="p-4">Department</th>
+                        <th className="p-4">Status</th>
+                        <th className="p-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-sm">
+                      {users.map(u => (
+                        <tr key={u.id} className="hover:bg-slate-50/80">
+                          <td className="p-4 font-semibold text-slate-900 flex items-center space-x-2">
+                            <span>{u.name}</span>
+                            {u.email === 'muhrizwan@gmail.com' && <span className="text-amber-600 font-bold text-xs">👑</span>}
+                          </td>
+                          <td className="p-4 text-slate-600">{u.email}</td>
+                          <td className="p-4">
+                            <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs font-semibold">
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="p-4 text-slate-600">{u.department}</td>
+                          <td className="p-4">
+                            {u.isBlocked ? (
+                              <span className="text-rose-600 text-xs font-semibold flex items-center space-x-1">
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>Blocked</span>
+                              </span>
+                            ) : (
+                              <span className="text-emerald-600 text-xs font-semibold flex items-center space-x-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Active</span>
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-4 text-right space-x-2">
+                            {currentUser?.email === 'muhrizwan@gmail.com' && u.email !== 'muhrizwan@gmail.com' && (
+                              <>
+                                <button
+                                  onClick={() => handleToggleBlockUser(u.id)}
+                                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                    u.isBlocked ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  }`}
+                                >
+                                  {u.isBlocked ? 'Unblock' : 'Block'}
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteUser(u.id)}
+                                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                                >
+                                  Delete
+                                </button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* ==================== AI SETTINGS & API ==================== */}
+            {activeTab === 'settings' && (
+              <div className="space-y-6 max-w-2xl">
+                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <h2 className="text-2xl font-bold text-slate-900">AI API & Custom Server Integration</h2>
+                  <p className="text-slate-600 text-sm">Configure Gemini, Grok, OpenAI, or any Custom AI provider with your API key for lightning-fast assistant responses.</p>
+                </div>
+
+                <form onSubmit={saveAiSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Select AI Provider</label>
+                    <select 
+                      value={aiConfig.provider}
+                      onChange={e => {
+                        const prov = e.target.value;
+                        let mod = 'gemini-2.5-flash';
+                        if (prov === 'OpenAI') mod = 'gpt-4o';
+                        if (prov === 'Anthropic') mod = 'claude-3-5-sonnet';
+                        if (prov === 'Grok') mod = 'grok-2';
+                        if (prov === 'Custom') mod = 'custom-model';
+                        setAiConfig({ ...aiConfig, provider: prov, model: mod });
+                      }}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
+                    >
+                      <option value="Gemini">Google Gemini</option>
+                      <option value="OpenAI">OpenAI ChatGPT</option>
+                      <option value="Anthropic">Anthropic Claude</option>
+                      <option value="Grok">xAI Grok</option>
+                      <option value="Custom">Custom AI API Server / Other</option>
+                      <option value="Local">Local Keyword Matcher (Offline)</option>
+                    </select>
+                  </div>
+
+                  {aiConfig.provider === 'Custom' && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Custom Provider Name</label>
+                      <input 
+                        type="text"
+                        value={aiConfig.customProviderName}
+                        onChange={e => setAiConfig({ ...aiConfig, customProviderName: e.target.value })}
+                        placeholder="e.g. DeepSeek, Mistral, Ollama"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Model Name</label>
+                      <input 
+                        type="text"
+                        value={aiConfig.model}
+                        onChange={e => setAiConfig({ ...aiConfig, model: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-2">API Endpoint URL</label>
+                      <input 
+                        type="text"
+                        value={aiConfig.apiUrl}
+                        onChange={e => setAiConfig({ ...aiConfig, apiUrl: e.target.value })}
+                        placeholder="https://api.openai.com/v1/chat/completions"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-2">API Key</label>
+                    <div className="relative">
+                      <input 
+                        type={showApiKey ? 'text' : 'password'}
+                        value={aiConfig.apiKey}
+                        onChange={e => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
+                        placeholder="Enter API key..."
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900 font-medium"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApiKey(!showApiKey)}
+                        className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
+                      >
+                        {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">Used instantly by the floating AI Assistant chat widget for ultra-fast replies.</p>
+                  </div>
+
+                  <div className="pt-4">
+                    <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow">
+                      Save AI API Settings
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* ==================== FLOATING AI ASSISTANT CHAT WIDGET ==================== */}
+      <div className="fixed bottom-6 right-6 z-50">
+        {!chatOpen ? (
+          <button
+            onClick={() => setChatOpen(true)}
+            className="bg-blue-600 hover:bg-blue-500 text-white p-4 rounded-full shadow-2xl flex items-center space-x-2 transition-all transform hover:scale-105"
+          >
+            <MessageSquare className="w-6 h-6" />
+            <span className="text-sm font-bold pr-1">Ask AI</span>
+          </button>
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-80 sm:w-96 flex flex-col h-[450px] overflow-hidden">
+            <div className="bg-blue-900 text-white p-4 flex justify-between items-center">
+              <div className="flex items-center space-x-2">
+                <Sparkles className="w-5 h-5 text-amber-300" />
+                <span className="font-bold text-sm">TA AI Assistant (Live API)</span>
+              </div>
+              <button onClick={() => setChatOpen(false)} className="text-slate-200 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
+              {chatMessages.map((m, i) => (
+                <div key={i} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[80%] p-3 rounded-2xl ${
+                    m.sender === 'user' ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white text-slate-800 border border-slate-200 shadow-sm rounded-bl-none'
+                  }`}>
+                    {m.text}
+                  </div>
+                </div>
+              ))}
+              {chatLoading && (
+                <div className="flex justify-start">
+                  <div className="bg-white text-slate-500 p-3 rounded-2xl border border-slate-200 shadow-sm animate-pulse">
+                    Thinking via AI API...
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={sendChatMessage} className="p-3 bg-white border-t border-slate-200 flex space-x-2">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={e => setChatInput(e.target.value)}
+                placeholder="Ask about status, recommended jobs..."
+                className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+              />
+              <button type="submit" disabled={chatLoading} className="bg-blue-600 hover:bg-blue-500 text-white p-2 rounded-xl">
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {/* ==================== ROLE EDIT / CREATE MODAL ==================== */}
+      {showRoleModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveRole} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900">{editingRole ? 'Edit Role & Permissions' : 'Create New Role'}</h3>
+            
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Role Name</label>
+              <input
+                type="text"
+                required
+                value={roleForm.name}
+                onChange={e => setRoleForm({ ...roleForm, name: e.target.value })}
+                placeholder="e.g. Senior Recruiter"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Description</label>
+              <input
+                type="text"
+                value={roleForm.description}
+                onChange={e => setRoleForm({ ...roleForm, description: e.target.value })}
+                placeholder="Brief description of responsibilities"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Granular Permissions (Allow / Restrict)</label>
+              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                {[
+                  { id: 'manage_jobs', label: 'Manage Jobs (Create/Edit)' },
+                  { id: 'review_applications', label: 'Review Applications & Funnel' },
+                  { id: 'issue_offers', label: 'Issue Offer Letters (HR)' },
+                  { id: 'manage_users', label: 'Manage Users (Admin)' },
+                  { id: 'manage_quizzes', label: 'Manage & Upload Quizzes' },
+                  { id: 'ai_settings', label: 'Configure AI Settings & Keys' },
+                  { id: 'override_ats', label: 'Admin Override ATS Scores' }
+                ].map(perm => (
+                  <label key={perm.id} className="flex items-center space-x-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={roleForm.permissions.includes(perm.id)}
+                      onChange={e => {
+                        if (e.target.checked) {
+                          setRoleForm({ ...roleForm, permissions: [...roleForm.permissions, perm.id] });
+                        } else {
+                          setRoleForm({ ...roleForm, permissions: roleForm.permissions.filter(p => p !== perm.id) });
+                        }
+                      }}
+                      className="text-blue-600 rounded"
+                    />
+                    <span>{perm.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowRoleModal(false)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
+              >
+                Save Role
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== ADMIN ATS SCORE OVERRIDE MODAL ==================== */}
+      {showOverrideModal && overrideApp && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleOverrideScore} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center space-x-2 text-amber-600">
+              <ShieldAlert className="w-6 h-6" />
+              <h3 className="text-xl font-bold text-slate-900">Admin Override ATS Score</h3>
+            </div>
+            <p className="text-xs text-slate-600">
+              Override CV ATS scoring for <strong>{overrideApp.candidateName}</strong> (Current Score: {overrideApp.aiScore}%).
+            </p>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">New Overridden ATS Score (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                required
+                value={overrideScoreVal}
+                onChange={e => setOverrideScoreVal(Number(e.target.value))}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Override Justification / Reason</label>
+              <textarea
+                rows={3}
+                required
+                value={overrideReason}
+                onChange={e => setOverrideReason(e.target.value)}
+                placeholder="e.g. Manual verification of candidate portfolio and external recommendations."
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              />
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowOverrideModal(false)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="bg-amber-600 hover:bg-amber-500 text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
+              >
+                Apply Override
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== OTHER MODALS ==================== */}
+      {selectedJob && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900">Apply for {selectedJob.title}</h3>
+            <p className="text-sm text-slate-600">Upload or paste your resume/CV text for instant AI evaluation.</p>
+            <textarea
+              rows={6}
+              value={applyResumeText}
+              onChange={e => setApplyResumeText(e.target.value)}
+              placeholder="Paste resume content here..."
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-950"
+            />
+            <div className="flex justify-end space-x-3 pt-2">
+              <button onClick={() => setSelectedJob(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+              <button onClick={handleApply} className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Submit Application</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeQuizApp && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6">
+            <h3 className="text-xl font-bold text-slate-900">Technical Competency Test</h3>
+            <div className="space-y-4">
+              {[
+                { id: 1, q: 'What is Dependency Injection?', opts: ['Tight coupling', 'Loose coupling and testability', 'Faster queries'], correct: 1 },
+                { id: 2, q: 'HTTP status code for resource creation?', opts: ['200 OK', '201 Created', '400 Bad Request'], correct: 1 }
+              ].map((item, idx) => (
+                <div key={item.id} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                  <p className="text-sm font-bold text-slate-800">{idx + 1}. {item.q}</p>
+                  {item.opts.map((opt, oIdx) => (
+                    <label key={oIdx} className="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer">
+                      <input type="radio" name={`q_${item.id}`} checked={quizAnswers[item.id] === oIdx} onChange={() => setQuizAnswers({ ...quizAnswers, [item.id]: oIdx })} />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end space-x-3 pt-2">
+              <button onClick={() => setActiveQuizApp(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+              <button onClick={() => submitQuiz(activeQuizApp, true, 85)} className="bg-emerald-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Submit Answers</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeVideoApp && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-center">
+            <h3 className="text-xl font-bold text-slate-900">Record Video Interview</h3>
+            <div className="bg-slate-50 border border-slate-200 h-48 rounded-xl flex items-center justify-center">
+              <Video className="w-12 h-12 text-indigo-600 animate-pulse" />
+            </div>
+            <div className="flex justify-end space-x-3 pt-2">
+              <button onClick={() => setActiveVideoApp(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+              <button onClick={() => submitVideo(activeVideoApp)} className="bg-indigo-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Submit Video</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedAppDetail && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900">{selectedAppDetail.candidateName}</h3>
+            <p className="text-sm text-slate-600">{selectedAppDetail.aiFeedback}</p>
+            <div className="flex justify-end">
+              <button onClick={() => setSelectedAppDetail(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showUploadQuizModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleUploadQuiz} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900">Upload Quiz via CSV / PDF</h3>
+            <input type="text" required value={quizUploadForm.title} onChange={e => setQuizUploadForm({ ...quizUploadForm, title: e.target.value })} placeholder="Quiz Title" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
+            <textarea rows={4} required value={quizUploadForm.content} onChange={e => setQuizUploadForm({ ...quizUploadForm, content: e.target.value })} placeholder="Question,Opt1,Opt2,Opt3,Opt4,CorrectIdx" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-mono text-xs text-slate-900" />
+            <div className="flex justify-end space-x-3 pt-2">
+              <button type="button" onClick={() => setShowUploadQuizModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+              <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Upload & Parse</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showAlertsModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Notifications</h3>
+            <p className="text-xs text-slate-600">All workflow events logged successfully.</p>
+            <div className="flex justify-end"><button onClick={() => setShowAlertsModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Close</button></div>
+          </div>
+        </div>
+      )}
+
+      {showCreateJobModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateJob} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900">Post Job Opening</h3>
+            <input type="text" required value={newJobForm.title} onChange={e => setNewJobForm({ ...newJobForm, title: e.target.value })} placeholder="Job Title" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
+            <textarea rows={3} required value={newJobForm.description} onChange={e => setNewJobForm({ ...newJobForm, description: e.target.value })} placeholder="Description" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
+            <input type="text" required value={newJobForm.requirements} onChange={e => setNewJobForm({ ...newJobForm, requirements: e.target.value })} placeholder="Requirements" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
+            <div className="flex justify-end space-x-3 pt-2">
+              <button type="button" onClick={() => setShowCreateJobModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+              <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Post Job</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showCreateUserModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900">Create User</h3>
+            <input type="text" required value={newUserForm.name} onChange={e => setNewUserForm({ ...newUserForm, name: e.target.value })} placeholder="Full Name" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
+            <input type="email" required value={newUserForm.email} onChange={e => setNewUserForm({ ...newUserForm, email: e.target.value })} placeholder="Email" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
+            <div className="relative">
+              <input type={showPassword ? 'text' : 'password'} required value={newUserForm.password} onChange={e => setNewUserForm({ ...newUserForm, password: e.target.value })} placeholder="Password" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900" />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3.5 text-slate-400">{showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+            </div>
+            <select value={newUserForm.role} onChange={e => setNewUserForm({ ...newUserForm, role: e.target.value })} className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900">
+              {roles.map(r => <option key={r.id} value={r.name}>{r.name}</option>)}
+            </select>
+            <div className="flex justify-end space-x-3 pt-2">
+              <button type="button" onClick={() => setShowCreateUserModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
+              <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Create User</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

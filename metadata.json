@@ -1,0 +1,7 @@
+{
+  "name": "TalentAcquisition Platform",
+  "description": "Complete Talent Acquisition & Hiring Process Flow Platform with 13-step workflow, AI resume scoring, quiz assessments, video interviews, and role-based dashboards.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

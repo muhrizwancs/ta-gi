@@ -1,0 +1,76 @@
+export type UserRole = 'SuperAdmin' | 'TalentAcquisition' | 'Management' | 'HiringDepartment' | 'HR' | 'Candidate';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  department: string;
+  isActive: boolean;
+}
+
+export interface Job {
+  id: string;
+  title: string;
+  department: string;
+  location: string;
+  type: string;
+  description: string;
+  requirements: string;
+  minAiScore: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface QuizQuestion {
+  id: string;
+  text: string;
+  options: string[];
+  correct: number;
+}
+
+export interface Quiz {
+  id: string;
+  jobId: string;
+  title: string;
+  passingScore: number;
+  questions: QuizQuestion[];
+}
+
+export interface HistoryItem {
+  step: number;
+  title: string;
+  timestamp: string;
+}
+
+export interface Application {
+  id: string;
+  jobId: string;
+  candidateId: string;
+  candidateName: string;
+  candidateEmail: string;
+  currentStep: number;
+  status: string;
+  resumeText: string;
+  aiScore: number;
+  aiFeedback: string;
+  quizScore: number | null;
+  videoUrl: string | null;
+  videoReview: any | null;
+  taInterview: any | null;
+  hiringInterview: any | null;
+  forwardToHr: boolean;
+  lmsEnrolled: boolean;
+  offerIssued: boolean;
+  offerAccepted: boolean;
+  history: HistoryItem[];
+  createdAt: string;
+}
+
+export interface LearningModule {
+  id: string;
+  title: string;
+  description: string;
+  duration: string;
+  completed: boolean;
+}
