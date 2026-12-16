@@ -26,6 +26,7 @@ import {
   OfferLetterComposerModal,
   OfferLetterViewerModal,
 } from './components/WorkflowActionModals';
+import { VideoSubmissionModal, VideoSubmitPayload } from './components/VideoSubmissionModal';
 
 export default function App() {
   const [users, setUsers] = useState<User[]>([]);
@@ -61,6 +62,7 @@ export default function App() {
   const [activeQuizApp, setActiveQuizApp] = useState<Application | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [activeVideoApp, setActiveVideoApp] = useState<Application | null>(null);
+  const [videoModalMode, setVideoModalMode] = useState<'record' | 'upload'>('record');
   const [selectedAppDetail, setSelectedAppDetail] = useState<Application | null>(null);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
   const [scheduleModalTarget, setScheduleModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
@@ -456,22 +458,22 @@ export default function App() {
     }
   };
 
-  const submitVideo = async (app: Application) => {
-    try {
-      const res = await fetch(`/api/applications/${app.id}/workflow`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'submit_video', payload: { videoUrl: 'webcam_recorded_interview_45s.webm', durationSec: 35 } })
-      });
-      const updated = await res.json();
-      setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
-      setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
-      setActiveVideoApp(null);
-      fetchNotifications(currentUser);
-      showToast('Step 6 Video Interview submitted! Awaiting Step 7 TA Review.');
-    } catch (e) {
-      console.error('Submit video error:', e);
+  const submitVideo = async (app: Application, payload: VideoSubmitPayload) => {
+    const res = await fetch(`/api/applications/${app.id}/workflow`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'submit_video', payload })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Failed to submit video' }));
+      throw new Error(err.error || 'Failed to submit video');
     }
+    const updated = await res.json();
+    setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
+    setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
+    setActiveVideoApp(null);
+    fetchNotifications(currentUser);
+    showToast('Step 6 Video Interview submitted! Awaiting Step 7 TA Review.');
   };
 
   const performWorkflowAction = async (appId: string, action: string, payload: any): Promise<Application | null> => {
@@ -1321,7 +1323,10 @@ export default function App() {
                       setQuizAnswers({});
                       setActiveQuizApp(selectedAppDetail);
                     }}
-                    onStartVideo={() => setActiveVideoApp(selectedAppDetail)}
+                    onStartVideo={(mode) => {
+                      setVideoModalMode(mode || 'record');
+                      setActiveVideoApp(selectedAppDetail);
+                    }}
                     onManualAtsDecision={async (proceed, reason) => {
                       await performWorkflowAction(selectedAppDetail.id, 'manual_ats_decision', { proceed, reason });
                     }}
@@ -2353,11 +2358,24 @@ export default function App() {
                     onClick={() => {
                       const appTarget = activeQuizApp;
                       setActiveQuizApp(null);
+                      setVideoModalMode('record');
                       setActiveVideoApp(appTarget);
                     }}
-                    className="bg-indigo-600 text-white px-5 py-2 rounded-xl text-sm font-semibold"
+                    className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-semibold"
                   >
-                    Record Video
+                    Record Live Video
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const appTarget = activeQuizApp;
+                      setActiveQuizApp(null);
+                      setVideoModalMode('upload');
+                      setActiveVideoApp(appTarget);
+                    }}
+                    className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-semibold"
+                  >
+                    Upload Video
                   </button>
                 </div>
               </div>
@@ -2405,18 +2423,13 @@ export default function App() {
       })()}
 
       {activeVideoApp && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-center">
-            <h3 className="text-xl font-bold text-slate-900">Record Video Interview</h3>
-            <div className="bg-slate-50 border border-slate-200 h-48 rounded-xl flex items-center justify-center">
-              <Video className="w-12 h-12 text-indigo-600 animate-pulse" />
-            </div>
-            <div className="flex justify-end space-x-3 pt-2">
-              <button onClick={() => setActiveVideoApp(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
-              <button onClick={() => submitVideo(activeVideoApp)} className="bg-indigo-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Submit Video</button>
-            </div>
-          </div>
-        </div>
+        <VideoSubmissionModal
+          app={activeVideoApp}
+          jobTitle={jobs.find((j) => j.id === activeVideoApp.jobId)?.title}
+          initialMode={videoModalMode}
+          onClose={() => setActiveVideoApp(null)}
+          onSubmit={(payload) => submitVideo(activeVideoApp, payload)}
+        />
       )}
 
       {scheduleModalTarget && (

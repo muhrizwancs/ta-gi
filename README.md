@@ -1,11 +1,12 @@
-# Talent Acquisition Platform (.NET 8 + SQL Server + React)
+# Talent Acquisition Platform (.NET 10 / 11 + SQL Server + React)
 
-A complete implementation of the **Talent Acquisition & Hiring Process Flow** across all 13 steps, with an **ASP.NET Core 8 Web API + Entity Framework Core + SQL Server** backend (`dotnet-backend/`) and React TypeScript frontend (`src/`).
+A complete implementation of the **Talent Acquisition & Hiring Process Flow** across all 13 steps, with an **ASP.NET Core 10 Web API + Entity Framework Core 10 + SQL Server** backend (`dotnet-backend/`, targeting `net10.0` with `LatestMajor` roll-forward for `.NET 10.0.16` and `.NET 11.0.1`) and React TypeScript frontend (`src/`).
 
 ## Run Locally in Visual Studio + SQL Server
 
 ### Prerequisites
-- [Visual Studio 2022](https://visualstudio.microsoft.com/) (with **ASP.NET and web development** workload) or [.NET 8+ SDK](https://dotnet.microsoft.com/download)
+- [Visual Studio 2022 (17.14+) / Visual Studio 2026](https://visualstudio.microsoft.com/) (with **ASP.NET and web development** workload)
+- [.NET 10 SDK (`10.0.x`) / .NET 11 SDK (`11.0.x`)](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/) (for building the React frontend)
 - SQL Server — **LocalDB** (included with Visual Studio), SQL Server Express, or SQL Server in Docker
 

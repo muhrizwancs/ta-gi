@@ -7,6 +7,7 @@ import {
   Play,
   RefreshCw,
   ShieldAlert,
+  Upload,
   Video,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { hasPermission } from '../utils/rbac';
 import { evaluateResumeAgainstJob } from '../utils/ats';
 import { buildApplicationStepProgress, isAtsQualified } from '../utils/workflow';
 import { formatShortDate, getApplicationStageBadge } from '../utils/datatable';
+import { isPlayableVideoUrl } from '../utils/video';
 
 interface ApplicationProgressViewProps {
   application: Application;
@@ -24,7 +26,7 @@ interface ApplicationProgressViewProps {
   roles: RoleDefinition[];
   onBack: () => void;
   onStartQuiz: () => void;
-  onStartVideo: () => void;
+  onStartVideo: (mode?: 'record' | 'upload') => void;
   onManualAtsDecision: (proceed: boolean, reason: string) => Promise<void>;
   onTaReview: (approved: boolean, notes: string) => Promise<void>;
   onOpenScheduleInterview: (stage: 'TA' | 'HiringDepartment') => void;
@@ -336,21 +338,31 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               {readyForVideo && (
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Next Step: Record Video Submission</div>
+                    <div className="text-sm font-bold text-slate-900">Next Step: Video Submission (Step 6)</div>
                     <p className="text-xs text-slate-600 mt-0.5">
                       {application.status === 'QuizPassed'
-                        ? `You passed the online quiz (${application.quizScore}%). Record your 30–60s video introduction to proceed.`
-                        : 'No online quiz is assigned for this role. Record your 30–60s video introduction to proceed directly to Step 6.'}
+                        ? `You passed the online quiz (${application.quizScore}%). Record a live video or upload a pre-recorded introduction.`
+                        : 'No online quiz is assigned for this role. Record a live video or upload a pre-recorded introduction to proceed.'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onStartVideo}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center space-x-1.5"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Record Video</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onStartVideo('record')}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center space-x-1.5"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Record Live Video</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartVideo('upload')}
+                      className="bg-white hover:bg-slate-50 text-blue-700 border border-blue-300 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center space-x-1.5"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Video File</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -576,18 +588,36 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
 
           {/* 4. Video Card */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-slate-900">
-                Video {application.videoDurationSec ? `(${application.videoDurationSec} s)` : ''}
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-slate-900">
+                  Video {application.videoDurationSec ? `(${application.videoDurationSec} s)` : ''}
+                </h3>
+                {application.videoSubmissionMode && (
+                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-700">
+                    {application.videoSubmissionMode === 'upload' ? 'Uploaded File' : 'Live Recording'}
+                  </span>
+                )}
+              </div>
               {isCandidate && readyForVideo && (
-                <button
-                  type="button"
-                  onClick={onStartVideo}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                >
-                  Record Video
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onStartVideo('record')}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    <span>Live Record</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStartVideo('upload')}
+                    className="bg-white hover:bg-slate-50 text-blue-700 border border-blue-300 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Video</span>
+                  </button>
+                </div>
               )}
             </div>
 
@@ -597,11 +627,25 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
 
             {application.videoUrl ? (
               <div className="space-y-3">
-                <div className="bg-slate-900 text-slate-200 rounded-lg h-44 flex flex-col items-center justify-center space-y-2 border border-slate-800">
-                  <Video className="w-8 h-8 text-slate-400" />
-                  <div className="text-xs font-medium">{application.videoUrl}</div>
-                  <div className="text-[11px] text-slate-400">Recorded candidate introduction</div>
-                </div>
+                {isPlayableVideoUrl(application.videoUrl) ? (
+                  <div className="space-y-1.5">
+                    <video
+                      controls
+                      preload="metadata"
+                      src={application.videoUrl}
+                      className="w-full max-h-72 rounded-lg bg-black border border-slate-800"
+                    />
+                    {application.videoFileName && (
+                      <div className="text-xs text-slate-500">{application.videoFileName}</div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-slate-900 text-slate-200 rounded-lg h-44 flex flex-col items-center justify-center space-y-2 border border-slate-800">
+                    <Video className="w-8 h-8 text-slate-400" />
+                    <div className="text-xs font-medium">{application.videoFileName || application.videoUrl}</div>
+                    <div className="text-[11px] text-slate-400">Submitted candidate introduction</div>
+                  </div>
+                )}
 
                 {application.videoReview ? (
                   <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg px-3.5 py-2.5 text-xs">

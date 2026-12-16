@@ -11,6 +11,14 @@ public static class DbSeeder
     {
         await db.Database.EnsureCreatedAsync();
 
+        // Ensure new Video metadata/blob columns exist on databases created before this update
+        await db.Database.ExecuteSqlRawAsync(@"
+            IF COL_LENGTH('Applications', 'VideoFileName') IS NULL ALTER TABLE Applications ADD VideoFileName nvarchar(max) NULL;
+            IF COL_LENGTH('Applications', 'VideoMimeType') IS NULL ALTER TABLE Applications ADD VideoMimeType nvarchar(max) NULL;
+            IF COL_LENGTH('Applications', 'VideoSubmissionMode') IS NULL ALTER TABLE Applications ADD VideoSubmissionMode nvarchar(max) NULL;
+            IF COL_LENGTH('Applications', 'VideoDataBase64') IS NULL ALTER TABLE Applications ADD VideoDataBase64 nvarchar(max) NULL;
+        ");
+
         if (!await db.AiConfigs.AnyAsync())
         {
             db.AiConfigs.Add(new AiConfigEntity

@@ -21,10 +21,14 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '85mb' }));
 
 // Persistent SQL-style JSON Database File Storage
 const DB_FILE = path.join(__dirname, 'sql_database.json');
+const VIDEOS_DIR = path.join(__dirname, 'uploads_videos');
+if (!fs.existsSync(VIDEOS_DIR)) {
+  fs.mkdirSync(VIDEOS_DIR, { recursive: true });
+}
 
 interface DatabaseSchema {
   aiConfig: any;
@@ -856,6 +860,43 @@ app.get('/api/applications/:id/cv', (req, res) => {
   return res.send(appItem.resumeText || 'No CV content recorded.');
 });
 
+app.get('/api/applications/:id/video', (req, res) => {
+  db = loadDb();
+  const appItem = db.applications.find(a => a.id === req.params.id);
+  if (!appItem) return res.status(404).json({ error: 'Application not found' });
+
+  const diskPath = appItem.videoStorageFile ? path.join(VIDEOS_DIR, path.basename(appItem.videoStorageFile)) : '';
+  if (!diskPath || !fs.existsSync(diskPath)) {
+    return res.status(404).json({ error: 'Video file not found' });
+  }
+
+  const stat = fs.statSync(diskPath);
+  const fileSize = stat.size;
+  const contentType = appItem.videoMimeType || 'video/webm';
+  const range = req.headers.range;
+
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunkSize,
+      'Content-Type': contentType,
+    });
+    fs.createReadStream(diskPath, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': fileSize,
+      'Accept-Ranges': 'bytes',
+      'Content-Type': contentType,
+    });
+    fs.createReadStream(diskPath).pipe(res);
+  }
+});
+
 app.post('/api/applications/:id/recalculate-ats', (req, res) => {
   db = loadDb();
   const appItem = db.applications.find(a => a.id === req.params.id);
@@ -993,25 +1034,45 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       ));
       break;
 
-    case 'submit_video':
-      appItem.videoUrl = payload.videoUrl || 'recorded_video_session.webm';
+    case 'submit_video': {
+      const mode = payload.videoSubmissionMode === 'upload' ? 'upload' : 'record';
+      const rawData = typeof payload.videoDataBase64 === 'string' ? payload.videoDataBase64 : '';
+      if (rawData) {
+        const cleanBase64 = rawData.includes(',') ? rawData.split(',')[1] : rawData;
+        const buffer = Buffer.from(cleanBase64, 'base64');
+        const ext = (payload.videoFileName && path.extname(String(payload.videoFileName))) || (mode === 'upload' ? '.mp4' : '.webm');
+        const safeFileName = `${appItem.id.replace(/[^a-z0-9_-]/gi, '_')}_${Date.now()}${ext}`;
+        fs.writeFileSync(path.join(VIDEOS_DIR, safeFileName), buffer);
+        appItem.videoStorageFile = safeFileName;
+        appItem.videoFileName = payload.videoFileName || safeFileName;
+        appItem.videoMimeType = payload.videoMimeType || (mode === 'upload' ? 'video/mp4' : 'video/webm');
+        appItem.videoSubmissionMode = mode;
+        appItem.videoUrl = `/api/applications/${appItem.id}/video?t=${Date.now()}`;
+      } else {
+        appItem.videoFileName = payload.videoFileName || null;
+        appItem.videoMimeType = payload.videoMimeType || null;
+        appItem.videoSubmissionMode = mode;
+        appItem.videoUrl = payload.videoUrl || 'recorded_video_session.webm';
+      }
       appItem.videoDurationSec = Number(payload.durationSec) || 35;
       appItem.currentStep = 6;
       appItem.status = 'VideoSubmitted';
+      const modeLabel = mode === 'upload' ? 'uploaded file' : 'live recording';
       appItem.history.push({
         step: 6,
         stage: 'TA review',
         actor: appItem.candidateName,
-        title: `Video submitted (${appItem.videoDurationSec}s).`,
+        title: `Video submitted via ${modeLabel} (${appItem.videoDurationSec}s).`,
         timestamp: now
       });
       db.notifications.push(buildNotification(
         appItem.candidateId,
         'Step 6 Video Interview Submitted',
-        `Your video interview for "${jobTitle}" has been submitted and is now awaiting Step 7: TA Review.`,
+        `Your video interview for "${jobTitle}" (${modeLabel}) has been submitted and is now awaiting Step 7: TA Review.`,
         'info'
       ));
       break;
+    }
 
     case 'ta_review':
       appItem.currentStep = 7;

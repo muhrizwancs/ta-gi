@@ -9,6 +9,11 @@ using TalentAcquisition.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 104_857_600; // 100 MB for CV and Video uploads
+});
+
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -115,7 +120,7 @@ static int? GetInt(JsonElement el, string prop)
 app.MapGet("/api/health", () => Results.Ok(new
 {
     status = "healthy",
-    database = "SQL Server (ASP.NET Core + EF Core)",
+    database = "SQL Server (ASP.NET Core 10 + EF Core 10)",
     timestamp = DateTime.UtcNow.ToString("O")
 }));
 
@@ -750,6 +755,22 @@ app.MapGet("/api/applications/{id}/cv", async (string id, AppDbContext db) =>
     return Results.File(fallbackBytes, "text/plain; charset=utf-8", safeName);
 });
 
+app.MapGet("/api/applications/{id}/video", async (string id, AppDbContext db) =>
+{
+    var appItem = await db.Applications.FindAsync(id);
+    if (appItem == null || string.IsNullOrWhiteSpace(appItem.VideoDataBase64))
+    {
+        return Results.NotFound(new { error = "Recorded or uploaded video not found" });
+    }
+
+    var cleanBase64 = appItem.VideoDataBase64.Contains(',')
+        ? appItem.VideoDataBase64.Split(',', 2)[1]
+        : appItem.VideoDataBase64;
+    var buffer = Convert.FromBase64String(cleanBase64);
+    var contentType = string.IsNullOrWhiteSpace(appItem.VideoMimeType) ? "video/webm" : appItem.VideoMimeType;
+    return Results.File(buffer, contentType, enableRangeProcessing: true);
+});
+
 app.MapPost("/api/applications/{id}/override-score", async (string id, OverrideScoreRequest req, AppDbContext db, AtsEvaluatorService ats) =>
 {
     var appItem = await db.Applications.FindAsync(id);
@@ -986,22 +1007,43 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
 
         case "submit_video":
         {
-            appItem.VideoUrl = GetStr(payload, "videoUrl") ?? "recorded_video_session.webm";
+            var videoData = GetStr(payload, "videoDataBase64");
+            var videoFileName = GetStr(payload, "videoFileName");
+            var videoMimeType = GetStr(payload, "videoMimeType");
+            var mode = GetStr(payload, "videoSubmissionMode") ?? "record";
+            if (!string.IsNullOrWhiteSpace(videoData))
+            {
+                appItem.VideoDataBase64 = videoData;
+                appItem.VideoMimeType = string.IsNullOrWhiteSpace(videoMimeType) ? "video/webm" : videoMimeType;
+                appItem.VideoFileName = string.IsNullOrWhiteSpace(videoFileName)
+                    ? (mode == "upload" ? "uploaded_video.mp4" : "live_recorded_video.webm")
+                    : videoFileName;
+                appItem.VideoSubmissionMode = mode;
+                appItem.VideoUrl = $"/api/applications/{appItem.Id}/video?t={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+            }
+            else
+            {
+                appItem.VideoFileName = videoFileName;
+                appItem.VideoMimeType = videoMimeType;
+                appItem.VideoSubmissionMode = mode;
+                appItem.VideoUrl = GetStr(payload, "videoUrl") ?? "recorded_video_session.webm";
+            }
             appItem.VideoDurationSec = GetInt(payload, "durationSec") ?? 35;
             appItem.CurrentStep = 6;
             appItem.Status = "VideoSubmitted";
+            var modeLabel = mode == "upload" ? "uploaded file" : "live recording";
             history.Add(new HistoryItem
             {
                 Step = 6,
                 Stage = "TA review",
                 Actor = appItem.CandidateName,
-                Title = $"Video submitted ({appItem.VideoDurationSec}s).",
+                Title = $"Video submitted via {modeLabel} ({appItem.VideoDurationSec}s).",
                 Timestamp = now
             });
             db.Notifications.Add(ats.BuildNotification(
                 appItem.CandidateId,
                 "Step 6 Video Interview Submitted",
-                $"Your video interview for \"{jobTitle}\" has been submitted and is now awaiting Step 7: TA Review.",
+                $"Your video interview for \"{jobTitle}\" ({modeLabel}) has been submitted and is now awaiting Step 7: TA Review.",
                 "info"
             ));
             break;

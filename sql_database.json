@@ -242,6 +242,98 @@
         }
       ],
       "createdAt": "2026-12-14T17:13:08.172Z"
+    },
+    {
+      "id": "app-1797451090686",
+      "jobId": "job-2",
+      "candidateId": "6",
+      "candidateName": "Alex Candidate",
+      "candidateEmail": "demo.candidate@talentacquisition.local",
+      "currentStep": 6,
+      "status": "VideoSubmitted",
+      "resumeText": "Product Manager with 6 years experience in AI/ML SaaS platforms, Agile product strategy, roadmap execution, and cross-functional engineering leadership.",
+      "cvFileName": null,
+      "cvFileBase64": null,
+      "aiScore": 81,
+      "aiFeedback": "Matched 5 of 6 required skills; job keyword coverage 67%. (Gemini)",
+      "aiBreakdown": {
+        "skillsPct": 83,
+        "experiencePct": 83,
+        "educationPct": 90,
+        "relevancePct": 67,
+        "matchedSkills": [
+          "product",
+          "manager",
+          "ai",
+          "platform",
+          "ml"
+        ],
+        "missingSkills": [
+          "management"
+        ],
+        "totalRequired": 6
+      },
+      "quizScore": null,
+      "videoUrl": "/api/applications/app-1797451090686/video?t=1797451178426",
+      "videoDurationSec": 30,
+      "videoReview": null,
+      "taInterview": null,
+      "hiringInterview": null,
+      "finalApproval": null,
+      "forwardToHr": false,
+      "lmsEnrolled": false,
+      "offerIssued": false,
+      "offerAccepted": false,
+      "internalNotes": [],
+      "history": [
+        {
+          "step": 1,
+          "stage": "Job opening posted",
+          "actor": "System",
+          "title": "Job opening posted",
+          "timestamp": "2026-12-16T19:58:10.686Z"
+        },
+        {
+          "step": 2,
+          "stage": "Applied",
+          "actor": "Alex Candidate",
+          "title": "Applied & registered",
+          "timestamp": "2026-12-16T19:58:10.686Z"
+        },
+        {
+          "step": 3,
+          "stage": "Resume uploaded",
+          "actor": "Alex Candidate",
+          "title": "CV Uploaded securely",
+          "timestamp": "2026-12-16T19:58:10.686Z"
+        },
+        {
+          "step": 4,
+          "stage": "AI evaluation",
+          "actor": "System",
+          "title": "AI Resume Evaluation Passed [Gemini] (81% >= 65%)",
+          "timestamp": "2026-12-16T19:58:10.686Z"
+        },
+        {
+          "step": 5,
+          "stage": "Video submission",
+          "actor": "System",
+          "title": "No online quiz assigned for this role — moved forward directly to Step 6 Video Submission.",
+          "timestamp": "2026-12-16T19:58:10.686Z"
+        },
+        {
+          "step": 6,
+          "stage": "TA review",
+          "actor": "Alex Candidate",
+          "title": "Video submitted via uploaded file (30s).",
+          "timestamp": "2026-12-16T19:59:38.426Z"
+        }
+      ],
+      "createdAt": "2026-12-16T19:58:10.686Z",
+      "videoStorageFile": "app-1797451090686_1797451178426.webm",
+      "videoFileName": "sample_intro.webm",
+      "videoMimeType": "video/webm",
+      "videoSubmissionMode": "upload"
     }
   ],
   "learningModules": [
@@ -267,5 +359,24 @@
       "completed": false
     }
   ],
-  "notifications": []
+  "notifications": [
+    {
+      "id": "notif-1797451090686-1873",
+      "userId": "6",
+      "title": "ATS Screening Passed!",
+      "message": "Congratulations! Your CV for \"Product Manager - AI Platform\" scored 81% (min 65%). No quiz is assigned — proceed directly to Step 6: Video Submission.",
+      "type": "success",
+      "read": false,
+      "createdAt": "2026-12-16T19:58:10.686Z"
+    },
+    {
+      "id": "notif-1797451178426-5846",
+      "userId": "6",
+      "title": "Step 6 Video Interview Submitted",
+      "message": "Your video interview for \"Product Manager - AI Platform\" (uploaded file) has been submitted and is now awaiting Step 7: TA Review.",
+      "type": "info",
+      "read": false,
+      "createdAt": "2026-12-16T19:59:38.426Z"
+    }
+  ]
 }

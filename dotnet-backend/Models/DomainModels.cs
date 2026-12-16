@@ -190,8 +190,13 @@ public class ApplicationEntity
     public string AiFeedback { get; set; } = string.Empty;
     public AtsBreakdown? AiBreakdown { get; set; }
     public double? QuizScore { get; set; }
-    public string? VideoUrl { get; set; }
+  public string? VideoUrl { get; set; }
     public int? VideoDurationSec { get; set; }
+    public string? VideoFileName { get; set; }
+    public string? VideoMimeType { get; set; }
+    public string? VideoSubmissionMode { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? VideoDataBase64 { get; set; }
     public VideoReviewInfo? VideoReview { get; set; }
     public InterviewDetails? TaInterview { get; set; }
     public InterviewDetails? HiringInterview { get; set; }

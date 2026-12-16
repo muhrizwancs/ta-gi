@@ -133,6 +133,9 @@ export interface Application {
   quizScore: number | null;
   videoUrl: string | null;
   videoDurationSec?: number | null;
+  videoFileName?: string | null;
+  videoMimeType?: string | null;
+  videoSubmissionMode?: 'record' | 'upload' | string | null;
   videoReview: { reviewerName?: string; approved?: boolean; reviewedAt?: string } | any | null;
   taInterview: InterviewDetails | any | null;
   hiringInterview: InterviewDetails | any | null;
