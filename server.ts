@@ -14,7 +14,7 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// AI Settings State
+// AI Settings State (Configurable in UI or .env)
 let aiConfig = {
   provider: 'Gemini',
   customProviderName: '',
@@ -33,7 +33,7 @@ let roles = [
   { id: 'r6', name: 'Candidate', description: 'Applies for jobs, takes quizzes, records video.', permissions: ['take_quizzes', 'view_jobs'] }
 ];
 
-// Seeded Users (Super Admin: muhrizwan@gmail.com)
+// Seeded Users (Super Admin: muhrizwan@gmail.com / rizwan1234)
 let users = [
   { id: '1', name: 'Super Admin', email: 'muhrizwan@gmail.com', password: 'rizwan1234', role: 'SuperAdmin', department: 'Executive', isActive: true, isBlocked: false },
   { id: '2', name: 'TA Manager', email: 'demo.talentacquisition@talentacquisition.local', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition', isActive: true, isBlocked: false },
@@ -124,6 +124,42 @@ let learningModules = [
 // API Routes
 app.get('/api/health', (req, res) => {
   res.json({ status: 'healthy', timestamp: new Date().toISOString() });
+});
+
+// Authentication
+app.post('/api/auth/login', (req, res) => {
+  const { email, password } = req.body;
+  const user = users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+  if (user.isBlocked) {
+    return res.status(403).json({ error: 'Your account has been blocked by the Super Admin.' });
+  }
+  if (user.password !== password) {
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+  res.json({ success: true, user });
+});
+
+app.post('/api/auth/register', (req, res) => {
+  const { name, email, password } = req.body;
+  const existing = users.find(u => u.email.toLowerCase() === (email || '').toLowerCase());
+  if (existing) {
+    return res.status(400).json({ error: 'Email already registered' });
+  }
+  const newUser = {
+    id: Date.now().toString(),
+    name,
+    email,
+    password: password || 'rizwan1234',
+    role: 'Candidate',
+    department: 'Applicant',
+    isActive: true,
+    isBlocked: false
+  };
+  users.push(newUser);
+  res.json({ success: true, user: newUser });
 });
 
 // AI Settings
@@ -335,7 +371,6 @@ app.get('/api/applications', (req, res) => {
   res.json(result);
 });
 
-// Admin ATS / AI Score Override Endpoint
 app.post('/api/applications/:id/override-score', (req, res) => {
   const { id } = req.params;
   const { newScore, reason } = req.body;

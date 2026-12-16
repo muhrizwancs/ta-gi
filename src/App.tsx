@@ -9,7 +9,15 @@ import { User, Job, Application, LearningModule, UserRole } from './types';
 export default function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginEmail, setLoginEmail] = useState('muhrizwan@gmail.com');
+  const [loginPassword, setLoginPassword] = useState('rizwan1234');
+  const [registerName, setRegisterName] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
+  const [registerPassword, setRegisterPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [learningModules, setLearningModules] = useState<LearningModule[]>([]);
@@ -79,12 +87,50 @@ export default function App() {
       setQuizzes(qRes);
       setRoles(rRes);
       setAiConfig(aiRes);
-      if (uRes.length > 0 && !currentUser) {
-        const superAdmin = uRes.find((u: User) => u.email === 'muhrizwan@gmail.com') || uRes[0];
-        setCurrentUser(superAdmin);
-      }
     } catch (e) {
       console.error('Failed to fetch data:', e);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setCurrentUser(data.user);
+        setActiveTab('home');
+      } else {
+        setAuthError(data.error || 'Login failed');
+      }
+    } catch (e) {
+      setAuthError('Network error during login');
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: registerName, email: registerEmail, password: registerPassword })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setCurrentUser(data.user);
+        setActiveTab('home');
+      } else {
+        setAuthError(data.error || 'Registration failed');
+      }
+    } catch (e) {
+      setAuthError('Network error during registration');
     }
   };
 
@@ -355,6 +401,161 @@ export default function App() {
     '13. Onboard & Employee'
   ];
 
+  // ==================== AUTHENTICATION VIEWS (LOGIN / REGISTER) ====================
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-950 via-slate-900 to-indigo-950 flex items-center justify-center p-6 font-sans">
+        <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 space-y-6 border border-slate-100">
+          <div className="text-center space-y-2">
+            <div className="inline-flex bg-blue-600 text-white font-extrabold px-3.5 py-2 rounded-2xl text-xl shadow-lg shadow-blue-600/30">
+              TA
+            </div>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Talent Acquisition Platform</h1>
+            <p className="text-xs text-slate-500">
+              {authMode === 'login' ? 'Sign in to access your account & workflow dashboard' : 'Create a new candidate account to start applying'}
+            </p>
+          </div>
+
+          {authError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-semibold flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4" />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          {authMode === 'login' ? (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email Address</label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={e => setLoginEmail(e.target.value)}
+                  placeholder="muhrizwan@gmail.com"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={loginPassword}
+                    onChange={e => setLoginPassword(e.target.value)}
+                    placeholder="rizwan1234"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-600/30 transition-all text-sm"
+                >
+                  Sign In
+                </button>
+              </div>
+
+              <div className="text-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('register'); setAuthError(''); }}
+                  className="text-xs text-blue-600 hover:underline font-semibold"
+                >
+                  Don't have an account? Register as Candidate
+                </button>
+              </div>
+
+              <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-[11px] text-blue-900 space-y-1">
+                <div className="font-bold">🔑 Default Super Admin Credentials:</div>
+                <div>Email: <code className="font-mono bg-white px-1 py-0.5 rounded">muhrizwan@gmail.com</code></div>
+                <div>Password: <code className="font-mono bg-white px-1 py-0.5 rounded">rizwan1234</code></div>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={registerName}
+                  onChange={e => setRegisterName(e.target.value)}
+                  placeholder="Alex Candidate"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email Address</label>
+                <input
+                  type="email"
+                  required
+                  value={registerEmail}
+                  onChange={e => setRegisterEmail(e.target.value)}
+                  placeholder="candidate@example.com"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={registerPassword}
+                    onChange={e => setRegisterPassword(e.target.value)}
+                    placeholder="Create password"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900 focus:outline-none focus:border-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-600/30 transition-all text-sm"
+                >
+                  Create Candidate Account
+                </button>
+              </div>
+
+              <div className="text-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('login'); setAuthError(''); }}
+                  className="text-xs text-blue-600 hover:underline font-semibold"
+                >
+                  Already have an account? Sign In
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== MAIN APPLICATION VIEW ====================
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans relative">
       {/* Top Navbar */}
@@ -391,33 +592,19 @@ export default function App() {
             )}
           </button>
 
-          <div className="hidden md:flex items-center space-x-2 text-sm text-slate-200">
-            <select 
-              value={currentUser?.id || ''} 
-              onChange={e => {
-                const found = users.find(u => u.id === e.target.value);
-                if (found) setCurrentUser(found);
-              }}
-              className="bg-blue-800 text-white text-xs px-2.5 py-1.5 rounded-lg border border-blue-700 cursor-pointer focus:outline-none"
-            >
-              {users.map(u => (
-                <option key={u.id} value={u.id} className="bg-slate-900 text-white">
-                  {u.name} ({u.role}) {u.email === 'muhrizwan@gmail.com' ? '👑 Super Admin' : ''}
-                </option>
-              ))}
-            </select>
+          <div className="hidden md:flex items-center space-x-2 text-sm text-slate-200 bg-blue-800/60 px-3 py-1 rounded-xl border border-blue-700">
+            <span className="font-semibold">{currentUser.name}</span>
+            <span className="text-xs bg-blue-950 px-2 py-0.5 rounded text-blue-300">{currentUser.role}</span>
           </div>
 
           <button
             onClick={() => {
-              alert('Signed out successfully.');
-              const candidate = users.find(u => u.role === 'Candidate') || users[0];
-              setCurrentUser(candidate);
-              setActiveTab('home');
+              setCurrentUser(null); // Sign out redirects to login page
             }}
-            className="bg-white hover:bg-slate-100 text-blue-950 font-semibold px-4 py-1.5 rounded-lg text-xs shadow transition-all"
+            className="bg-white hover:bg-slate-100 text-blue-950 font-semibold px-4 py-1.5 rounded-lg text-xs shadow transition-all flex items-center space-x-1"
           >
-            Sign out
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out</span>
           </button>
         </div>
       </header>
@@ -530,7 +717,7 @@ export default function App() {
                     </div>
                     <h3 className="text-lg font-bold text-slate-800">Super Admin Control</h3>
                     <p className="text-slate-600 text-sm">
-                      Sign in as <strong>muhrizwan@gmail.com</strong> for full administrative privileges.
+                      Signed in as <strong>muhrizwan@gmail.com</strong> with full administrative privileges.
                     </p>
                   </div>
                 </div>
@@ -1477,27 +1664,6 @@ export default function App() {
             <div className="flex justify-end space-x-3 pt-2">
               <button type="button" onClick={() => setShowCreateJobModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
               <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Post Job</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showCreateUserModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-xl font-bold text-slate-900">Create User</h3>
-            <input type="text" required value={newUserForm.name} onChange={e => setNewUserForm({ ...newUserForm, name: e.target.value })} placeholder="Full Name" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
-            <input type="email" required value={newUserForm.email} onChange={e => setNewUserForm({ ...newUserForm, email: e.target.value })} placeholder="Email" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
-            <div className="relative">
-              <input type={showPassword ? 'text' : 'password'} required value={newUserForm.password} onChange={e => setNewUserForm({ ...newUserForm, password: e.target.value })} placeholder="Password" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900" />
-              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3.5 text-slate-400">{showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
-            </div>
-            <select value={newUserForm.role} onChange={e => setNewUserForm({ ...newUserForm, role: e.target.value })} className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900">
-              {roles.map(r => <option key={r.id} value={r.name}>{r.name}</option>)}
-            </select>
-            <div className="flex justify-end space-x-3 pt-2">
-              <button type="button" onClick={() => setShowCreateUserModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
-              <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Create User</button>
             </div>
           </form>
         </div>
