@@ -628,17 +628,30 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             {application.videoUrl ? (
               <div className="space-y-3">
                 {isPlayableVideoUrl(application.videoUrl) ? (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <video
                       controls
                       preload="metadata"
                       src={application.videoUrl}
                       className="w-full max-h-72 rounded-lg bg-black border border-slate-800"
                     />
-                    {application.videoFileName && (
-                      <div className="text-xs text-slate-500">{application.videoFileName}</div>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {application.videoFileName ? (
+                        <div className="text-xs text-slate-500 font-medium">{application.videoFileName}</div>
+                      ) : (
+                        <div className="text-xs text-slate-500 font-medium">Interview Video</div>
+                      )}
+                      <a
+                        href={application.videoUrl}
+                        download={application.videoFileName || "candidate_interview.webm"}
+                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ml-auto"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download Video File</span>
+                      </a>
+                    </div>
                   </div>
+
                 ) : (
                   <div className="bg-slate-900 text-slate-200 rounded-lg h-44 flex flex-col items-center justify-center space-y-2 border border-slate-800">
                     <Video className="w-8 h-8 text-slate-400" />

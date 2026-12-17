@@ -64,6 +64,15 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [activeQuizApp, setActiveQuizApp] = useState<Application | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [shuffledQuizData, setShuffledQuizData] = useState<{ questions: any[]; timerSec: number } | null>(null);
+  const [currentQuizQuestionIndex, setCurrentQuizQuestionIndex] = useState(0);
+  const [quizTimeRemaining, setQuizTimeRemaining] = useState(900); // 15 mins
+
+  const formatQuizTime = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
   const [activeVideoApp, setActiveVideoApp] = useState<Application | null>(null);
   const [videoModalMode, setVideoModalMode] = useState<'record' | 'upload'>('record');
   const [selectedAppDetail, setSelectedAppDetail] = useState<Application | null>(null);
@@ -150,6 +159,59 @@ export default function App() {
       localStorage.setItem('ta_active_tab', activeTab);
     }
   }, [activeTab, currentUser]);
+
+  useEffect(() => {
+    if (activeQuizApp) {
+      const matchedJob = jobs.find(j => j.id === activeQuizApp.jobId);
+      const matchedQuiz = findQuizForJob(matchedJob, quizzes);
+      if (matchedQuiz && matchedQuiz.questions) {
+        const cloned = JSON.parse(JSON.stringify(matchedQuiz.questions));
+        const shuffledQ = cloned.map((q: any) => {
+          const indexedOpts = q.options.map((opt: string, idx: number) => ({ opt, isCorrect: idx === q.correct }));
+          for (let i = indexedOpts.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [indexedOpts[i], indexedOpts[j]] = [indexedOpts[j], indexedOpts[i]];
+          }
+          const newCorrectIdx = indexedOpts.findIndex((x: any) => x.isCorrect);
+          return {
+            ...q,
+            options: indexedOpts.map((x: any) => x.opt),
+            correct: newCorrectIdx >= 0 ? newCorrectIdx : 0
+          };
+        });
+        for (let i = shuffledQ.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffledQ[i], shuffledQ[j]] = [shuffledQ[j], shuffledQ[i]];
+        }
+        setShuffledQuizData({ questions: shuffledQ, timerSec: 900 });
+        setQuizTimeRemaining(900);
+        setCurrentQuizQuestionIndex(0);
+        setQuizAnswers({});
+      }
+    } else {
+      setShuffledQuizData(null);
+    }
+  }, [activeQuizApp]);
+
+  useEffect(() => {
+    if (!activeQuizApp || !shuffledQuizData) return;
+    const interval = setInterval(() => {
+      setQuizTimeRemaining(prev => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (shuffledQuizData && activeQuizApp) {
+            const result = calculateQuizScore(shuffledQuizData.questions, quizAnswers);
+            submitQuiz(activeQuizApp, result.passed, result.score);
+            showToast('Quiz time expired! Automatically submitting answers.', 'error');
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeQuizApp, shuffledQuizData, quizAnswers]);
+
 
   const fetchNotifications = async (userObj: User | null) => {
     if (!userObj || isSuperAdmin(userObj)) {
@@ -2540,40 +2602,126 @@ export default function App() {
             </div>
           );
         }
-        const quizQuestions = matchedQuiz.questions || [];
+        const quizQuestions = shuffledQuizData?.questions || matchedQuiz.questions || [];
+        const currentQ = quizQuestions[currentQuizQuestionIndex] || quizQuestions[0];
+        const totalQ = quizQuestions.length;
+
         return (
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6 max-h-[85vh] overflow-y-auto">
-              <h3 className="text-xl font-bold text-slate-900">{matchedQuiz.title}</h3>
-              <div className="space-y-4">
-                {quizQuestions.map((item: any, idx: number) => (
-                  <div key={item.id || idx} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                    <p className="text-sm font-bold text-slate-800">{idx + 1}. {item.text}</p>
-                    {item.options.map((opt: string, oIdx: number) => (
-                      <label key={oIdx} className="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+              {/* Quiz Header & Timer */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">{matchedQuiz.title}</h3>
+                  <p className="text-xs text-slate-500">Shuffled assessment test (Passing mark: {matchedQuiz.passingScore || 70}%)</p>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span>Time Left: {formatQuizTime(quizTimeRemaining)}</span>
+                </div>
+              </div>
+
+              {/* Question Navigator Container */}
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                <div className="text-xs font-bold text-slate-700 uppercase tracking-wide">Question Navigator</div>
+                <div className="flex flex-wrap gap-2">
+                  {quizQuestions.map((_: any, idx: number) => {
+                    const isAnswered = quizAnswers[idx] !== undefined;
+                    const isCurrent = currentQuizQuestionIndex === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setCurrentQuizQuestionIndex(idx)}
+                        className={`w-9 h-9 rounded-xl text-xs font-bold transition flex items-center justify-center ${
+                          isCurrent
+                            ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300'
+                            : isAnswered
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold'
+                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Active Question Card */}
+              {currentQ && (
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+                  <div className="flex items-center justify-between text-xs font-bold text-blue-700 uppercase">
+                    <span>Question {currentQuizQuestionIndex + 1} of {totalQ}</span>
+                    <span className="text-slate-400 font-normal">Multiple Choice</span>
+                  </div>
+
+                  <p className="text-base font-bold text-slate-900 leading-snug">{currentQ.text}</p>
+
+                  <div className="space-y-2 pt-2">
+                    {currentQ.options.map((opt: string, oIdx: number) => (
+                      <label
+                        key={oIdx}
+                        className={`flex items-center space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                          quizAnswers[currentQuizQuestionIndex] === oIdx
+                            ? 'bg-blue-50/70 border-blue-500 text-blue-950 font-semibold'
+                            : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200 text-slate-800'
+                        }`}
+                      >
                         <input
                           type="radio"
-                          name={`q_${idx}`}
-                          checked={quizAnswers[idx] === oIdx}
-                          onChange={() => setQuizAnswers({ ...quizAnswers, [idx]: oIdx })}
+                          name={`q_${currentQuizQuestionIndex}`}
+                          checked={quizAnswers[currentQuizQuestionIndex] === oIdx}
+                          onChange={() => setQuizAnswers({ ...quizAnswers, [currentQuizQuestionIndex]: oIdx })}
+                          className="text-blue-600 w-4 h-4"
                         />
-                        <span>{opt}</span>
+                        <span className="text-sm">{opt}</span>
                       </label>
                     ))}
                   </div>
-                ))}
-              </div>
-              <div className="flex justify-end space-x-3 pt-2">
-                <button onClick={() => setActiveQuizApp(null)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
-                <button
-                  onClick={() => {
-                    const result = calculateQuizScore(quizQuestions, quizAnswers);
-                    submitQuiz(activeQuizApp, result.passed, result.score);
-                  }}
-                  className="bg-emerald-600 text-white px-6 py-2 rounded-xl text-sm font-semibold"
-                >
-                  Submit Answers
-                </button>
+                </div>
+              )}
+
+              {/* Navigation & Submit Footer */}
+              <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentQuizQuestionIndex === 0}
+                    onClick={() => setCurrentQuizQuestionIndex(prev => Math.max(0, prev - 1))}
+                    className="bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentQuizQuestionIndex === totalQ - 1}
+                    onClick={() => setCurrentQuizQuestionIndex(prev => Math.min(totalQ - 1, prev + 1))}
+                    className="bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+                  >
+                    Next
+                  </button>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuizApp(null)}
+                    className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const result = calculateQuizScore(quizQuestions, quizAnswers);
+                      submitQuiz(activeQuizApp, result.passed, result.score);
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-xl text-xs font-semibold shadow"
+                  >
+                    Submit Answers ({Object.keys(quizAnswers).length}/{totalQ} answered)
+                  </button>
+                </div>
               </div>
             </div>
           </div>
