@@ -90,7 +90,7 @@ public static class DbSeeder
         if (!await db.Users.AnyAsync())
         {
             db.Users.AddRange(
-                new UserEntity { Id = "1", Name = "Super Admin", Email = SuperAdminEmail, Password = "rizwan1234", Role = "SuperAdmin", Department = "Executive", IsActive = true, IsBlocked = false },
+                new UserEntity { Id = "1", Name = "Mohammad Rizwan", Email = SuperAdminEmail, Password = "rizwan1234", Role = "SuperAdmin", Department = "Executive", IsActive = true, IsBlocked = false },
                 new UserEntity { Id = "2", Name = "TA Manager", Email = "demo.talentacquisition@talentacquisition.local", Password = "rizwan1234", Role = "TalentAcquisition", Department = "Talent Acquisition", IsActive = true, IsBlocked = false },
                 new UserEntity { Id = "3", Name = "Executive Director", Email = "demo.management@talentacquisition.local", Password = "rizwan1234", Role = "Management", Department = "Executive", IsActive = true, IsBlocked = false },
                 new UserEntity { Id = "4", Name = "Lead Engineer", Email = "demo.hiringdepartment@talentacquisition.local", Password = "rizwan1234", Role = "HiringDepartment", Department = "Engineering", IsActive = true, IsBlocked = false },

@@ -58,7 +58,7 @@ const defaultDb: DatabaseSchema = {
     { id: 'r6', name: 'Candidate', description: 'Applies for jobs, takes quizzes, records video.', permissions: ['take_quizzes', 'view_jobs'] }
   ],
   users: [
-    { id: '1', name: 'Super Admin', email: 'muhrizwan@gmail.com', password: 'rizwan1234', role: 'SuperAdmin', department: 'Executive', isActive: true, isBlocked: false },
+    { id: '1', name: 'Mohammad Rizwan', email: 'muhrizwan@gmail.com', password: 'rizwan1234', role: 'SuperAdmin', department: 'Executive', isActive: true, isBlocked: false },
     { id: '2', name: 'TA Manager', email: 'demo.talentacquisition@talentacquisition.local', password: 'rizwan1234', role: 'TalentAcquisition', department: 'Talent Acquisition', isActive: true, isBlocked: false },
     { id: '3', name: 'Executive Director', email: 'demo.management@talentacquisition.local', password: 'rizwan1234', role: 'Management', department: 'Executive', isActive: true, isBlocked: false },
     { id: '4', name: 'Lead Engineer', email: 'demo.hiringdepartment@talentacquisition.local', password: 'rizwan1234', role: 'HiringDepartment', department: 'Engineering', isActive: true, isBlocked: false },

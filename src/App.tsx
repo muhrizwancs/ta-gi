@@ -1259,9 +1259,8 @@ export default function App() {
           <div className="p-4 border-t border-slate-200">
             {sidebarOpen && currentUser && (
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
-                <div className="font-bold text-slate-800 flex items-center justify-between">
-                  <span>{currentUser.name}</span>
-                  {userIsSuperAdmin && <span className="text-amber-600 font-bold">👑 Super Admin</span>}
+                <div className="font-bold text-slate-800 truncate">
+                  {currentUser.name}
                 </div>
                 <div className="text-slate-500 truncate">{currentUser.email}</div>
                 <div className="text-blue-600 font-medium">Role: {currentUser.role}</div>
@@ -1325,7 +1324,7 @@ export default function App() {
 
                   <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
                     <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center font-bold">
-                      {userIsSuperAdmin ? '👑' : '👤'}
+                      {userIsSuperAdmin ? <ShieldCheck className="w-5 h-5" /> : '👤'}
                     </div>
                     <h3 className="text-lg font-bold text-slate-800">
                       {userIsSuperAdmin ? 'Super Admin Control' : `Assigned Role: ${currentUser.role}`}
@@ -1974,9 +1973,8 @@ export default function App() {
                   sortable: true,
                   sortValue: (u) => u.name,
                   render: (u) => (
-                    <div className="font-semibold text-slate-900 flex items-center space-x-1.5">
-                      <span>{u.name}</span>
-                      {isSuperAdmin(u) && <span className="text-amber-600 font-bold text-xs">👑</span>}
+                    <div className="font-semibold text-slate-900">
+                      {u.name}
                     </div>
                   ),
                 },
