@@ -27,6 +27,8 @@ import {
   OfferLetterViewerModal,
 } from './components/WorkflowActionModals';
 import { VideoSubmissionModal, VideoSubmitPayload } from './components/VideoSubmissionModal';
+import { CandidateProfileView } from './components/CandidateProfileView';
+
 
 export default function App() {
   const [users, setUsers] = useState<User[]>([]);
@@ -54,6 +56,7 @@ export default function App() {
 
   // Modal & Chat states
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [applyMethod, setApplyMethod] = useState<'profile' | 'new'>('profile');
   const [applyResumeText, setApplyResumeText] = useState('');
   const [cvFile, setCvFile] = useState<{ name: string; base64: string } | null>(null);
   const [applyError, setApplyError] = useState('');
@@ -433,6 +436,63 @@ export default function App() {
       setIsApplying(false);
     }
   };
+
+  const handleApplyWithProfileCv = async () => {
+    if (!selectedJob || !currentUser) return;
+    if (!currentUser.cvFileName && !currentUser.cvText) {
+      setApplyError('Please upload your CV in your Profile tab first or select "Upload New CV".');
+      setActiveTab('profile');
+      setSelectedJob(null);
+      return;
+    }
+    setApplyError('');
+    setIsApplying(true);
+    try {
+      const res = await fetch('/api/applications/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: selectedJob.id,
+          candidateId: currentUser.id,
+          candidateName: currentUser.name,
+          candidateEmail: currentUser.email,
+          resumeText: currentUser.cvText || currentUser.headline || currentUser.name,
+          cvFileName: currentUser.cvFileName || 'Profile_CV.txt',
+          cvFileBase64: currentUser.cvFileBase64 || ''
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setApplyError(data.error || 'Failed to submit application');
+        setIsApplying(false);
+        return;
+      }
+      const createdApp: Application = data.application || data;
+      setApplications(prev => [...prev, createdApp]);
+      if (data.notification) {
+        setNotifications(prev => [data.notification, ...prev]);
+      } else {
+        fetchNotifications(currentUser);
+      }
+      setSelectedJob(null);
+      setActiveTab('applications');
+      if (data.atsPassed) {
+        showToast(
+          data.quizAssigned === false
+            ? `ATS Passed (${createdApp.aiScore}%)! No quiz assigned — proceed directly to Step 6: Video Submission.`
+            : `ATS Passed (${createdApp.aiScore}%)! Notification sent — proceed to Step 5: Online Quiz.`
+        );
+      } else {
+        showToast(`ATS Rejected (${createdApp.aiScore}%). Check Notifications for details.`, 'error');
+      }
+    } catch (e) {
+      console.error('Apply profile error:', e);
+      setApplyError('Network error while submitting application.');
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
 
   const submitQuiz = async (app: Application, passed: boolean, score: number) => {
     try {
@@ -1035,6 +1095,7 @@ export default function App() {
               { id: 'dashboard' as AppTab, label: 'Dashboard', icon: Building },
               { id: 'jobs' as AppTab, label: 'Job Openings', icon: Briefcase },
               { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Applications', icon: FileText },
+              { id: 'profile' as AppTab, label: 'My Profile & CV', icon: UserCheck },
               { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
               { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
               { id: 'roles' as AppTab, label: 'Role Management', icon: ShieldCheck },
@@ -1610,7 +1671,21 @@ export default function App() {
               </div>
             )}
 
+            {/* ==================== CANDIDATE PROFILE & CV TAB ==================== */}
+            {currentTab === 'profile' && currentUser && (
+              <CandidateProfileView
+                currentUser={currentUser}
+                publishedJobs={jobs.filter(j => j.status === 'Published')}
+                onUpdateUser={(updated) => setCurrentUser(updated)}
+                onApplyToJob={(job) => {
+                  setSelectedJob(job);
+                }}
+                appliedJobIds={new Set(visibleApplications.map(a => a.jobId))}
+              />
+            )}
+
             {/* ==================== SEPARATE ROLE MANAGEMENT TAB ==================== */}
+
             {currentTab === 'roles' && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
@@ -1951,7 +2026,26 @@ export default function App() {
               </button>
             </div>
 
+            <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap gap-1.5">
+              {[
+                'What is my status?',
+                'What jobs match my CV?',
+                'How do I take the quiz?',
+                'How do I upload a video?'
+              ].map((faq, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setChatInput(faq)}
+                  className="bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg text-[11px] font-medium transition shadow-xs"
+                >
+                  {faq}
+                </button>
+              ))}
+            </div>
+
             <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
+
               {chatMessages.map((m, i) => (
                 <div key={i} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[80%] p-3 rounded-2xl ${
@@ -2247,7 +2341,7 @@ export default function App() {
           <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
             <h3 className="text-xl font-bold text-slate-900">Apply for {selectedJob.title}</h3>
             <p className="text-sm text-slate-600">
-              Upload your CV (PDF, DOC, or DOCX) for instant ATS screening (Minimum required score: {selectedJob.minAiScore}%).
+              Choose your CV application pathway for instant ATS screening (Minimum required score: {selectedJob.minAiScore}%).
             </p>
 
             {applyError && (
@@ -2257,55 +2351,112 @@ export default function App() {
               </div>
             )}
 
-            <div className="space-y-2">
-              <label htmlFor="cv-file-upload" className="block text-xs font-bold text-slate-700 uppercase">
-                Upload CV (PDF, DOC, DOCX)
-              </label>
-              <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 hover:border-blue-400 transition-colors">
-                <input
-                  id="cv-file-upload"
-                  type="file"
-                  accept=".pdf,.doc,.docx,.txt"
-                  onChange={handleCvFileChange}
-                  className="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
-                />
-                {cvFile ? (
-                  <div className="mt-2.5 flex items-center justify-between bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs">
-                    <div className="flex items-center space-x-2 text-blue-800 font-medium">
-                      <FileText className="w-4 h-4 text-blue-600" />
-                      <span>{cvFile.name}</span>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="Remove uploaded CV"
-                      onClick={() => setCvFile(null)}
-                      className="text-slate-400 hover:text-rose-600"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+            <div className="space-y-3">
+              <label className="block text-xs font-bold text-slate-700 uppercase">Application Pathway</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setApplyMethod('profile')}
+                  className={`p-3 rounded-xl border text-xs font-semibold text-left transition ${
+                    applyMethod === 'profile'
+                      ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-sm'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold mb-0.5">
+                    <FileText className="w-4 h-4 text-blue-600" />
+                    <span>Saved Profile CV</span>
                   </div>
-                ) : (
-                  <p className="text-[11px] text-slate-500 mt-1.5">Supported formats: .pdf, .doc, .docx, .txt</p>
-                )}
+                  <span className="text-[11px] font-normal text-slate-500 truncate block">
+                    {currentUser?.cvFileName || 'Use CV from your Profile'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setApplyMethod('new')}
+                  className={`p-3 rounded-xl border text-xs font-semibold text-left transition ${
+                    applyMethod === 'new'
+                      ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-sm'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold mb-0.5">
+                    <Upload className="w-4 h-4 text-blue-600" />
+                    <span>Upload New CV</span>
+                  </div>
+                  <span className="text-[11px] font-normal text-slate-500 truncate block">
+                    Upload a different file for this job
+                  </span>
+                </button>
               </div>
             </div>
 
-            <div>
-              <label htmlFor="apply-resume-notes" className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Additional Notes or Pasted CV Summary (Optional)
-              </label>
-              <textarea
-                id="apply-resume-notes"
-                rows={4}
-                value={applyResumeText}
-                onChange={e => {
-                  setApplyResumeText(e.target.value);
-                  if (applyError) setApplyError('');
-                }}
-                placeholder="Optionally paste key skills, summary, or cover note..."
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-950"
-              />
-            </div>
+            {applyMethod === 'profile' ? (
+              <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 text-xs space-y-2">
+                <div className="font-bold text-blue-900 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Applying with your Profile CV</span>
+                </div>
+                <p className="text-slate-600 leading-relaxed">
+                  {currentUser?.cvFileName
+                    ? `Using "${currentUser.cvFileName}" stored in your profile. Our AI will instantly evaluate your profile against this job.`
+                    : 'You have not uploaded a CV to your profile yet. Switch to "Upload New CV" or visit your Profile tab to upload one.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <label htmlFor="cv-file-upload" className="block text-xs font-bold text-slate-700 uppercase">
+                    Upload CV (PDF, DOC, DOCX)
+                  </label>
+                  <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 hover:border-blue-400 transition-colors">
+                    <input
+                      id="cv-file-upload"
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt"
+                      onChange={handleCvFileChange}
+                      className="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                    />
+                    {cvFile ? (
+                      <div className="mt-2.5 flex items-center justify-between bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs">
+                        <div className="flex items-center space-x-2 text-blue-800 font-medium">
+                          <FileText className="w-4 h-4 text-blue-600" />
+                          <span>{cvFile.name}</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Remove uploaded CV"
+                          onClick={() => setCvFile(null)}
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500 mt-1.5">Supported formats: .pdf, .doc, .docx, .txt</p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="apply-resume-notes" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Additional Notes or Pasted CV Summary (Optional)
+                  </label>
+                  <textarea
+                    id="apply-resume-notes"
+                    rows={3}
+                    value={applyResumeText}
+                    onChange={e => {
+                      setApplyResumeText(e.target.value);
+                      if (applyError) setApplyError('');
+                    }}
+                    placeholder="Optionally paste key skills, summary, or cover note..."
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-950"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="flex justify-end space-x-3 pt-2">
               <button
@@ -2323,7 +2474,13 @@ export default function App() {
               <button
                 type="button"
                 disabled={isApplying}
-                onClick={handleApply}
+                onClick={() => {
+                  if (applyMethod === 'profile') {
+                    handleApplyWithProfileCv();
+                  } else {
+                    handleApply();
+                  }
+                }}
                 className="bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white px-6 py-2 rounded-xl text-sm font-semibold flex items-center space-x-2"
               >
                 <Upload className="w-4 h-4" />
@@ -2333,6 +2490,7 @@ export default function App() {
           </div>
         </div>
       )}
+
 
       {activeQuizApp && (() => {
         const matchedJob = jobs.find(j => j.id === activeQuizApp.jobId);

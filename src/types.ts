@@ -22,6 +22,27 @@ export interface User {
   department: string;
   isActive: boolean;
   isBlocked?: boolean;
+  phone?: string;
+  headline?: string;
+  bio?: string;
+  cvFileName?: string | null;
+  cvFileBase64?: string | null;
+  cvText?: string | null;
+  cvUpdatedAt?: string | null;
+  hasCv?: boolean;
+}
+
+export interface RecommendedRole {
+  jobId: string;
+  title: string;
+  department: string;
+  location: string;
+  minAiScore: number;
+  score: number;
+  qualified: boolean;
+  feedback: string;
+  matchedSkills: string[];
+  missingSkills: string[];
 }
 
 export interface Job {

@@ -126,7 +126,13 @@
       "role": "Candidate",
       "department": "Applicant",
       "isActive": true,
-      "isBlocked": false
+      "isBlocked": false,
+      "phone": "+1 (555) 349-2810",
+      "headline": "Senior Full Stack .NET & React Engineer",
+      "bio": "Passionate full-stack developer with 6+ years building distributed cloud applications and enterprise platforms.",
+      "cvFileName": "Alex_Candidate_CV.pdf",
+      "cvText": "Alex Candidate\nSenior Software Engineer with 6 years experience in C#, .NET Core, ASP.NET Core, React, TypeScript, and SQL Server. Led migration to cloud and optimized microservices architecture.",
+      "cvUpdatedAt": "2026-12-14T10:00:00.000Z"
     }
   ],
   "jobs": [

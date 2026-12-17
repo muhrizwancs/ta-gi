@@ -11,12 +11,19 @@ public static class DbSeeder
     {
         await db.Database.EnsureCreatedAsync();
 
-        // Ensure new Video metadata/blob columns exist on databases created before this update
+        // Ensure new Video metadata/blob columns and User profile columns exist on databases created before this update
         await db.Database.ExecuteSqlRawAsync(@"
             IF COL_LENGTH('Applications', 'VideoFileName') IS NULL ALTER TABLE Applications ADD VideoFileName nvarchar(max) NULL;
             IF COL_LENGTH('Applications', 'VideoMimeType') IS NULL ALTER TABLE Applications ADD VideoMimeType nvarchar(max) NULL;
             IF COL_LENGTH('Applications', 'VideoSubmissionMode') IS NULL ALTER TABLE Applications ADD VideoSubmissionMode nvarchar(max) NULL;
             IF COL_LENGTH('Applications', 'VideoDataBase64') IS NULL ALTER TABLE Applications ADD VideoDataBase64 nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'Phone') IS NULL ALTER TABLE Users ADD Phone nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'Headline') IS NULL ALTER TABLE Users ADD Headline nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'Bio') IS NULL ALTER TABLE Users ADD Bio nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'CvFileName') IS NULL ALTER TABLE Users ADD CvFileName nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
+            IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
         ");
 
         if (!await db.AiConfigs.AnyAsync())
@@ -88,7 +95,23 @@ public static class DbSeeder
                 new UserEntity { Id = "3", Name = "Executive Director", Email = "demo.management@talentacquisition.local", Password = "rizwan1234", Role = "Management", Department = "Executive", IsActive = true, IsBlocked = false },
                 new UserEntity { Id = "4", Name = "Lead Engineer", Email = "demo.hiringdepartment@talentacquisition.local", Password = "rizwan1234", Role = "HiringDepartment", Department = "Engineering", IsActive = true, IsBlocked = false },
                 new UserEntity { Id = "5", Name = "HR Officer", Email = "demo.hrdepartment@talentacquisition.local", Password = "rizwan1234", Role = "HR", Department = "Human Resources", IsActive = true, IsBlocked = false },
-                new UserEntity { Id = "6", Name = "Alex Candidate", Email = "demo.candidate@talentacquisition.local", Password = "rizwan1234", Role = "Candidate", Department = "Applicant", IsActive = true, IsBlocked = false }
+                new UserEntity
+                {
+                    Id = "6",
+                    Name = "Alex Candidate",
+                    Email = "demo.candidate@talentacquisition.local",
+                    Password = "rizwan1234",
+                    Role = "Candidate",
+                    Department = "Applicant",
+                    IsActive = true,
+                    IsBlocked = false,
+                    Phone = "+1 (555) 349-2810",
+                    Headline = "Senior Full Stack .NET & React Engineer",
+                    Bio = "Passionate full-stack developer with 6+ years building distributed cloud applications and enterprise platforms.",
+                    CvFileName = "Alex_Candidate_CV.pdf",
+                    CvText = "Alex Candidate\nSenior Software Engineer with 6 years experience in C#, .NET Core, ASP.NET Core, React, TypeScript, and SQL Server. Microservices and cloud architecture.",
+                    CvUpdatedAt = DateTime.UtcNow.AddDays(-2).ToString("O")
+                }
             );
         }
 

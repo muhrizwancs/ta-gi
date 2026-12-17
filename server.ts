@@ -228,6 +228,7 @@ const SUPER_ADMIN_EMAIL = 'muhrizwan@gmail.com';
 function sanitizeUser(user: any) {
   if (!user) return user;
   const { password, ...safeUser } = user;
+  safeUser.hasCv = Boolean(safeUser.cvFileName || safeUser.cvText);
   return safeUser;
 }
 
@@ -355,21 +356,53 @@ app.post('/api/ai-chat', async (req, res) => {
     }
   }
 
-  let reply = "Hello! I am your TA Assistant. ";
+  let reply = "Hello! I am your AI Talent Acquisition Assistant. ";
   const lowerMsg = (message || '').toLowerCase();
+  const user = candidateId ? db.users.find(u => u.id === candidateId) : null;
+  const publishedJobs = db.jobs.filter(j => j.status === 'Published');
 
   if (lowerMsg.includes('status') || lowerMsg.includes('application')) {
     if (userApps.length > 0) {
       const appItem = userApps[0];
       const job = db.jobs.find(j => j.id === appItem.jobId);
-      reply += `You have an active application for "${job?.title || 'Job Opening'}". Current status is **Step ${appItem.currentStep}: ${appItem.status}** with an AI resume score of ${appItem.aiScore}%.`;
+      reply += `You have an active application for **${job?.title || 'Job Opening'}**. Current status is **Step ${appItem.currentStep}: ${appItem.status}** with an AI resume score of **${appItem.aiScore}%** (required ${job?.minAiScore || 70}%). `;
+      if (appItem.currentStep === 4 && appItem.status === 'AiRejected') {
+        reply += 'Your application is currently pending administrative review or manual qualification override.';
+      } else if (appItem.currentStep === 4 || appItem.currentStep === 5) {
+        reply += 'You are eligible to advance. Open your application in the Applications tab to take the next step!';
+      }
     } else {
-      reply += "You currently have no active applications. Check out the 'Job Openings' tab to apply!";
+      reply += "You currently have no active applications. Check out the 'Job Openings' or 'Profile' tab to apply!";
     }
-  } else if (lowerMsg.includes('recommend') || lowerMsg.includes('apply') || lowerMsg.includes('jobs')) {
-    reply += `Based on your profile, we strongly recommend applying for **${db.jobs[0]?.title}** (Department: ${db.jobs[0]?.department}, Min AI Score: ${db.jobs[0]?.minAiScore}%). It's a great match for your engineering skills!`;
+  } else if (lowerMsg.includes('recommend') || lowerMsg.includes('suggest') || lowerMsg.includes('role') || lowerMsg.includes('jobs') || lowerMsg.includes('match')) {
+    if (user && user.cvText) {
+      const providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
+      const ranked = publishedJobs.map(job => ({
+        job,
+        eval: evaluateResumeAgainstJob(user.cvText, job, providerLabel)
+      })).sort((a, b) => b.eval.score - a.eval.score);
+
+      if (ranked.length > 0) {
+        reply += `Based on your saved profile CV (**${user.cvFileName || 'Profile CV'}**), here are the top recommended roles for you:\n\n`;
+        ranked.slice(0, 3).forEach((item, idx) => {
+          const matchedSkills = item.eval.breakdown.matchedSkills.length > 0
+            ? item.eval.breakdown.matchedSkills.slice(0, 3).join(', ')
+            : 'Key role requirements';
+          reply += `${idx + 1}. **${item.job.title}** (${item.job.department}) — **${item.eval.score}% Match** (Pass mark: ${item.job.minAiScore}%)\n   Skills matched: ${matchedSkills}. ${item.eval.passed ? 'Qualified to advance!' : 'Review skills before applying.'}\n`;
+        });
+        reply += '\nYou can apply to these positions directly using your saved CV or upload a new one!';
+      } else {
+        reply += "There are currently no active vacancies available. Check back soon!";
+      }
+    } else {
+      reply += "To get personalized AI role recommendations tailored to your exact skills and experience, please upload your CV in the **Profile** tab! In the meantime, you can explore all open roles in the **Job Openings** tab.";
+    }
+  } else if (lowerMsg.includes('13') || lowerMsg.includes('step') || lowerMsg.includes('process') || lowerMsg.includes('hiring')) {
+    reply += "The 13-step hiring process consists of:\n1. Job Opening Posted\n2. Candidate Registration\n3. Resume/CV Upload\n4. AI Resume Evaluation (ATS)\n5. Online Quiz (if assigned)\n6. Video Submission (Live or Upload)\n7. TA Review\n8. TA Interview\n9. Hiring Dept Interview\n10. Final Approval\n11. LMS Pre-Onboarding\n12. Offer Letter Extended\n13. Onboarding & Welcome!";
+  } else if (lowerMsg.includes('ats') || lowerMsg.includes('score') || lowerMsg.includes('scoring')) {
+    reply += "Our ATS Resume Evaluation scores your CV against 4 key dimensions: Skills coverage (40%), Experience indicators (25%), Education relevance (20%), and Job keyword match (15%). If your score reaches the job's minimum threshold, you automatically advance to the next step!";
   } else {
-    reply += `I can help you check your job status, recommend open roles, or guide you through the 13-step hiring process. How can I assist you today?`;
+    reply += "I can help you check your application status, recommend roles matching your profile CV, explain the 13-step hiring workflow, or answer questions about ATS scoring. Try clicking one of the FAQ questions above!";
   }
 
   res.json({ reply });
@@ -488,6 +521,85 @@ app.patch('/api/users/:id/toggle-block', (req, res) => {
   user.isBlocked = !user.isBlocked;
   saveDb(db);
   res.json(sanitizeUser(user));
+});
+
+// Profile Management Endpoints
+app.get('/api/profile', (req, res) => {
+  db = loadDb();
+  const userId = String(req.query.userId || '').trim();
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const user = db.users.find(u => u.id === userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json(sanitizeUser(user));
+});
+
+app.put('/api/profile', (req, res) => {
+  db = loadDb();
+  const { userId, name, phone, headline, bio } = req.body;
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const user = db.users.find(u => u.id === userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  if (String(name || '').trim()) user.name = String(name).trim();
+  user.phone = phone ? String(phone).trim() : null;
+  user.headline = headline ? String(headline).trim() : null;
+  user.bio = bio ? String(bio).trim() : null;
+  saveDb(db);
+  res.json(sanitizeUser(user));
+});
+
+app.post('/api/profile/cv', async (req, res) => {
+  db = loadDb();
+  const { userId, cvFileName, cvFileBase64, resumeText } = req.body;
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const user = db.users.find(u => u.id === userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  let extractedText = '';
+  if (cvFileBase64 && cvFileName) {
+    extractedText = await extractCvTextFromFile(cvFileName, cvFileBase64);
+  }
+  const combined = [extractedText, resumeText || ''].filter(Boolean).join('\n\n').trim();
+  if (!combined) {
+    return res.status(400).json({ error: 'Please provide a valid CV file or resume text.' });
+  }
+
+  user.cvFileName = cvFileName ? String(cvFileName).trim() : 'resume.txt';
+  user.cvFileBase64 = cvFileBase64 || null;
+  user.cvText = combined;
+  user.cvUpdatedAt = new Date().toISOString();
+  saveDb(db);
+  res.json(sanitizeUser(user));
+});
+
+app.get('/api/profile/recommendations', (req, res) => {
+  db = loadDb();
+  const userId = String(req.query.userId || '').trim();
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const user = db.users.find(u => u.id === userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  const cvText = user.cvText || '';
+  const providerLabel = db.aiConfig.provider === 'Custom' ? db.aiConfig.customProviderName : db.aiConfig.provider;
+  const publishedJobs = db.jobs.filter(j => j.status === 'Published');
+
+  const recommendations = publishedJobs.map(job => {
+    const evalResult = evaluateResumeAgainstJob(cvText, job, providerLabel);
+    return {
+      jobId: job.id,
+      title: job.title,
+      department: job.department,
+      location: job.location,
+      minAiScore: job.minAiScore,
+      score: evalResult.score,
+      qualified: evalResult.passed,
+      feedback: evalResult.feedback,
+      matchedSkills: evalResult.breakdown.matchedSkills,
+      missingSkills: evalResult.breakdown.missingSkills
+    };
+  }).sort((a, b) => b.score - a.score);
+
+  res.json(recommendations);
 });
 
 // Jobs

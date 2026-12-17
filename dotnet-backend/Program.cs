@@ -289,36 +289,77 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
         }
     }
 
-    var reply = new StringBuilder("Hello! I am your TA Assistant. ");
+    var reply = new StringBuilder("Hello! I am your AI Talent Acquisition Assistant. ");
     var lower = (req.Message ?? string.Empty).ToLowerInvariant();
+    var user = !string.IsNullOrWhiteSpace(req.CandidateId) ? await db.Users.FindAsync(req.CandidateId) : null;
+    var publishedJobs = await db.Jobs.Where(j => j.Status == "Published").ToListAsync();
+
     if (lower.Contains("status") || lower.Contains("application"))
     {
         if (userApps.Count > 0)
         {
             var appItem = userApps[0];
             var job = await db.Jobs.FindAsync(appItem.JobId);
-            reply.Append($"You have an active application for \"{job?.Title ?? "Job Opening"}\". Current status is **Step {appItem.CurrentStep}: {appItem.Status}** with an AI resume score of {appItem.AiScore}%.");
+            reply.Append($"You have an active application for **{job?.Title ?? "Job Opening"}**. Current status is **Step {appItem.CurrentStep}: {appItem.Status}** with an AI ATS resume score of **{appItem.AiScore}%** (required: {job?.MinAiScore ?? 70}%). ");
+            if (appItem.CurrentStep == 4 && appItem.Status == "AiRejected")
+            {
+                reply.Append("Your application is currently pending administrative review or manual qualification override.");
+            }
+            else if (appItem.CurrentStep == 4 || appItem.CurrentStep == 5)
+            {
+                reply.Append("You are eligible for online assessment / video submission. Open your application to proceed!");
+            }
         }
         else
         {
-            reply.Append("You currently have no active applications. Check out the 'Job Openings' tab to apply!");
+            reply.Append("You currently have no active applications. Check out the 'Job Openings' or 'Profile' tab to apply!");
         }
     }
-    else if (lower.Contains("recommend") || lower.Contains("apply") || lower.Contains("jobs"))
+    else if (lower.Contains("recommend") || lower.Contains("suggest") || lower.Contains("role") || lower.Contains("jobs") || lower.Contains("match"))
     {
-        var firstJob = await db.Jobs.FirstOrDefaultAsync();
-        if (firstJob != null)
+        if (user != null && !string.IsNullOrWhiteSpace(user.CvText))
         {
-            reply.Append($"Based on your profile, we strongly recommend applying for **{firstJob.Title}** (Department: {firstJob.Department}, Min AI Score: {firstJob.MinAiScore}%).");
+            var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+            var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+            var ranked = publishedJobs
+                .Select(j => new { Job = j, Eval = ats.EvaluateResumeAgainstJob(user.CvText, j.Title, j.Requirements, j.Skills, j.MinAiScore, providerLabel) })
+                .OrderByDescending(x => x.Eval.Score)
+                .ToList();
+
+            if (ranked.Count > 0)
+            {
+                reply.Append($"Based on your saved profile CV (**{user.CvFileName ?? "Profile CV"}**), here are the top recommended roles for you:\n\n");
+                for (int i = 0; i < Math.Min(3, ranked.Count); i++)
+                {
+                    var item = ranked[i];
+                    var skillsMatched = item.Eval.Breakdown.MatchedSkills.Count > 0
+                        ? string.Join(", ", item.Eval.Breakdown.MatchedSkills.Take(3))
+                        : "Key requirements";
+                    reply.Append($"{i + 1}. **{item.Job.Title}** ({item.Job.Department}) — **{item.Eval.Score}% Match** (Pass mark: {item.Job.MinAiScore}%)\n   Skills matched: {skillsMatched}. {(item.Eval.Passed ? "Qualified to advance!" : "Review skills before applying.")}\n");
+                }
+                reply.Append("\nYou can apply to these positions directly using your saved CV or upload a new one!");
+            }
+            else
+            {
+                reply.Append("There are currently no active vacancies available. Check back soon!");
+            }
         }
         else
         {
-            reply.Append("Check the Job Openings page for active vacancies.");
+            reply.Append("To get personalized AI role recommendations tailored to your exact skills and experience, please upload your CV in the **Profile** tab! In the meantime, you can explore the open roles in the **Job Openings** tab.");
         }
+    }
+    else if (lower.Contains("13") || lower.Contains("step") || lower.Contains("process") || lower.Contains("hiring"))
+    {
+        reply.Append("The 13-step hiring process consists of:\n1. Job Opening Posted\n2. Candidate Registration\n3. Resume/CV Upload\n4. AI Resume Evaluation (ATS)\n5. Online Quiz (if assigned)\n6. Video Submission (Live or Upload)\n7. TA Review\n8. TA Interview\n9. Hiring Dept Interview\n10. Final Approval\n11. LMS Pre-Onboarding\n12. Offer Letter Extended\n13. Onboarding & Welcome!");
+    }
+    else if (lower.Contains("ats") || lower.Contains("score") || lower.Contains("scoring"))
+    {
+        reply.Append("Our ATS Resume Evaluation scores your CV against 4 key dimensions: Skills coverage (40%), Experience indicators (25%), Education relevance (20%), and Job keyword match (15%). If your score reaches the job's minimum threshold, you automatically advance to the next step!");
     }
     else
     {
-        reply.Append("I can help you check your job status, recommend open roles, or guide you through the 13-step hiring process. How can I assist you today?");
+        reply.Append("I can help you check your application status, recommend roles matching your profile CV, explain the 13-step hiring workflow, or answer questions about ATS scoring. Try clicking one of the FAQ questions above!");
     }
 
     return Results.Ok(new { reply = reply.ToString() });
@@ -446,6 +487,91 @@ app.MapPatch("/api/users/{id}/toggle-block", async (string id, AppDbContext db) 
     user.IsBlocked = !user.IsBlocked;
     await db.SaveChangesAsync();
     return Results.Ok(user.ToSafeDto());
+});
+
+// ==================== PROFILE & CV MANAGEMENT ====================
+app.MapGet("/api/profile", async (string? userId, AppDbContext db) =>
+{
+    var cleanId = (userId ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
+    var user = await db.Users.FindAsync(cleanId);
+    if (user == null) return Results.NotFound(new { error = "User not found" });
+    return Results.Ok(user.ToSafeDto());
+});
+
+app.MapPut("/api/profile", async (UpdateProfileRequest req, AppDbContext db) =>
+{
+    var cleanId = (req.UserId ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
+    var user = await db.Users.FindAsync(cleanId);
+    if (user == null) return Results.NotFound(new { error = "User not found" });
+
+    if (!string.IsNullOrWhiteSpace(req.Name)) user.Name = req.Name.Trim();
+    user.Phone = req.Phone?.Trim();
+    user.Headline = req.Headline?.Trim();
+    user.Bio = req.Bio?.Trim();
+    await db.SaveChangesAsync();
+    return Results.Ok(user.ToSafeDto());
+});
+
+app.MapPost("/api/profile/cv", async (UploadProfileCvRequest req, AppDbContext db, CvTextExtractorService extractor) =>
+{
+    var cleanId = (req.UserId ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
+    var user = await db.Users.FindAsync(cleanId);
+    if (user == null) return Results.NotFound(new { error = "User not found" });
+
+    var extracted = (!string.IsNullOrWhiteSpace(req.CvFileBase64) && !string.IsNullOrWhiteSpace(req.CvFileName))
+        ? extractor.ExtractText(req.CvFileName, req.CvFileBase64)
+        : string.Empty;
+
+    var combined = string.Join("\n\n", new[] { extracted, req.ResumeText ?? string.Empty }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
+    if (string.IsNullOrWhiteSpace(combined))
+    {
+        return Results.BadRequest(new { error = "Please provide a valid CV file (PDF, DOC, DOCX) or resume details." });
+    }
+
+    user.CvFileName = !string.IsNullOrWhiteSpace(req.CvFileName) ? req.CvFileName.Trim() : "resume.txt";
+    user.CvFileBase64 = req.CvFileBase64;
+    user.CvText = combined;
+    user.CvUpdatedAt = DateTime.UtcNow.ToString("O");
+    await db.SaveChangesAsync();
+    return Results.Ok(user.ToSafeDto());
+});
+
+app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext db, AtsEvaluatorService ats) =>
+{
+    var cleanId = (userId ?? string.Empty).Trim();
+    if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
+    var user = await db.Users.FindAsync(cleanId);
+    if (user == null) return Results.NotFound(new { error = "User not found" });
+
+    var jobs = await db.Jobs.Where(j => j.Status == "Published").ToListAsync();
+    var cvText = user.CvText ?? string.Empty;
+    var recommendations = new List<RecommendedRoleDto>();
+
+    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+
+    foreach (var job in jobs)
+    {
+        var eval = ats.EvaluateResumeAgainstJob(cvText, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
+        recommendations.Add(new RecommendedRoleDto
+        {
+            JobId = job.Id,
+            Title = job.Title,
+            Department = job.Department,
+            Location = job.Location,
+            MinAiScore = job.MinAiScore,
+            Score = eval.Score,
+            Qualified = eval.Passed,
+            Feedback = eval.Feedback,
+            MatchedSkills = eval.Breakdown.MatchedSkills,
+            MissingSkills = eval.Breakdown.MissingSkills
+        });
+    }
+
+    return Results.Ok(recommendations.OrderByDescending(r => r.Score).ToList());
 });
 
 // ==================== JOBS ====================

@@ -34,6 +34,13 @@ public class UserEntity
     public string Department { get; set; } = "Applicant";
     public bool IsActive { get; set; } = true;
     public bool IsBlocked { get; set; } = false;
+    public string? Phone { get; set; }
+    public string? Headline { get; set; }
+    public string? Bio { get; set; }
+    public string? CvFileName { get; set; }
+    public string? CvFileBase64 { get; set; }
+    public string? CvText { get; set; }
+    public string? CvUpdatedAt { get; set; }
 
     public UserDto ToSafeDto() => new()
     {
@@ -43,7 +50,14 @@ public class UserEntity
         Role = Role,
         Department = Department,
         IsActive = IsActive,
-        IsBlocked = IsBlocked
+        IsBlocked = IsBlocked,
+        Phone = Phone,
+        Headline = Headline,
+        Bio = Bio,
+        CvFileName = CvFileName,
+        CvText = CvText,
+        CvUpdatedAt = CvUpdatedAt,
+        HasCv = !string.IsNullOrWhiteSpace(CvFileName) || !string.IsNullOrWhiteSpace(CvText)
     };
 }
 
@@ -56,6 +70,13 @@ public class UserDto
     public string Department { get; set; } = string.Empty;
     public bool IsActive { get; set; }
     public bool IsBlocked { get; set; }
+    public string? Phone { get; set; }
+    public string? Headline { get; set; }
+    public string? Bio { get; set; }
+    public string? CvFileName { get; set; }
+    public string? CvText { get; set; }
+    public string? CvUpdatedAt { get; set; }
+    public bool HasCv { get; set; }
 }
 
 public class JobEntity
@@ -244,6 +265,22 @@ public record OverrideScoreRequest(double NewScore, string? Reason);
 public record RecalcAtsRequest(string? ActorName);
 public record AddNoteRequest(string? Text, string? ActorName, string? AuthorName);
 public record WorkflowActionRequest(string? Action, JsonElement Payload);
+public record UpdateProfileRequest(string? UserId, string? Name, string? Phone, string? Headline, string? Bio);
+public record UploadProfileCvRequest(string? UserId, string? CvFileName, string? CvFileBase64, string? ResumeText);
+
+public class RecommendedRoleDto
+{
+    public string JobId { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Department { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public double MinAiScore { get; set; }
+    public double Score { get; set; }
+    public bool Qualified { get; set; }
+    public string Feedback { get; set; } = string.Empty;
+    public List<string> MatchedSkills { get; set; } = new();
+    public List<string> MissingSkills { get; set; } = new();
+}
 
 public class CreateJobRequest
 {
