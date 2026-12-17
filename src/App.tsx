@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
-  BookOpen, Building, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert
+  BookOpen, Building, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders
 } from 'lucide-react';
 import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem } from './types';
 import {
@@ -28,6 +28,7 @@ import {
 } from './components/WorkflowActionModals';
 import { VideoSubmissionModal, VideoSubmitPayload } from './components/VideoSubmissionModal';
 import { CandidateProfileView } from './components/CandidateProfileView';
+import { JobManagementView } from './components/JobManagementView';
 
 
 export default function App() {
@@ -77,6 +78,7 @@ export default function App() {
   const [videoModalMode, setVideoModalMode] = useState<'record' | 'upload'>('record');
   const [selectedAppDetail, setSelectedAppDetail] = useState<Application | null>(null);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [scheduleModalTarget, setScheduleModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
   const [feedbackModalTarget, setFeedbackModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
   const [negotiateModalTarget, setNegotiateModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
@@ -698,6 +700,69 @@ export default function App() {
     showToast(`Job "${createdJob.title}" published${data.createdQuiz ? ' with new quiz!' : '!'}`);
   };
 
+  const handleUpdateJob = async (jobId: string, payload: any) => {
+    const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to update job opening');
+    }
+    const updatedJob: Job = data.job || data;
+    setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
+    if (data.createdQuiz) {
+      setQuizzes((prev) => {
+        const exists = prev.some((q) => q.id === data.createdQuiz.id);
+        return exists ? prev.map((q) => (q.id === data.createdQuiz.id ? data.createdQuiz : q)) : [...prev, data.createdQuiz];
+      });
+    }
+    setEditingJob(null);
+    setIsCreatingJob(false);
+    showToast(`Job "${updatedJob.title}" updated successfully!`);
+  };
+
+  const handleDeleteJob = async (jobId: string) => {
+    try {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to delete job', 'error');
+        return;
+      }
+      setJobs((prev) => prev.filter((j) => j.id !== jobId));
+      showToast('Job opening removed successfully!');
+    } catch (e) {
+      console.error('Delete job error:', e);
+      showToast('Network error deleting job', 'error');
+    }
+  };
+
+  const handleToggleJobStatus = async (job: Job, newStatus: string) => {
+    try {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to update job status', 'error');
+        return;
+      }
+      const updatedJob: Job = data.job || { ...job, status: newStatus };
+      setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
+      showToast(`Job status changed to ${newStatus}!`);
+    } catch (e) {
+      console.error('Toggle status error:', e);
+      showToast('Network error updating job status', 'error');
+    }
+  };
+
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateUserError('');
@@ -1156,6 +1221,7 @@ export default function App() {
               { id: 'home' as AppTab, label: 'Home', icon: Building },
               { id: 'dashboard' as AppTab, label: 'Dashboard', icon: Building },
               { id: 'jobs' as AppTab, label: 'Job Openings', icon: Briefcase },
+              { id: 'job-management' as AppTab, label: 'Job Management', icon: Sliders },
               { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Applications', icon: FileText },
               { id: 'profile' as AppTab, label: 'My Profile & CV', icon: UserCheck },
               { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
@@ -1174,6 +1240,7 @@ export default function App() {
                     onClick={() => {
                       setActiveTab(item.id);
                       setIsCreatingJob(false);
+                      setEditingJob(null);
                       setSelectedAppDetail(null);
                     }}
                     className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
@@ -1343,11 +1410,20 @@ export default function App() {
 
             {/* ==================== JOBS ==================== */}
             {currentTab === 'jobs' && (
-              isCreatingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
+              editingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
+                <JobPublisherPage
+                  existingQuizzes={quizzes}
+                  initialJob={editingJob}
+                  onCancel={() => setEditingJob(null)}
+                  onPublish={handlePublishJob}
+                  onUpdate={handleUpdateJob}
+                />
+              ) : isCreatingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
                 <JobPublisherPage
                   existingQuizzes={quizzes}
                   onCancel={() => setIsCreatingJob(false)}
                   onPublish={handlePublishJob}
+                  onUpdate={handleUpdateJob}
                 />
               ) : (
                 <div className="space-y-6">
@@ -1357,13 +1433,22 @@ export default function App() {
                       <p className="text-slate-600 text-sm">Explore open roles or publish new vacancies with skills, deadlines, and quizzes.</p>
                     </div>
                     {hasPermission(currentUser, roles, 'manage_jobs') && (
-                      <button
-                        onClick={() => setIsCreatingJob(true)}
-                        className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>Post Job Opening</span>
-                      </button>
+                      <div className="flex items-center space-x-2">
+                        <button
+                          onClick={() => setActiveTab('job-management')}
+                          className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5"
+                        >
+                          <Sliders className="w-4 h-4" />
+                          <span>Manage Jobs</span>
+                        </button>
+                        <button
+                          onClick={() => setIsCreatingJob(true)}
+                          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Post Job Opening</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1411,18 +1496,62 @@ export default function App() {
                               <CheckCircle2 className="w-4 h-4" />
                               <span>{job.status}</span>
                             </span>
-                            <button
-                              onClick={() => setSelectedJob(job)}
-                              className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-all shadow"
-                            >
-                              Apply Now
-                            </button>
+                            <div className="flex items-center space-x-2">
+                              {hasPermission(currentUser, roles, 'manage_jobs') && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingJob(job)}
+                                  className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                  <span>Edit Job</span>
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setSelectedJob(job)}
+                                className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-all shadow"
+                              >
+                                Apply Now
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 </div>
+              )
+            )}
+
+            {/* ==================== JOB MANAGEMENT TAB ==================== */}
+            {currentTab === 'job-management' && (
+              editingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
+                <JobPublisherPage
+                  existingQuizzes={quizzes}
+                  initialJob={editingJob}
+                  onCancel={() => setEditingJob(null)}
+                  onPublish={handlePublishJob}
+                  onUpdate={handleUpdateJob}
+                />
+              ) : isCreatingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
+                <JobPublisherPage
+                  existingQuizzes={quizzes}
+                  onCancel={() => setIsCreatingJob(false)}
+                  onPublish={handlePublishJob}
+                  onUpdate={handleUpdateJob}
+                />
+              ) : (
+                <JobManagementView
+                  jobs={jobs}
+                  quizzes={quizzes}
+                  applications={applications}
+                  currentUser={currentUser}
+                  roles={roles}
+                  onCreateJob={() => setIsCreatingJob(true)}
+                  onEditJob={(job) => setEditingJob(job)}
+                  onDeleteJob={handleDeleteJob}
+                  onToggleStatus={handleToggleJobStatus}
+                />
               )
             )}
 

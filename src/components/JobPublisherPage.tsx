@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Briefcase, Calendar, CheckCircle2, HelpCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Quiz } from '../types';
-import { parseSkillsInput } from '../utils/workflow';
+import React, { useState, useEffect } from 'react';
+import { ArrowLeft, Briefcase, Calendar, CheckCircle2, HelpCircle, Plus, Sparkles, Trash2, Edit3 } from 'lucide-react';
+import { Job, Quiz } from '../types';
+import { parseSkillsInput, findQuizForJob } from '../utils/workflow';
 
 interface DraftQuestion {
   id: string;
@@ -10,52 +10,71 @@ interface DraftQuestion {
   correct: number;
 }
 
+export interface JobPublishPayload {
+  title: string;
+  department: string;
+  location: string;
+  type: string;
+  description: string;
+  requirements: string;
+  skills: string[];
+  salaryRange: string;
+  closingDate: string;
+  minAiScore: number;
+  status?: string;
+  quizMode: 'none' | 'existing' | 'new';
+  selectedQuizId?: string;
+  newQuiz?: {
+    title: string;
+    passingScore: number;
+    questions: DraftQuestion[];
+  };
+}
+
 interface JobPublisherPageProps {
   existingQuizzes: Quiz[];
+  initialJob?: Job | null;
   onCancel: () => void;
-  onPublish: (payload: {
-    title: string;
-    department: string;
-    location: string;
-    type: string;
-    description: string;
-    requirements: string;
-    skills: string[];
-    salaryRange: string;
-    closingDate: string;
-    minAiScore: number;
-    quizMode: 'none' | 'existing' | 'new';
-    selectedQuizId?: string;
-    newQuiz?: {
-      title: string;
-      passingScore: number;
-      questions: DraftQuestion[];
-    };
-  }) => Promise<void>;
+  onPublish: (payload: JobPublishPayload) => Promise<void>;
+  onUpdate?: (jobId: string, payload: JobPublishPayload) => Promise<void>;
 }
 
 export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
   existingQuizzes,
+  initialJob,
   onCancel,
   onPublish,
+  onUpdate,
 }) => {
-  const [title, setTitle] = useState('');
-  const [department, setDepartment] = useState('Engineering');
-  const [location, setLocation] = useState('Remote / Hybrid');
-  const [type, setType] = useState('Full-time');
-  const [salaryRange, setSalaryRange] = useState('$110,000 - $140,000 / yr');
-  const [closingDate, setClosingDate] = useState(
-    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
-  );
-  const [minAiScore, setMinAiScore] = useState(70);
-  const [description, setDescription] = useState('');
-  const [requirements, setRequirements] = useState('');
-  const [skillsText, setSkillsText] = useState('');
+  const isEditing = Boolean(initialJob);
 
-  const [quizMode, setQuizMode] = useState<'existing' | 'new' | 'none'>(
-    existingQuizzes.length > 0 ? 'existing' : 'new'
+  const [title, setTitle] = useState(initialJob?.title || '');
+  const [department, setDepartment] = useState(initialJob?.department || 'Engineering');
+  const [location, setLocation] = useState(initialJob?.location || 'Remote / Hybrid');
+  const [type, setType] = useState(initialJob?.type || 'Full-time');
+  const [status, setStatus] = useState(initialJob?.status || 'Published');
+  const [salaryRange, setSalaryRange] = useState(initialJob?.salaryRange || '$110,000 - $140,000 / yr');
+  const [closingDate, setClosingDate] = useState(
+    initialJob?.closingDate || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
   );
-  const [selectedQuizId, setSelectedQuizId] = useState(existingQuizzes[0]?.id || '');
+  const [minAiScore, setMinAiScore] = useState(initialJob?.minAiScore ?? 70);
+  const [description, setDescription] = useState(initialJob?.description || '');
+  const [requirements, setRequirements] = useState(initialJob?.requirements || '');
+  const [skillsText, setSkillsText] = useState((initialJob?.skills || []).join(', '));
+
+  const initialLinkedQuiz = initialJob ? findQuizForJob(initialJob, existingQuizzes) : undefined;
+
+  const [quizMode, setQuizMode] = useState<'existing' | 'new' | 'none'>(() => {
+    if (initialJob) {
+      if (initialJob.quizId === null) return 'none';
+      if (initialJob.quizId || initialLinkedQuiz) return 'existing';
+      return 'none';
+    }
+    return existingQuizzes.length > 0 ? 'existing' : 'new';
+  });
+  const [selectedQuizId, setSelectedQuizId] = useState(
+    initialJob?.quizId || initialLinkedQuiz?.id || existingQuizzes[0]?.id || ''
+  );
   const [newQuizTitle, setNewQuizTitle] = useState('');
   const [newQuizPassingScore, setNewQuizPassingScore] = useState(70);
   const [newQuizQuestions, setNewQuizQuestions] = useState<DraftQuestion[]>([
@@ -126,31 +145,38 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
     }
 
     setSubmitting(true);
+    const payload: JobPublishPayload = {
+      title: title.trim(),
+      department,
+      location: location.trim(),
+      type,
+      status,
+      description: description.trim(),
+      requirements: requirements.trim(),
+      skills: parsedSkills,
+      salaryRange: salaryRange.trim(),
+      closingDate,
+      minAiScore,
+      quizMode,
+      selectedQuizId: quizMode === 'existing' ? selectedQuizId : undefined,
+      newQuiz:
+        quizMode === 'new'
+          ? {
+              title: newQuizTitle.trim(),
+              passingScore: newQuizPassingScore,
+              questions: newQuizQuestions.filter((q) => q.text.trim().length > 0),
+            }
+          : undefined,
+    };
+
     try {
-      await onPublish({
-        title: title.trim(),
-        department,
-        location: location.trim(),
-        type,
-        description: description.trim(),
-        requirements: requirements.trim(),
-        skills: parsedSkills,
-        salaryRange: salaryRange.trim(),
-        closingDate,
-        minAiScore,
-        quizMode,
-        selectedQuizId: quizMode === 'existing' ? selectedQuizId : undefined,
-        newQuiz:
-          quizMode === 'new'
-            ? {
-                title: newQuizTitle.trim(),
-                passingScore: newQuizPassingScore,
-                questions: newQuizQuestions.filter((q) => q.text.trim().length > 0),
-              }
-            : undefined,
-      });
+      if (isEditing && initialJob && onUpdate) {
+        await onUpdate(initialJob.id, payload);
+      } else {
+        await onPublish(payload);
+      }
     } catch (err: any) {
-      setError(err?.message || 'Failed to publish job opening.');
+      setError(err?.message || (isEditing ? 'Failed to update job opening.' : 'Failed to publish job opening.'));
     } finally {
       setSubmitting(false);
     }
@@ -166,14 +192,19 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             type="button"
             onClick={onCancel}
             className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-xl transition-colors"
-            aria-label="Back to Job Openings"
+            aria-label="Back to Jobs"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h2 className="text-2xl font-bold text-slate-900">Create & Publish Job Opening</h2>
+            <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              {isEditing ? <Edit3 className="w-6 h-6 text-blue-600" /> : <Briefcase className="w-6 h-6 text-blue-600" />}
+              <span>{isEditing ? `Edit Job Opening: ${initialJob?.title}` : 'Create & Publish Job Opening'}</span>
+            </h2>
             <p className="text-slate-600 text-sm">
-              Define role details, required skills, ATS screening threshold, closing date, and assessment quiz.
+              {isEditing
+                ? 'Update role details, ATS screening threshold, job status, and assign or configure assessment quizzes.'
+                : 'Define role details, required skills, ATS screening threshold, closing date, and assessment quiz.'}
             </p>
           </div>
         </div>
@@ -194,7 +225,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="md:col-span-2">
+            <div className={isEditing ? 'md:col-span-1' : 'md:col-span-2'}>
               <label htmlFor="pub-job-title" className="block text-xs font-bold text-slate-700 uppercase mb-1">
                 Job Title *
               </label>
@@ -208,6 +239,24 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
               />
             </div>
+
+            {isEditing && (
+              <div>
+                <label htmlFor="pub-job-status" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Job Status
+                </label>
+                <select
+                  id="pub-job-status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-semibold"
+                >
+                  <option value="Published">Published (Active)</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Closed">Closed</option>
+                </select>
+              </div>
+            )}
 
             <div>
               <label htmlFor="pub-job-dept" className="block text-xs font-bold text-slate-700 uppercase mb-1">
@@ -552,7 +601,15 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             className="bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white px-8 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center space-x-2"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>{submitting ? 'Publishing...' : 'Publish Job Opening'}</span>
+            <span>
+              {submitting
+                ? isEditing
+                  ? 'Saving Changes...'
+                  : 'Publishing...'
+                : isEditing
+                ? 'Save & Update Job'
+                : 'Publish Job Opening'}
+            </span>
           </button>
         </div>
       </form>

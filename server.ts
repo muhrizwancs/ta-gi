@@ -684,6 +684,84 @@ app.post('/api/jobs', (req, res) => {
   res.json({ job: newJob, createdQuiz });
 });
 
+app.put('/api/jobs/:id', (req, res) => {
+  db = loadDb();
+  const job = db.jobs.find((j) => j.id === req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job opening not found' });
+
+  const {
+    title,
+    department,
+    location,
+    type,
+    description,
+    requirements,
+    skills,
+    salaryRange,
+    closingDate,
+    minAiScore,
+    status,
+    quizMode,
+    selectedQuizId,
+    newQuiz,
+  } = req.body;
+
+  if (title !== undefined && String(title).trim()) job.title = String(title).trim();
+  if (department !== undefined) job.department = String(department).trim();
+  if (location !== undefined) job.location = String(location).trim();
+  if (type !== undefined) job.type = String(type).trim();
+  if (description !== undefined && String(description).trim()) job.description = String(description).trim();
+  if (requirements !== undefined && String(requirements).trim()) job.requirements = String(requirements).trim();
+  if (skills !== undefined && Array.isArray(skills)) job.skills = skills;
+  if (salaryRange !== undefined) job.salaryRange = String(salaryRange).trim();
+  if (closingDate !== undefined) job.closingDate = String(closingDate).trim();
+  if (minAiScore !== undefined) job.minAiScore = Number(minAiScore) || 70;
+  if (status !== undefined && String(status).trim()) job.status = String(status).trim();
+
+  let createdQuiz: any = null;
+  if (quizMode === 'existing') {
+    job.quizId = selectedQuizId || null;
+  } else if (quizMode === 'none') {
+    job.quizId = null;
+  } else if (quizMode === 'new' && newQuiz && String(newQuiz.title || '').trim()) {
+    const validQuestions = Array.isArray(newQuiz.questions)
+      ? newQuiz.questions.filter((q: any) => String(q.text || '').trim())
+      : [];
+    if (validQuestions.length > 0) {
+      createdQuiz = {
+        id: 'quiz-' + Date.now(),
+        jobId: job.id,
+        title: String(newQuiz.title).trim(),
+        passingScore: Number(newQuiz.passingScore) || 70,
+        questions: validQuestions.map((q: any, idx: number) => ({
+          id: q.id || `q_${Date.now()}_${idx}`,
+          text: String(q.text).trim(),
+          options: Array.isArray(q.options)
+            ? q.options.map((o: any) => String(o || '').trim() || 'Option')
+            : ['Option A', 'Option B', 'Option C', 'Option D'],
+          correct: Number(q.correct) || 0,
+        })),
+      };
+      db.quizzes.push(createdQuiz);
+      job.quizId = createdQuiz.id;
+    }
+  } else if (selectedQuizId !== undefined) {
+    job.quizId = selectedQuizId || null;
+  }
+
+  saveDb(db);
+  res.json({ success: true, job, createdQuiz });
+});
+
+app.delete('/api/jobs/:id', (req, res) => {
+  db = loadDb();
+  const index = db.jobs.findIndex((j) => j.id === req.params.id);
+  if (index === -1) return res.status(404).json({ error: 'Job opening not found' });
+  const deleted = db.jobs.splice(index, 1)[0];
+  saveDb(db);
+  res.json({ success: true, deletedJobId: deleted.id });
+});
+
 // Quizzes
 app.get('/api/quizzes', (req, res) => {
   db = loadDb();

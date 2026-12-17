@@ -297,6 +297,7 @@ public class CreateJobRequest
     public string? QuizMode { get; set; }
     public string? SelectedQuizId { get; set; }
     public NewQuizInput? NewQuiz { get; set; }
+    public string? Status { get; set; }
 }
 
 public class NewQuizInput

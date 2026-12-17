@@ -6,6 +6,7 @@ export type AppTab =
   | 'home'
   | 'dashboard'
   | 'jobs'
+  | 'job-management'
   | 'applications'
   | 'quizzes'
   | 'learning'
@@ -63,6 +64,9 @@ export function getVisibleTabs(
   if (!user) return [];
   const tabs: AppTab[] = ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile'];
 
+  if (hasPermission(user, roles, 'manage_jobs')) {
+    tabs.push('job-management');
+  }
   if (hasPermission(user, roles, 'manage_quizzes')) {
     tabs.push('quizzes');
   }

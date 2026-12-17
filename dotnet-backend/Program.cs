@@ -646,6 +646,78 @@ app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
     return Results.Ok(new { job = newJob, createdQuiz });
 });
 
+app.MapPut("/api/jobs/{id}", async (string id, CreateJobRequest req, AppDbContext db) =>
+{
+    var job = await db.Jobs.FindAsync(id);
+    if (job == null) return Results.NotFound(new { error = "Job opening not found" });
+
+    if (!string.IsNullOrWhiteSpace(req.Title)) job.Title = req.Title.Trim();
+    if (!string.IsNullOrWhiteSpace(req.Department)) job.Department = req.Department.Trim();
+    if (!string.IsNullOrWhiteSpace(req.Location)) job.Location = req.Location.Trim();
+    if (!string.IsNullOrWhiteSpace(req.Type)) job.Type = req.Type.Trim();
+    if (!string.IsNullOrWhiteSpace(req.Description)) job.Description = req.Description.Trim();
+    if (!string.IsNullOrWhiteSpace(req.Requirements)) job.Requirements = req.Requirements.Trim();
+    if (req.Skills != null) job.Skills = req.Skills;
+    if (req.SalaryRange != null) job.SalaryRange = req.SalaryRange.Trim();
+    if (req.ClosingDate != null) job.ClosingDate = req.ClosingDate.Trim();
+    if (req.MinAiScore.HasValue) job.MinAiScore = req.MinAiScore.Value;
+    if (!string.IsNullOrWhiteSpace(req.Status)) job.Status = req.Status.Trim();
+
+    QuizEntity? createdQuiz = null;
+    if (req.QuizMode == "existing")
+    {
+        job.QuizId = string.IsNullOrWhiteSpace(req.SelectedQuizId) ? null : req.SelectedQuizId.Trim();
+    }
+    else if (req.QuizMode == "none")
+    {
+        job.QuizId = null;
+    }
+    else if (req.QuizMode == "new" && req.NewQuiz != null && !string.IsNullOrWhiteSpace(req.NewQuiz.Title))
+    {
+        var validQuestions = (req.NewQuiz.Questions ?? new())
+            .Where(q => !string.IsNullOrWhiteSpace(q.Text))
+            .ToList();
+
+        if (validQuestions.Count > 0)
+        {
+            var quizId = $"quiz-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+            createdQuiz = new QuizEntity
+            {
+                Id = quizId,
+                JobId = job.Id,
+                Title = req.NewQuiz.Title.Trim(),
+                PassingScore = req.NewQuiz.PassingScore ?? 70,
+                Questions = validQuestions.Select((q, idx) => new QuizQuestion
+                {
+                    Id = string.IsNullOrWhiteSpace(q.Id) ? $"q_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{idx}" : q.Id,
+                    Text = q.Text.Trim(),
+                    Options = q.Options.Count > 0 ? q.Options.Select(o => string.IsNullOrWhiteSpace(o) ? "Option" : o.Trim()).ToList() : new() { "Option A", "Option B", "Option C", "Option D" },
+                    Correct = q.Correct
+                }).ToList()
+            };
+            db.Quizzes.Add(createdQuiz);
+            job.QuizId = createdQuiz.Id;
+        }
+    }
+    else if (!string.IsNullOrWhiteSpace(req.SelectedQuizId))
+    {
+        job.QuizId = req.SelectedQuizId.Trim();
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, job, createdQuiz });
+});
+
+app.MapDelete("/api/jobs/{id}", async (string id, AppDbContext db) =>
+{
+    var job = await db.Jobs.FindAsync(id);
+    if (job == null) return Results.NotFound(new { error = "Job opening not found" });
+
+    db.Jobs.Remove(job);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, deletedJobId = id });
+});
+
 // ==================== QUIZZES ====================
 app.MapGet("/api/quizzes", async (AppDbContext db) => Results.Ok(await db.Quizzes.ToListAsync()));
 
