@@ -45,10 +45,13 @@ export interface RecommendedRole {
   missingSkills: string[];
 }
 
+export type WorkMode = 'Onsite' | 'Hybrid' | 'Remote';
+
 export interface Job {
   id: string;
   title: string;
   department: string;
+  workMode?: WorkMode;
   location: string;
   type: string;
   description: string;
@@ -127,6 +130,7 @@ export interface AtsBreakdown {
 export interface InterviewDetails {
   stage: 'TA' | 'HiringDepartment';
   status: 'Scheduled' | 'Confirmed' | 'RescheduleRequested' | 'Completed';
+  mode?: 'Onsite' | 'Online';
   date: string;
   time: string;
   location: string;
@@ -159,6 +163,13 @@ export interface OfferLetter {
   issuedAt: string;
 }
 
+export interface OfferNegotiation {
+  requestedSalary: string;
+  note: string;
+  requestedAt: string;
+  status: 'Pending' | 'Reviewed';
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -188,6 +199,7 @@ export interface Application {
   offerIssued: boolean;
   offerAccepted: boolean;
   offerLetter?: OfferLetter | null;
+  offerNegotiation?: OfferNegotiation | null;
   internalNotes?: InternalNote[];
   history: HistoryItem[];
   createdAt: string;

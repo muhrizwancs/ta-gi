@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  Calendar,
   Check,
   Download,
+  ExternalLink,
+  Handshake,
   Play,
   RefreshCw,
   ShieldAlert,
@@ -15,7 +16,7 @@ import {
 import { Application, Job, Quiz, RoleDefinition, User } from '../types';
 import { hasPermission } from '../utils/rbac';
 import { evaluateResumeAgainstJob } from '../utils/ats';
-import { buildApplicationStepProgress, isAtsQualified } from '../utils/workflow';
+import { buildApplicationStepProgress, inferInterviewMode, isAtsQualified } from '../utils/workflow';
 import { formatShortDate, getApplicationStageBadge } from '../utils/datatable';
 import { isPlayableVideoUrl } from '../utils/video';
 
@@ -37,7 +38,7 @@ interface ApplicationProgressViewProps {
   onForwardToHr: () => Promise<void>;
   onOpenOfferComposer: () => void;
   onOpenOfferViewer: () => void;
-  onRespondOffer: (accepted: boolean) => Promise<void>;
+  onRespondOffer: (payload: { accepted?: boolean; negotiate?: boolean; requestedSalary?: string; note?: string }) => Promise<void>;
   onRecalculateAts: () => Promise<void>;
   onOpenOverride: () => void;
   onAddInternalNote: (text: string) => Promise<void>;
@@ -74,6 +75,8 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   const [manualReason, setManualReason] = useState('');
   const [showResumeText, setShowResumeText] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
+  const [confirmDeleteVideo, setConfirmDeleteVideo] = useState(false);
+  const [deletingVideo, setDeletingVideo] = useState(false);
 
   const steps = buildApplicationStepProgress(application, job, quiz ?? null);
   const canReview = hasPermission(currentUser, roles, 'review_applications');
@@ -150,16 +153,31 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
         ? 'bg-blue-600 text-white'
         : 'bg-slate-200 text-slate-700';
 
+    const resolvedMode = inferInterviewMode(iv);
+    const isLink = typeof iv?.location === 'string' && /^https?:\/\//i.test(iv.location.trim());
     return (
       <div className="space-y-2.5 pt-3 first:pt-0 border-t first:border-t-0 border-slate-100">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div className="text-sm font-bold text-slate-900">
-              {heading} · {iv?.location?.toLowerCase().includes('zoom') || iv?.location?.toLowerCase().includes('http') ? 'Virtual' : 'Onsite'}
+            <div className="text-sm font-bold text-[#262467]">
+              {heading} · <span className="text-[#0b7d7c]">{resolvedMode}</span>
             </div>
             {hasDetails ? (
-              <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                {formatShortDate(iv.date)} {iv.time || ''} · {iv.location}
+              <div className="text-xs text-slate-600 mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
+                <span>{formatShortDate(iv.date)} {iv.time || ''} ·</span>
+                {isLink ? (
+                  <a
+                    href={iv.location}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#0b7d7c] font-semibold hover:underline"
+                  >
+                    <span>Join Online Meeting</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : (
+                  <span>{iv.location}</span>
+                )}
               </div>
             ) : (
               <div className="text-xs text-slate-500 mt-0.5">Not scheduled yet.</div>
@@ -665,14 +683,10 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                           <span>2. Download Video</span>
                         </a>
 
-                        {!isCandidate && (
+                        {!isCandidate && !confirmDeleteVideo && (
                           <button
                             type="button"
-                            onClick={async () => {
-                              if (window.confirm('Are you sure you want to delete this candidate video submission?')) {
-                                if (onDeleteVideo) await onDeleteVideo();
-                              }
-                            }}
+                            onClick={() => setConfirmDeleteVideo(true)}
                             className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -681,6 +695,38 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                         )}
                       </div>
                     </div>
+
+                    {!isCandidate && confirmDeleteVideo && (
+                      <div className="bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900">
+                        <span>Confirm deleting this candidate video submission?</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={deletingVideo}
+                            onClick={() => setConfirmDeleteVideo(false)}
+                            className="bg-white border border-slate-300 text-slate-700 px-2.5 py-1 rounded font-semibold"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingVideo}
+                            onClick={async () => {
+                              setDeletingVideo(true);
+                              try {
+                                if (onDeleteVideo) await onDeleteVideo();
+                                setConfirmDeleteVideo(false);
+                              } finally {
+                                setDeletingVideo(false);
+                              }
+                            }}
+                            className="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1 rounded font-semibold"
+                          >
+                            {deletingVideo ? 'Deleting...' : 'Confirm Delete'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                 ) : (
@@ -752,14 +798,23 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           {/* 6. Offer letter Card */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-slate-900">Offer letter</h3>
+              <h3 className="text-lg font-bold text-[#262467]">Offer letter</h3>
               {!isCandidate && canIssueOffer && application.forwardToHr && !application.offerIssued && (
                 <button
                   type="button"
                   onClick={onOpenOfferComposer}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
+                  className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
                 >
-                  Prepare & Issue Offer Letter
+                  Prepare &amp; Issue Offer Letter
+                </button>
+              )}
+              {!isCandidate && canIssueOffer && application.offerIssued && !application.offerAccepted && (
+                <button
+                  type="button"
+                  onClick={onOpenOfferComposer}
+                  className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
+                >
+                  Revise &amp; Re-issue Offer
                 </button>
               )}
             </div>
@@ -767,7 +822,9 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             {application.offerIssued && application.offerLetter ? (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
-                  <span>{application.offerLetter.jobTitle}</span>
+                  <span className="font-semibold">{application.offerLetter.jobTitle}</span>
+                  <span>·</span>
+                  <span>{application.offerLetter.salary}</span>
                   <span>·</span>
                   <span>starts {formatShortDate(application.offerLetter.startDate)}</span>
                   <span>·</span>
@@ -777,24 +834,48 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                         ? 'bg-emerald-600 text-white'
                         : application.status === 'OfferDeclined'
                         ? 'bg-rose-600 text-white'
-                        : 'bg-blue-600 text-white'
+                        : application.status === 'OfferNegotiating'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-[#0b7d7c] text-white'
                     }`}
                   >
-                    {application.offerAccepted ? 'Accepted' : application.status === 'OfferDeclined' ? 'Declined' : 'Issued'}
+                    {application.offerAccepted
+                      ? 'Accepted'
+                      : application.status === 'OfferDeclined'
+                      ? 'Declined'
+                      : application.status === 'OfferNegotiating'
+                      ? 'Negotiating'
+                      : 'Issued'}
                   </span>
                 </div>
+                {application.offerNegotiation && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 text-xs text-amber-950 space-y-1">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <Handshake className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Candidate Counter-Offer ({application.offerNegotiation.status})</span>
+                    </div>
+                    <div>
+                      Requested Package: <strong>{application.offerNegotiation.requestedSalary}</strong>
+                    </div>
+                    {application.offerNegotiation.note && (
+                      <div className="text-amber-900">{application.offerNegotiation.note}</div>
+                    )}
+                  </div>
+                )}
                 {application.offerLetter.validUntil && (
                   <div className="text-xs text-slate-500">
                     Valid until {formatShortDate(application.offerLetter.validUntil)}
                   </div>
                 )}
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={onOpenOfferViewer}
-                    className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3.5 py-1.5 rounded-lg text-xs font-medium"
+                    className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-teal-50 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
                   >
-                    View letter
+                    {isCandidate && !application.offerAccepted && application.status !== 'OfferDeclined'
+                      ? 'Review, Negotiate or Respond'
+                      : 'View letter'}
                   </button>
                 </div>
               </div>

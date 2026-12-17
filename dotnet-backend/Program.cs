@@ -644,12 +644,20 @@ app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
         }
     }
 
+    var resolvedWorkMode = req.WorkMode is "Onsite" or "Hybrid" or "Remote" ? req.WorkMode : "Remote";
+    var resolvedLocation = resolvedWorkMode == "Remote"
+        ? "Remote"
+        : (string.IsNullOrWhiteSpace(req.Location)
+            ? (resolvedWorkMode == "Hybrid" ? "Hybrid Office" : "Head Office")
+            : req.Location.Trim());
+
     var newJob = new JobEntity
     {
         Id = jobId,
         Title = req.Title.Trim(),
         Department = string.IsNullOrWhiteSpace(req.Department) ? "Engineering" : req.Department.Trim(),
-        Location = string.IsNullOrWhiteSpace(req.Location) ? "Remote" : req.Location.Trim(),
+        WorkMode = resolvedWorkMode,
+        Location = resolvedLocation,
         Type = string.IsNullOrWhiteSpace(req.Type) ? "Full-time" : req.Type.Trim(),
         Description = req.Description.Trim(),
         Requirements = req.Requirements.Trim(),
@@ -675,7 +683,9 @@ app.MapPut("/api/jobs/{id}", async (string id, CreateJobRequest req, AppDbContex
 
     if (!string.IsNullOrWhiteSpace(req.Title)) job.Title = req.Title.Trim();
     if (!string.IsNullOrWhiteSpace(req.Department)) job.Department = req.Department.Trim();
-    if (!string.IsNullOrWhiteSpace(req.Location)) job.Location = req.Location.Trim();
+    if (req.WorkMode is "Onsite" or "Hybrid" or "Remote") job.WorkMode = req.WorkMode;
+    if (job.WorkMode == "Remote") job.Location = "Remote";
+    else if (!string.IsNullOrWhiteSpace(req.Location)) job.Location = req.Location.Trim();
     if (!string.IsNullOrWhiteSpace(req.Type)) job.Type = req.Type.Trim();
     if (!string.IsNullOrWhiteSpace(req.Description)) job.Description = req.Description.Trim();
     if (!string.IsNullOrWhiteSpace(req.Requirements)) job.Requirements = req.Requirements.Trim();
@@ -942,20 +952,38 @@ app.MapPost("/api/notifications/mark-read", async (MarkReadRequest req, AppDbCon
 {
     if (string.IsNullOrWhiteSpace(req.UserId)) return Results.BadRequest(new { error = "userId is required" });
     var list = await db.Notifications.Where(n => n.UserId == req.UserId).ToListAsync();
-    foreach (var n in list) n.Read = true;
+    if (!string.IsNullOrWhiteSpace(req.NotificationId))
+    {
+        var single = list.FirstOrDefault(n => n.Id == req.NotificationId);
+        if (single != null) single.Read = true;
+    }
+    else
+    {
+        foreach (var n in list) n.Read = true;
+    }
     await db.SaveChangesAsync();
 
     var sorted = list.OrderByDescending(n => DateTime.TryParse(n.CreatedAt, out var dt) ? dt : DateTime.MinValue).ToList();
     return Results.Ok(sorted);
 });
 
-app.MapDelete("/api/notifications", async (string? userId, AppDbContext db) =>
+app.MapDelete("/api/notifications", async (string? userId, string? id, AppDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(userId)) return Results.BadRequest(new { error = "userId is required" });
     var list = await db.Notifications.Where(n => n.UserId == userId).ToListAsync();
-    db.Notifications.RemoveRange(list);
+    if (!string.IsNullOrWhiteSpace(id))
+    {
+        var single = list.FirstOrDefault(n => n.Id == id);
+        if (single != null) db.Notifications.Remove(single);
+    }
+    else
+    {
+        db.Notifications.RemoveRange(list);
+    }
     await db.SaveChangesAsync();
-    return Results.Ok(new { success = true, notifications = Array.Empty<NotificationEntity>() });
+    var remaining = await db.Notifications.Where(n => n.UserId == userId).ToListAsync();
+    var sorted = remaining.OrderByDescending(n => DateTime.TryParse(n.CreatedAt, out var dt) ? dt : DateTime.MinValue).ToList();
+    return Results.Ok(new { success = true, notifications = sorted });
 });
 
 // ==================== APPLICATIONS & WORKFLOW ====================
@@ -1438,10 +1466,14 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             var date = GetStr(payload, "date") ?? string.Empty;
             var time = GetStr(payload, "time") ?? string.Empty;
             var location = GetStr(payload, "location") ?? string.Empty;
+            var mode = GetStr(payload, "mode") is "Online" or "Onsite"
+                ? GetStr(payload, "mode")!
+                : (location.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "Online" : "Onsite");
             appItem.TaInterview = new InterviewDetails
             {
                 Stage = "TA",
                 Status = "Scheduled",
+                Mode = mode,
                 Date = date,
                 Time = time,
                 Location = location,
@@ -1450,11 +1482,11 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 UpdatedAt = now
             };
             appItem.Status = "TaInterviewScheduled";
-            history.Add(new HistoryItem { Step = 8, Title = $"TA Interview Scheduled for {date} at {time} ({location})", Timestamp = now });
+            history.Add(new HistoryItem { Step = 8, Title = $"TA {mode} Interview Scheduled for {date} at {time} ({location})", Timestamp = now });
             db.Notifications.Add(ats.BuildNotification(
                 appItem.CandidateId,
                 "Step 8: TA Interview Scheduled",
-                $"Your TA interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
+                $"Your {mode} TA interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
                 "info"
             ));
             break;
@@ -1465,10 +1497,14 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             var date = GetStr(payload, "date") ?? string.Empty;
             var time = GetStr(payload, "time") ?? string.Empty;
             var location = GetStr(payload, "location") ?? string.Empty;
+            var mode = GetStr(payload, "mode") is "Online" or "Onsite"
+                ? GetStr(payload, "mode")!
+                : (location.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "Online" : "Onsite");
             appItem.HiringInterview = new InterviewDetails
             {
                 Stage = "HiringDepartment",
                 Status = "Scheduled",
+                Mode = mode,
                 Date = date,
                 Time = time,
                 Location = location,
@@ -1477,11 +1513,11 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 UpdatedAt = now
             };
             appItem.Status = "HiringInterviewScheduled";
-            history.Add(new HistoryItem { Step = 9, Title = $"Hiring Dept Interview Scheduled for {date} at {time} ({location})", Timestamp = now });
+            history.Add(new HistoryItem { Step = 9, Title = $"Hiring Dept {mode} Interview Scheduled for {date} at {time} ({location})", Timestamp = now });
             db.Notifications.Add(ats.BuildNotification(
                 appItem.CandidateId,
                 "Step 9: Hiring Department Interview Scheduled",
-                $"Your Hiring Department interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
+                $"Your {mode} Hiring Department interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
                 "info"
             ));
             break;
@@ -1535,8 +1571,12 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             var time = GetStr(payload, "time") ?? string.Empty;
             var location = GetStr(payload, "location") ?? string.Empty;
             var existing = (isHiring ? appItem.HiringInterview : appItem.TaInterview) ?? new InterviewDetails { Stage = isHiring ? "HiringDepartment" : "TA" };
+            var mode = GetStr(payload, "mode") is "Online" or "Onsite"
+                ? GetStr(payload, "mode")!
+                : (existing.Mode ?? (location.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "Online" : "Onsite"));
 
             existing.Status = "Scheduled";
+            existing.Mode = mode;
             existing.Date = date;
             existing.Time = time;
             existing.Location = location;
@@ -1549,11 +1589,11 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             else appItem.TaInterview = existing;
 
             appItem.Status = isHiring ? "HiringInterviewScheduled" : "TaInterviewScheduled";
-            history.Add(new HistoryItem { Step = stepNum, Title = $"Interview Schedule Updated to {date} at {time} ({location})", Timestamp = now });
+            history.Add(new HistoryItem { Step = stepNum, Title = $"{mode} Interview Schedule Updated to {date} at {time} ({location})", Timestamp = now });
             db.Notifications.Add(ats.BuildNotification(
                 appItem.CandidateId,
                 $"Interview Rescheduled ({(isHiring ? "Step 9" : "Step 8")})",
-                $"Your interview for \"{jobTitle}\" has been updated to {date} at {time} ({location}).",
+                $"Your {mode} interview for \"{jobTitle}\" has been updated to {date} at {time} ({location}).",
                 "info"
             ));
             break;
@@ -1663,9 +1703,12 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
 
         case "issue_offer":
         {
+            var wasIssuedOrNegotiating = appItem.OfferIssued || appItem.OfferNegotiation != null;
             appItem.CurrentStep = 12;
             appItem.OfferIssued = true;
+            appItem.OfferAccepted = false;
             appItem.Status = "OfferIssued";
+            if (appItem.OfferNegotiation != null) appItem.OfferNegotiation.Status = "Reviewed";
             var opName = GetStr(payload, "operatorName") ?? actorName ?? "HR Officer";
             appItem.OfferLetter = new OfferLetter
             {
@@ -1683,11 +1726,11 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 Body = GetStr(payload, "body") ?? string.Empty,
                 IssuedAt = now
             };
-            history.Add(new HistoryItem { Step = 12, Stage = "Offer extended", Actor = opName, Title = "Offer letter issued.", Timestamp = now });
+            history.Add(new HistoryItem { Step = 12, Stage = "Offer extended", Actor = opName, Title = wasIssuedOrNegotiating ? "Revised offer letter issued." : "Offer letter issued.", Timestamp = now });
             db.Notifications.Add(ats.BuildNotification(
                 appItem.CandidateId,
-                "Step 12: Formal Offer Letter Issued!",
-                $"You have received a formal offer letter for \"{appItem.OfferLetter.JobTitle}\" ({appItem.OfferLetter.Salary}). Open your application to review the full letter and accept or decline.",
+                wasIssuedOrNegotiating ? "Step 12: Revised Offer Letter Issued!" : "Step 12: Formal Offer Letter Issued!",
+                $"You have received a {(wasIssuedOrNegotiating ? "revised " : "")}formal offer letter for \"{appItem.OfferLetter.JobTitle}\" ({appItem.OfferLetter.Salary}). Open your application to review the full letter and accept, negotiate, or decline.",
                 "success"
             ));
             break;
@@ -1695,30 +1738,66 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
 
         case "respond_offer":
         {
-            var accepted = GetBool(payload, "accepted") ?? false;
-            appItem.OfferAccepted = accepted;
-            if (accepted)
+            var negotiate = GetBool(payload, "negotiate") ?? false;
+            if (negotiate)
             {
-                appItem.CurrentStep = 13;
-                appItem.Status = "OnboardedEmployee";
-                history.Add(new HistoryItem { Step = 13, Stage = "Onboarding", Actor = appItem.CandidateName, Title = "Candidate accepted the offer.", Timestamp = now });
+                var requestedSalary = (GetStr(payload, "requestedSalary") ?? appItem.OfferLetter?.Salary ?? string.Empty).Trim();
+                var note = (GetStr(payload, "note") ?? string.Empty).Trim();
+                appItem.OfferAccepted = false;
+                appItem.CurrentStep = 12;
+                appItem.Status = "OfferNegotiating";
+                appItem.OfferNegotiation = new OfferNegotiationInfo
+                {
+                    RequestedSalary = requestedSalary,
+                    Note = note,
+                    RequestedAt = now,
+                    Status = "Pending"
+                };
+                history.Add(new HistoryItem { Step = 12, Stage = "Offer negotiation", Actor = appItem.CandidateName, Title = $"Candidate requested offer negotiation ({requestedSalary})", Timestamp = now });
                 db.Notifications.Add(ats.BuildNotification(
                     appItem.CandidateId,
-                    "Step 13: Welcome Onboard!",
-                    $"Congratulations! You accepted the formal offer for \"{jobTitle}\" and are now onboarded.",
-                    "success"
+                    "Step 12: Counter-Offer Submitted",
+                    $"Your negotiation request ({requestedSalary}) for \"{jobTitle}\" has been sent to HR for review.",
+                    "info"
                 ));
+                var hrStaff = await db.Users.Where(u => u.Role == "HR" || u.Role == "SuperAdmin").ToListAsync();
+                foreach (var staff in hrStaff)
+                {
+                    db.Notifications.Add(ats.BuildNotification(
+                        staff.Id,
+                        "Offer Negotiation Requested",
+                        $"{appItem.CandidateName} proposed {requestedSalary} for \"{jobTitle}\". {note}".Trim(),
+                        "info"
+                    ));
+                }
             }
             else
             {
-                appItem.Status = "OfferDeclined";
-                history.Add(new HistoryItem { Step = 13, Stage = "Offer declined", Actor = appItem.CandidateName, Title = "Offer declined by candidate.", Timestamp = now });
-                db.Notifications.Add(ats.BuildNotification(
-                    appItem.CandidateId,
-                    "Step 13: Offer Declined",
-                    $"You declined the offer for \"{jobTitle}\".",
-                    "info"
-                ));
+                var accepted = GetBool(payload, "accepted") ?? false;
+                appItem.OfferAccepted = accepted;
+                if (accepted)
+                {
+                    appItem.CurrentStep = 13;
+                    appItem.Status = "OnboardedEmployee";
+                    history.Add(new HistoryItem { Step = 13, Stage = "Onboarding", Actor = appItem.CandidateName, Title = "Candidate accepted the offer.", Timestamp = now });
+                    db.Notifications.Add(ats.BuildNotification(
+                        appItem.CandidateId,
+                        "Step 13: Welcome Onboard!",
+                        $"Congratulations! You accepted the formal offer for \"{jobTitle}\" and are now onboarded.",
+                        "success"
+                    ));
+                }
+                else
+                {
+                    appItem.Status = "OfferDeclined";
+                    history.Add(new HistoryItem { Step = 13, Stage = "Offer declined", Actor = appItem.CandidateName, Title = "Offer declined by candidate.", Timestamp = now });
+                    db.Notifications.Add(ats.BuildNotification(
+                        appItem.CandidateId,
+                        "Step 13: Offer Declined",
+                        $"You declined the offer for \"{jobTitle}\".",
+                        "info"
+                    ));
+                }
             }
             break;
         }

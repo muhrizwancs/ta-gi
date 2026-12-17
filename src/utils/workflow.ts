@@ -83,7 +83,7 @@ export function buildDefaultOfferLetterBody(params: {
   return [
     `Dear ${candidateName},`,
     ``,
-    `We are pleased to formally offer you the position of ${jobTitle} in the ${department} department at Talent Acquisition Platform.`,
+    `We are pleased to formally offer you the position of ${jobTitle} in the ${department} department at Faysal Bank Talent Acquisition Platform.`,
     ``,
     `Key Offer Terms:`,
     `• Position: ${jobTitle}`,
@@ -98,6 +98,25 @@ export function buildDefaultOfferLetterBody(params: {
     `${operatorName}`,
     `Human Resources & Talent Acquisition`,
   ].join('\n');
+}
+
+export function inferWorkMode(job?: Pick<Job, 'workMode' | 'location'> | null): 'Onsite' | 'Hybrid' | 'Remote' {
+  if (job?.workMode === 'Onsite' || job?.workMode === 'Hybrid' || job?.workMode === 'Remote') {
+    return job.workMode;
+  }
+  const loc = String(job?.location || '').toLowerCase();
+  if (loc.includes('hybrid')) return 'Hybrid';
+  if (loc.includes('remote')) return 'Remote';
+  return 'Onsite';
+}
+
+export function inferInterviewMode(iv?: { mode?: string; location?: string } | null): 'Onsite' | 'Online' {
+  if (iv?.mode === 'Online' || iv?.mode === 'Onsite') return iv.mode;
+  const loc = String(iv?.location || '').toLowerCase();
+  if (loc.startsWith('http') || loc.includes('zoom') || loc.includes('meet') || loc.includes('teams') || loc.includes('online')) {
+    return 'Online';
+  }
+  return 'Onsite';
 }
 
 export function buildApplicationStepProgress(
@@ -228,7 +247,12 @@ export function buildApplicationStepProgress(
         detail = 'Enrolled in Pre-Onboarding LMS';
       }
     } else if (step === 12) {
-      if (app.offerIssued) {
+      if (app.status === 'OfferNegotiating') {
+        state = 'current';
+        detail = app.offerNegotiation
+          ? `Negotiation requested (${app.offerNegotiation.requestedSalary})`
+          : 'Offer negotiation requested';
+      } else if (app.offerIssued) {
         state = 'completed';
         detail = app.offerLetter
           ? `Issued (${app.offerLetter.salary}) by ${app.offerLetter.operatorName}`
@@ -244,6 +268,9 @@ export function buildApplicationStepProgress(
       } else if (app.offerAccepted || app.currentStep === 13) {
         state = 'completed';
         detail = 'Onboarded Employee';
+      } else if (app.status === 'OfferNegotiating') {
+        state = 'upcoming';
+        detail = 'Awaiting revised HR offer';
       } else if (app.offerIssued) {
         state = 'current';
         detail = 'Awaiting candidate response';

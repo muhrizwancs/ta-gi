@@ -72,6 +72,8 @@ export function getApplicationStageBadge(
   switch (status) {
     case 'OnboardedEmployee':
       return { label: 'Onboarding', tone: 'green' };
+    case 'OfferNegotiating':
+      return { label: 'Offer negotiation', tone: 'amber' };
     case 'OfferIssued':
       return { label: 'Offer extended', tone: 'blue' };
     case 'OfferDeclined':

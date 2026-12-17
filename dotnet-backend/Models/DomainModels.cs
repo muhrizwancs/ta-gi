@@ -85,6 +85,7 @@ public class JobEntity
     public string Id { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Department { get; set; } = "Engineering";
+    public string? WorkMode { get; set; } = "Hybrid";
     public string Location { get; set; } = "Remote / Hybrid";
     public string Type { get; set; } = "Full-time";
     public string Description { get; set; } = string.Empty;
@@ -174,6 +175,7 @@ public class InterviewDetails
 {
     public string Stage { get; set; } = "TA";
     public string Status { get; set; } = "Scheduled";
+    public string? Mode { get; set; }
     public string Date { get; set; } = string.Empty;
     public string Time { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
@@ -246,9 +248,18 @@ public class ApplicationEntity
     public bool OfferIssued { get; set; }
     public bool OfferAccepted { get; set; }
     public OfferLetter? OfferLetter { get; set; }
+    public OfferNegotiationInfo? OfferNegotiation { get; set; }
     public List<InternalNote> InternalNotes { get; set; } = new();
     public List<HistoryItem> History { get; set; } = new();
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public class OfferNegotiationInfo
+{
+    public string RequestedSalary { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public string RequestedAt { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending";
 }
 
 public class LearningModuleEntity
@@ -279,7 +290,7 @@ public record RegisterRequest(string? Name, string? Email, string? Password);
 public record AiChatRequest(string? Message, string? CandidateId);
 public record CreateUserRequest(string? Name, string? Email, string? Password, string? Role, string? Department);
 public record QuizUploadRequest(string? Title, string? JobId, string? Content, string? Format);
-public record MarkReadRequest(string? UserId);
+public record MarkReadRequest(string? UserId, string? NotificationId = null);
 public record OverrideScoreRequest(double NewScore, string? Reason);
 public record RecalcAtsRequest(string? ActorName);
 public record AddNoteRequest(string? Text, string? ActorName, string? AuthorName);
@@ -305,6 +316,7 @@ public class CreateJobRequest
 {
     public string? Title { get; set; }
     public string? Department { get; set; }
+    public string? WorkMode { get; set; }
     public string? Location { get; set; }
     public string? Type { get; set; }
     public string? Description { get; set; }

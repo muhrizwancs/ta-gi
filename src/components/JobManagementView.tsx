@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { Job, Quiz, Application, User, RoleDefinition } from '../types';
 import { formatShortDate } from '../utils/datatable';
-import { findQuizForJob } from '../utils/workflow';
+import { findQuizForJob, inferWorkMode } from '../utils/workflow';
 import { hasPermission } from '../utils/rbac';
 
 interface JobManagementViewProps {
@@ -141,7 +141,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
           <button
             type="button"
             onClick={onCreateJob}
-            className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-md transition flex items-center space-x-2 self-start sm:self-auto shrink-0"
+            className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition flex items-center space-x-2 self-start sm:self-auto shrink-0 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>Post New Job Opening</span>
@@ -295,7 +295,9 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
                       <span>
-                        <strong className="text-slate-700">Location:</strong> {job.location}
+                        <strong className="text-slate-700">Work Mode:</strong>{' '}
+                        <span className="font-semibold text-[#0b7d7c]">{inferWorkMode(job)}</span>
+                        {inferWorkMode(job) !== 'Remote' ? ` · ${job.location}` : ''}
                       </span>
                       {job.salaryRange && (
                         <span>

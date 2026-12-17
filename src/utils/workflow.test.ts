@@ -6,7 +6,10 @@ import {
   buildApplicationStepProgress,
   findQuizForJob,
   isAtsQualified,
+  inferWorkMode,
+  inferInterviewMode,
 } from './workflow';
+import { getApplicationStageBadge } from './datatable';
 import { Application, Job, Quiz } from '../types';
 
 const sampleJob: Job = {
@@ -147,4 +150,47 @@ test('QuizSkipped advances Step 5 as completed and activates Step 6 Video Submis
   assert.ok(steps[4].detail.includes('skipped'));
   assert.equal(steps[5].state, 'current');
 });
+
+test('inferWorkMode resolves explicit workMode or falls back from location text', () => {
+  assert.equal(inferWorkMode({ ...sampleJob, workMode: 'Hybrid' }), 'Hybrid');
+  assert.equal(inferWorkMode({ ...sampleJob, location: 'Karachi Head Office' }), 'Onsite');
+  assert.equal(inferWorkMode({ ...sampleJob, location: 'Remote' }), 'Remote');
+  assert.equal(inferWorkMode({ ...sampleJob, location: 'Remote / Hybrid' }), 'Hybrid');
+});
+
+test('inferInterviewMode resolves explicit mode or falls back from location/URL', () => {
+  assert.equal(inferInterviewMode({ mode: 'Online', location: 'Room 4' }), 'Online');
+  assert.equal(inferInterviewMode({ location: 'https://teams.microsoft.com/meet' }), 'Online');
+  assert.equal(inferInterviewMode({ location: 'Faysal House HQ, Karachi' }), 'Onsite');
+});
+
+test('OfferNegotiating stage badge and Step 12/13 progress reflect candidate negotiation cleanly', () => {
+  const badge = getApplicationStageBadge('OfferNegotiating', 12);
+  assert.equal(badge.label, 'Offer negotiation');
+  assert.equal(badge.tone, 'amber');
+
+  const negApp = makeApp({
+    currentStep: 12,
+    status: 'OfferNegotiating',
+    quizScore: 95,
+    videoUrl: 'v.webm',
+    taInterview: { stage: 'TA', status: 'Completed', date: '2026-12-20', time: '10:00', location: 'Online', mode: 'Online' },
+    hiringInterview: { stage: 'HiringDepartment', status: 'Completed', date: '2026-12-22', time: '11:00', location: 'HQ', mode: 'Onsite' },
+    forwardToHr: true,
+    lmsEnrolled: true,
+    offerIssued: true,
+    offerNegotiation: {
+      requestedSalary: 'PKR 420,000 / month',
+      note: 'Requesting alignment with senior market benchmark.',
+      requestedAt: '2026-12-17T00:00:00.000Z',
+      status: 'Pending',
+    },
+  });
+  const steps = buildApplicationStepProgress(negApp, sampleJob);
+  assert.equal(steps[11].state, 'current');
+  assert.ok(steps[11].detail.includes('PKR 420,000'));
+  assert.equal(steps[12].state, 'upcoming');
+  assert.ok(steps[12].detail.includes('revised HR offer'));
+});
+
 

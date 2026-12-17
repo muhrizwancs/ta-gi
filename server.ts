@@ -617,6 +617,7 @@ app.post('/api/jobs', (req, res) => {
     title,
     department,
     location,
+    workMode,
     type,
     description,
     requirements,
@@ -632,6 +633,13 @@ app.post('/api/jobs', (req, res) => {
   if (!String(title || '').trim() || !String(description || '').trim() || !String(requirements || '').trim()) {
     return res.status(400).json({ error: 'Job title, description, and requirements are required' });
   }
+
+  const resolvedWorkMode = workMode === 'Onsite' || workMode === 'Hybrid' || workMode === 'Remote'
+    ? workMode
+    : 'Remote';
+  const resolvedLocation = resolvedWorkMode === 'Remote'
+    ? 'Remote'
+    : String(location || (resolvedWorkMode === 'Hybrid' ? 'Hybrid Office' : 'Head Office')).trim();
 
   const jobId = 'job-' + Date.now();
   const now = new Date().toISOString();
@@ -687,7 +695,8 @@ app.post('/api/jobs', (req, res) => {
     id: jobId,
     title: String(title).trim(),
     department: String(department || 'Engineering').trim(),
-    location: String(location || 'Remote').trim(),
+    workMode: resolvedWorkMode,
+    location: resolvedLocation,
     type: String(type || 'Full-time').trim(),
     description: String(description).trim(),
     requirements: String(requirements).trim(),
@@ -714,6 +723,7 @@ app.put('/api/jobs/:id', (req, res) => {
     title,
     department,
     location,
+    workMode,
     type,
     description,
     requirements,
@@ -729,7 +739,14 @@ app.put('/api/jobs/:id', (req, res) => {
 
   if (title !== undefined && String(title).trim()) job.title = String(title).trim();
   if (department !== undefined) job.department = String(department).trim();
-  if (location !== undefined) job.location = String(location).trim();
+  if (workMode === 'Onsite' || workMode === 'Hybrid' || workMode === 'Remote') {
+    job.workMode = workMode;
+  }
+  if (job.workMode === 'Remote') {
+    job.location = 'Remote';
+  } else if (location !== undefined) {
+    job.location = String(location).trim();
+  }
   if (type !== undefined) job.type = String(type).trim();
   if (description !== undefined && String(description).trim()) job.description = String(description).trim();
   if (requirements !== undefined && String(requirements).trim()) job.requirements = String(requirements).trim();
@@ -911,8 +928,15 @@ app.get('/api/notifications', (req, res) => {
 app.post('/api/notifications/mark-read', (req, res) => {
   db = loadDb();
   const userId = String(req.body.userId || '');
+  const notificationId = req.body.notificationId ? String(req.body.notificationId) : '';
   if (!userId) return res.status(400).json({ error: 'userId is required' });
-  db.notifications = markUserNotificationsRead(db.notifications, userId);
+  if (notificationId) {
+    db.notifications = db.notifications.map((n) =>
+      n.userId === userId && n.id === notificationId ? { ...n, read: true } : n
+    );
+  } else {
+    db.notifications = markUserNotificationsRead(db.notifications, userId);
+  }
   saveDb(db);
   const list = db.notifications
     .filter(n => n.userId === userId)
@@ -923,10 +947,20 @@ app.post('/api/notifications/mark-read', (req, res) => {
 app.delete('/api/notifications', (req, res) => {
   db = loadDb();
   const userId = String(req.query.userId || req.body?.userId || '');
+  const notificationId = String(req.query.id || req.body?.notificationId || '');
   if (!userId) return res.status(400).json({ error: 'userId is required' });
-  db.notifications = db.notifications.filter(n => n.userId !== userId);
+  if (notificationId) {
+    db.notifications = db.notifications.filter(
+      (n) => !(n.userId === userId && n.id === notificationId)
+    );
+  } else {
+    db.notifications = db.notifications.filter(n => n.userId !== userId);
+  }
   saveDb(db);
-  res.json({ success: true, notifications: [] });
+  const remaining = db.notifications
+    .filter(n => n.userId === userId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  res.json({ success: true, notifications: remaining });
 });
 
 app.get('/api/applications', (req, res) => {
@@ -1381,10 +1415,14 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       ));
       break;
 
-    case 'schedule_ta_interview':
+    case 'schedule_ta_interview': {
+      const resolvedMode = payload.mode === 'Online' || payload.mode === 'Onsite'
+        ? payload.mode
+        : (/^https?:\/\//i.test(String(payload.location || '').trim()) ? 'Online' : 'Onsite');
       appItem.taInterview = {
         stage: 'TA',
         status: 'Scheduled',
+        mode: resolvedMode,
         date: payload.date,
         time: payload.time,
         location: payload.location,
@@ -1395,21 +1433,26 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       appItem.status = 'TaInterviewScheduled';
       appItem.history.push({
         step: 8,
-        title: `TA Interview Scheduled for ${payload.date} at ${payload.time} (${payload.location})`,
+        title: `TA ${resolvedMode} Interview Scheduled for ${payload.date} at ${payload.time} (${payload.location})`,
         timestamp: now,
       });
       db.notifications.push(buildNotification(
         appItem.candidateId,
         'Step 8: TA Interview Scheduled',
-        `Your TA interview for "${jobTitle}" is scheduled on ${payload.date} at ${payload.time} (${payload.location}). Confirm attendance or propose another time if you are unavailable.`,
+        `Your ${resolvedMode} TA interview for "${jobTitle}" is scheduled on ${payload.date} at ${payload.time} (${payload.location}). Confirm attendance or propose another time if you are unavailable.`,
         'info'
       ));
       break;
+    }
 
-    case 'schedule_hiring_interview':
+    case 'schedule_hiring_interview': {
+      const resolvedMode = payload.mode === 'Online' || payload.mode === 'Onsite'
+        ? payload.mode
+        : (/^https?:\/\//i.test(String(payload.location || '').trim()) ? 'Online' : 'Onsite');
       appItem.hiringInterview = {
         stage: 'HiringDepartment',
         status: 'Scheduled',
+        mode: resolvedMode,
         date: payload.date,
         time: payload.time,
         location: payload.location,
@@ -1420,16 +1463,17 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       appItem.status = 'HiringInterviewScheduled';
       appItem.history.push({
         step: 9,
-        title: `Hiring Dept Interview Scheduled for ${payload.date} at ${payload.time} (${payload.location})`,
+        title: `Hiring Dept ${resolvedMode} Interview Scheduled for ${payload.date} at ${payload.time} (${payload.location})`,
         timestamp: now,
       });
       db.notifications.push(buildNotification(
         appItem.candidateId,
         'Step 9: Hiring Department Interview Scheduled',
-        `Your Hiring Department interview for "${jobTitle}" is scheduled on ${payload.date} at ${payload.time} (${payload.location}). Confirm attendance or propose another time if unavailable.`,
+        `Your ${resolvedMode} Hiring Department interview for "${jobTitle}" is scheduled on ${payload.date} at ${payload.time} (${payload.location}). Confirm attendance or propose another time if unavailable.`,
         'info'
       ));
       break;
+    }
 
     case 'respond_interview': {
       const stage = payload.stage === 'HiringDepartment' ? 'HiringDepartment' : 'TA';
@@ -1479,9 +1523,13 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       const field = stage === 'HiringDepartment' ? 'hiringInterview' : 'taInterview';
       const stepNum = stage === 'HiringDepartment' ? 9 : 8;
       const existing = appItem[field] || { stage };
+      const resolvedMode = payload.mode === 'Online' || payload.mode === 'Onsite'
+        ? payload.mode
+        : existing.mode || (/^https?:\/\//i.test(String(payload.location || '').trim()) ? 'Online' : 'Onsite');
       appItem[field] = {
         ...existing,
         status: 'Scheduled',
+        mode: resolvedMode,
         date: payload.date,
         time: payload.time,
         location: payload.location,
@@ -1493,13 +1541,13 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       appItem.status = stage === 'HiringDepartment' ? 'HiringInterviewScheduled' : 'TaInterviewScheduled';
       appItem.history.push({
         step: stepNum,
-        title: `Interview Schedule Updated to ${payload.date} at ${payload.time} (${payload.location})`,
+        title: `${resolvedMode} Interview Schedule Updated to ${payload.date} at ${payload.time} (${payload.location})`,
         timestamp: now,
       });
       db.notifications.push(buildNotification(
         appItem.candidateId,
         `Interview Rescheduled (${stage === 'TA' ? 'Step 8' : 'Step 9'})`,
-        `Your interview for "${jobTitle}" has been updated to ${payload.date} at ${payload.time} (${payload.location}).`,
+        `Your ${resolvedMode} interview for "${jobTitle}" has been updated to ${payload.date} at ${payload.time} (${payload.location}).`,
         'info'
       ));
       break;
@@ -1601,10 +1649,18 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       ));
       break;
 
-    case 'issue_offer':
+    case 'issue_offer': {
+      const wasIssuedOrNegotiating = Boolean(appItem.offerIssued || appItem.offerNegotiation);
       appItem.currentStep = 12;
       appItem.offerIssued = true;
+      appItem.offerAccepted = false;
       appItem.status = 'OfferIssued';
+      if (appItem.offerNegotiation) {
+        appItem.offerNegotiation = {
+          ...appItem.offerNegotiation,
+          status: 'Reviewed',
+        };
+      }
       appItem.offerLetter = {
         candidateName: appItem.candidateName,
         candidateEmail: appItem.candidateEmail,
@@ -1624,50 +1680,88 @@ app.post('/api/applications/:id/workflow', (req, res) => {
         step: 12,
         stage: 'Offer extended',
         actor: appItem.offerLetter.operatorName,
-        title: 'Offer letter issued.',
+        title: wasIssuedOrNegotiating ? 'Revised offer letter issued.' : 'Offer letter issued.',
         timestamp: now,
       });
       db.notifications.push(buildNotification(
         appItem.candidateId,
-        'Step 12: Formal Offer Letter Issued!',
-        `You have received a formal offer letter for "${appItem.offerLetter.jobTitle}" (${appItem.offerLetter.salary}). Open your application to review the full letter and accept or decline.`,
+        wasIssuedOrNegotiating ? 'Step 12: Revised Offer Letter Issued!' : 'Step 12: Formal Offer Letter Issued!',
+        `You have received a ${wasIssuedOrNegotiating ? 'revised ' : ''}formal offer letter for "${appItem.offerLetter.jobTitle}" (${appItem.offerLetter.salary}). Open your application to review the full letter and accept, negotiate, or decline.`,
         'success'
       ));
       break;
+    }
 
     case 'respond_offer':
-      appItem.offerAccepted = payload.accepted;
-      if (payload.accepted) {
-        appItem.currentStep = 13;
-        appItem.status = 'OnboardedEmployee';
+      if (payload.negotiate) {
+        const requestedSalary = String(payload.requestedSalary || '').trim() || (appItem.offerLetter?.salary || '');
+        const note = String(payload.note || '').trim();
+        appItem.offerAccepted = false;
+        appItem.currentStep = 12;
+        appItem.status = 'OfferNegotiating';
+        appItem.offerNegotiation = {
+          requestedSalary,
+          note,
+          requestedAt: now,
+          status: 'Pending',
+        };
         appItem.history.push({
-          step: 13,
-          stage: 'Onboarding',
+          step: 12,
+          stage: 'Offer negotiation',
           actor: appItem.candidateName,
-          title: 'Candidate accepted the offer.',
+          title: `Candidate requested offer negotiation (${requestedSalary})${note ? ` — ${note}` : ''}`,
           timestamp: now
         });
         db.notifications.push(buildNotification(
           appItem.candidateId,
-          'Step 13: Welcome Onboard!',
-          `Congratulations! You accepted the formal offer for "${jobTitle}" and are now onboarded.`,
-          'success'
-        ));
-      } else {
-        appItem.status = 'OfferDeclined';
-        appItem.history.push({
-          step: 13,
-          stage: 'Offer declined',
-          actor: appItem.candidateName,
-          title: 'Offer declined by candidate.',
-          timestamp: now
-        });
-        db.notifications.push(buildNotification(
-          appItem.candidateId,
-          'Step 13: Offer Declined',
-          `You declined the offer for "${jobTitle}".`,
+          'Step 12: Counter-Offer Submitted',
+          `Your negotiation request (${requestedSalary}) for "${jobTitle}" has been sent to HR for review.`,
           'info'
         ));
+        db.users
+          .filter((u) => u.role === 'HR' || u.role === 'SuperAdmin')
+          .forEach((hrUser) => {
+            db.notifications.push(buildNotification(
+              hrUser.id,
+              'Offer Negotiation Requested',
+              `${appItem.candidateName} proposed ${requestedSalary} for "${jobTitle}". ${note}`.trim(),
+              'info'
+            ));
+          });
+      } else {
+        appItem.offerAccepted = payload.accepted;
+        if (payload.accepted) {
+          appItem.currentStep = 13;
+          appItem.status = 'OnboardedEmployee';
+          appItem.history.push({
+            step: 13,
+            stage: 'Onboarding',
+            actor: appItem.candidateName,
+            title: 'Candidate accepted the offer.',
+            timestamp: now
+          });
+          db.notifications.push(buildNotification(
+            appItem.candidateId,
+            'Step 13: Welcome Onboard!',
+            `Congratulations! You accepted the formal offer for "${jobTitle}" and are now onboarded.`,
+            'success'
+          ));
+        } else {
+          appItem.status = 'OfferDeclined';
+          appItem.history.push({
+            step: 13,
+            stage: 'Offer declined',
+            actor: appItem.candidateName,
+            title: 'Offer declined by candidate.',
+            timestamp: now
+          });
+          db.notifications.push(buildNotification(
+            appItem.candidateId,
+            'Step 13: Offer Declined',
+            `You declined the offer for "${jobTitle}".`,
+            'info'
+          ));
+        }
       }
       break;
 

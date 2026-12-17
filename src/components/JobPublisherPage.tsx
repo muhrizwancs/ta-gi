@@ -15,13 +15,14 @@ import {
   Check,
   AlertCircle,
 } from 'lucide-react';
-import { Job, Quiz, QuizDifficulty, QuizQuestion, QuizQuestionType } from '../types';
-import { parseSkillsInput, findQuizForJob } from '../utils/workflow';
+import { Job, Quiz, QuizDifficulty, QuizQuestion, QuizQuestionType, WorkMode } from '../types';
+import { parseSkillsInput, findQuizForJob, inferWorkMode } from '../utils/workflow';
 import { CSV_QUIZ_TEMPLATE, parseCsvQuestions, parsePdfQuestionsText } from '../utils/quizParser';
 
 export interface JobPublishPayload {
   title: string;
   department: string;
+  workMode: WorkMode;
   location: string;
   type: string;
   description: string;
@@ -74,7 +75,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
 
   const [title, setTitle] = useState(initialJob?.title || '');
   const [department, setDepartment] = useState(initialJob?.department || 'Engineering');
-  const [location, setLocation] = useState(initialJob?.location || 'Remote / Hybrid');
+  const [workMode, setWorkMode] = useState<WorkMode>(
+    initialJob ? inferWorkMode(initialJob) : 'Hybrid'
+  );
+  const [location, setLocation] = useState(
+    initialJob?.location && initialJob.location !== 'Remote'
+      ? initialJob.location
+      : 'Faysal House HQ, Karachi'
+  );
   const [type, setType] = useState(initialJob?.type || 'Full-time');
   const [status, setStatus] = useState(initialJob?.status || 'Published');
   const [salaryRange, setSalaryRange] = useState(initialJob?.salaryRange || '$110,000 - $140,000 / yr');
@@ -343,6 +351,11 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
       return;
     }
 
+    if (workMode !== 'Remote' && !location.trim()) {
+      setError(`Please enter an office location for ${workMode} work mode.`);
+      return;
+    }
+
     const effectiveQuizMode: 'none' | 'existing' | 'new' = hasUnsavedInlineQuiz
       ? 'new'
       : selectedQuizId
@@ -350,10 +363,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
       : 'none';
 
     setSubmitting(true);
+    const resolvedLocation = workMode === 'Remote' ? 'Remote' : location.trim();
     const payload: JobPublishPayload = {
       title: title.trim(),
       department,
-      location: location.trim(),
+      workMode,
+      location: resolvedLocation,
       type,
       status,
       description: description.trim(),
@@ -524,18 +539,47 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             </div>
 
             <div>
-              <label htmlFor="pub-job-location" className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Location
+              <label htmlFor="pub-job-workmode" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                Work Mode *
               </label>
-              <input
-                id="pub-job-location"
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Remote / Hybrid / New York"
+              <select
+                id="pub-job-workmode"
+                value={workMode}
+                onChange={(e) => {
+                  const nextMode = e.target.value as WorkMode;
+                  setWorkMode(nextMode);
+                  if (nextMode !== 'Remote' && (!location.trim() || location.trim() === 'Remote')) {
+                    setLocation(nextMode === 'Onsite' ? 'Faysal House HQ, Karachi' : 'Karachi (Hybrid)');
+                  }
+                }}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
-              />
+              >
+                <option value="Onsite">Onsite (Office Required)</option>
+                <option value="Hybrid">Hybrid (Office + Remote)</option>
+                <option value="Remote">Remote (100% Work From Home)</option>
+              </select>
             </div>
+
+            {workMode !== 'Remote' && (
+              <div>
+                <label htmlFor="pub-job-location" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  {workMode === 'Onsite' ? 'Office Location *' : 'Hybrid Office Location *'}
+                </label>
+                <input
+                  id="pub-job-location"
+                  type="text"
+                  required
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={
+                    workMode === 'Onsite'
+                      ? 'e.g. Faysal House, Shahrah-e-Faisal, Karachi'
+                      : 'e.g. Karachi Head Office / 3 days onsite'
+                  }
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                />
+              </div>
+            )}
 
             <div>
               <label htmlFor="pub-job-salary" className="block text-xs font-bold text-slate-700 uppercase mb-1">

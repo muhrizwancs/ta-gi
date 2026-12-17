@@ -20,6 +20,7 @@ interface DataTableProps<T> {
   defaultSortDir?: SortDirection;
   emptyMessage?: string;
   tableLabel: string;
+  tableMinWidthClass?: string;
 }
 
 export function DataTable<T>({
@@ -31,6 +32,7 @@ export function DataTable<T>({
   defaultSortDir = 'asc',
   emptyMessage = 'No matching records found.',
   tableLabel,
+  tableMinWidthClass = 'w-full',
 }: DataTableProps<T>) {
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState(10);
@@ -93,7 +95,7 @@ export function DataTable<T>({
               setPageSize(Number(e.target.value));
               setPage(1);
             }}
-            className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500"
+            className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#0b7d7c]"
           >
             <option value={10}>10</option>
             <option value={25}>25</option>
@@ -116,14 +118,14 @@ export function DataTable<T>({
               setPage(1);
             }}
             placeholder="Filter records..."
-            className="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 w-56 focus:outline-none focus:border-blue-500"
+            className="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 w-56 focus:outline-none focus:border-[#0b7d7c]"
           />
         </div>
       </div>
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse" aria-label={tableLabel}>
+        <table className={`${tableMinWidthClass} text-left border-collapse`} aria-label={tableLabel}>
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
               {columns.map((col) => {
@@ -140,7 +142,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => toggleSort(col.key)}
-                        className={`inline-flex items-center space-x-1.5 font-semibold text-slate-800 hover:text-blue-600 ${
+                        className={`inline-flex items-center space-x-1.5 font-semibold text-slate-800 hover:text-[#0b7d7c] ${
                           col.align === 'right' ? 'flex-row-reverse space-x-reverse' : ''
                         }`}
                       >
@@ -218,7 +220,7 @@ export function DataTable<T>({
               onClick={() => setPage(num)}
               className={`px-3 py-1.5 rounded-lg border font-medium tabular-nums ${
                 num === result.currentPage
-                  ? 'bg-blue-600 border-blue-600 text-white'
+                  ? 'bg-[#0b7d7c] border-[#0b7d7c] text-white'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
