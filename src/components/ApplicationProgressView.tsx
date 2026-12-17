@@ -112,7 +112,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
       : stageBadge.tone === 'amber'
       ? 'bg-amber-600 text-white'
       : stageBadge.tone === 'blue'
-      ? 'bg-blue-600 text-white'
+      ? 'bg-[#262467] text-white'
       : 'bg-slate-600 text-white';
 
   const handleRecalc = async () => {
@@ -150,7 +150,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
         : iv?.status === 'RescheduleRequested'
         ? 'bg-amber-600 text-white'
         : iv?.status === 'Scheduled'
-        ? 'bg-blue-600 text-white'
+        ? 'bg-[#262467] text-white'
         : 'bg-slate-200 text-slate-700';
 
     const resolvedMode = inferInterviewMode(iv);
@@ -238,7 +238,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               <button
                 type="button"
                 onClick={() => onOpenScheduleInterview(stage)}
-                className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-semibold"
               >
                 {hasDetails ? 'Update Date / Time / Location' : `Schedule ${stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview`}
               </button>
@@ -264,23 +264,23 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
     if (state === 'rejected') return 'bg-rose-600 text-white';
     if (state === 'completed') {
       const palette = [
-        'bg-slate-900 text-white',
-        'bg-blue-600 text-white',
+        'bg-[#262467] text-white',
+        'bg-[#0b7d7c] text-white',
         'bg-teal-600 text-white',
         'bg-purple-600 text-white',
         'bg-amber-600 text-white',
         'bg-orange-600 text-white',
         'bg-slate-800 text-white',
-        'bg-blue-600 text-white',
+        'bg-[#262467] text-white',
         'bg-emerald-600 text-white',
-        'bg-indigo-600 text-white',
+        'bg-[#0b7d7c] text-white',
         'bg-amber-700 text-white',
         'bg-teal-600 text-white',
         'bg-emerald-600 text-white',
       ];
       return palette[(stepNum - 1) % palette.length];
     }
-    if (state === 'current') return 'bg-white border-2 border-blue-600 text-blue-700';
+    if (state === 'current') return 'bg-white border-2 border-[#0b7d7c] text-[#0b7d7c]';
     return 'bg-white border border-slate-300 text-slate-500';
   };
 
@@ -327,9 +327,9 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           {isCandidate && (
             <>
               {readyForQuiz && (
-                <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="bg-[#0b7d7c]/5 border border-[#0b7d7c]/25 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Next Step: Online Quiz Assessment</div>
+                    <div className="text-sm font-bold text-[#262467]">Next Step: Online Quiz Assessment</div>
                     <p className="text-xs text-slate-600 mt-0.5">
                       {application.status === 'AiPassed' && application.aiScore < minRequired
                         ? `Your application was approved to proceed (${application.aiScore}%). Complete the online quiz to advance to Step 6.`
@@ -339,7 +339,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   <button
                     type="button"
                     onClick={onStartQuiz}
-                    className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center space-x-1.5"
+                    className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center space-x-1.5"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Start Online Quiz</span>
@@ -357,9 +357,9 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               )}
 
               {readyForVideo && (
-                <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="bg-[#262467]/5 border border-[#262467]/20 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Next Step: Video Submission (Step 6)</div>
+                    <div className="text-sm font-bold text-[#262467]">Next Step: Video Submission (Step 6)</div>
                     <p className="text-xs text-slate-600 mt-0.5">
                       {application.status === 'QuizPassed'
                         ? `You passed the online quiz (${application.quizScore}%). Record a live video or upload a pre-recorded introduction.`
@@ -370,7 +370,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                     <button
                       type="button"
                       onClick={() => onStartVideo('record')}
-                      className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center space-x-1.5"
+                      className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center space-x-1.5"
                     >
                       <Video className="w-3.5 h-3.5" />
                       <span>Record Live Video</span>
@@ -378,7 +378,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                     <button
                       type="button"
                       onClick={() => onStartVideo('upload')}
-                      className="bg-white hover:bg-slate-50 text-blue-700 border border-blue-300 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center space-x-1.5"
+                      className="bg-white hover:bg-slate-50 text-[#0b7d7c] border border-[#0b7d7c] px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center space-x-1.5"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Upload Video File</span>
@@ -426,7 +426,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 <button
                   type="button"
                   onClick={() => onManualAtsDecision(true, manualReason)}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
+                  className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   {quiz ? 'Approve to Proceed (Online Quiz)' : 'Approve to Proceed (Video Submission)'}
                 </button>
@@ -527,7 +527,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   type="button"
                   disabled={recalculating}
                   onClick={handleRecalc}
-                  className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5 disabled:opacity-50"
+                  className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${recalculating ? 'animate-spin' : ''}`} />
                   <span>{recalculating ? 'Recalculating...' : 'Recalculate ATS score'}</span>
@@ -569,7 +569,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 <button
                   type="button"
                   onClick={onStartQuiz}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
                 >
                   Start Quiz
                 </button>
@@ -625,7 +625,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   <button
                     type="button"
                     onClick={() => onStartVideo('record')}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                    className="bg-[#262467] hover:bg-[#1b194d] text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
                   >
                     <Video className="w-3.5 h-3.5" />
                     <span>Live Record</span>
@@ -633,7 +633,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   <button
                     type="button"
                     onClick={() => onStartVideo('upload')}
-                    className="bg-white hover:bg-slate-50 text-blue-700 border border-blue-300 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                    className="bg-white hover:bg-slate-50 text-[#0b7d7c] border border-[#0b7d7c] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Upload Video</span>
@@ -651,7 +651,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 {isPlayableVideoUrl(application.videoUrl) ? (
                   <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
-                      <span className="flex items-center gap-1.5 text-blue-700">
+                      <span className="flex items-center gap-1.5 text-[#262467]">
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>1. Play Video in Browser</span>
                       </span>
@@ -780,7 +780,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 <button
                   type="button"
                   onClick={onForwardToHr}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
+                  className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-1.5 rounded-lg text-xs font-semibold"
                 >
                   Grant Final Approval & Forward to HR (LMS)
                 </button>
@@ -902,12 +902,12 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   onChange={(e) => setNoteInput(e.target.value)}
                   placeholder="Add a note"
                   aria-label="Add internal note"
-                  className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-blue-500"
+                  className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-[#0b7d7c]"
                 />
                 <button
                   type="submit"
                   disabled={addingNote || !noteInput.trim()}
-                  className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+                  className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
                   Add
                 </button>

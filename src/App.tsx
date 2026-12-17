@@ -31,6 +31,7 @@ import { VideoSubmissionModal, VideoSubmitPayload } from './components/VideoSubm
 import { CandidateProfileView } from './components/CandidateProfileView';
 import { JobManagementView } from './components/JobManagementView';
 import { QuizManagementView } from './components/QuizManagementView';
+import { FaysalLogo } from './components/FaysalLogo';
 
 
 export default function App() {
@@ -96,12 +97,16 @@ export default function App() {
   const [overrideScoreVal, setOverrideScoreVal] = useState(85);
   const [overrideReason, setOverrideReason] = useState('');
 
-  // AI Assistant ("Ask") Chat Widget states + movable pointer positioning
+  // AI Assistant ("Ask") Chat Widget states + movable pointer positioning + idle transparency
   const [chatOpen, setChatOpen] = useState(false);
   const [chatPos, setChatPos] = useState<{ x: number; y: number } | null>(null);
   const chatContainerRef = useRef<HTMLDivElement | null>(null);
   const chatDraggedRef = useRef(false);
-  const [notifVisibleCount, setNotifVisibleCount] = useState(3);
+  const [askIdle, setAskIdle] = useState(false);
+  const askIdleTimerRef = useRef<number | null>(null);
+  const [sidebarNotifExpanded, setSidebarNotifExpanded] = useState(false);
+  const [notifPageFilter, setNotifPageFilter] = useState<'all' | 'unread'>('all');
+  const [notifVisibleCount, setNotifVisibleCount] = useState(4);
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai', text: string }>>([
     { sender: 'ai', text: 'Hi! I am the Faysal Bank Talent Assistant. Ask me about your application status, recommended jobs, or assessment steps!' }
   ]);
@@ -164,6 +169,42 @@ export default function App() {
       localStorage.setItem('ta_active_tab', activeTab);
     }
   }, [activeTab, currentUser]);
+
+  const clearAskIdle = () => {
+    if (askIdleTimerRef.current !== null) {
+      window.clearTimeout(askIdleTimerRef.current);
+      askIdleTimerRef.current = null;
+    }
+    setAskIdle(false);
+  };
+
+  const scheduleAskIdle = () => {
+    if (askIdleTimerRef.current !== null) {
+      window.clearTimeout(askIdleTimerRef.current);
+    }
+    if (!chatOpen && currentUser) {
+      askIdleTimerRef.current = window.setTimeout(() => {
+        setAskIdle(true);
+      }, 5500);
+    }
+  };
+
+  useEffect(() => {
+    if (!currentUser || chatOpen) {
+      clearAskIdle();
+      return;
+    }
+    setAskIdle(false);
+    askIdleTimerRef.current = window.setTimeout(() => {
+      setAskIdle(true);
+    }, 5500);
+    return () => {
+      if (askIdleTimerRef.current !== null) {
+        window.clearTimeout(askIdleTimerRef.current);
+        askIdleTimerRef.current = null;
+      }
+    };
+  }, [currentUser?.id, chatOpen]);
 
   useEffect(() => {
     if (activeQuizApp) {
@@ -379,8 +420,8 @@ export default function App() {
   }, [currentUser?.id, currentUser?.role]);
 
   const openNotificationsModal = () => {
-    setNotifVisibleCount(3);
-    setShowAlertsModal(true);
+    setNotifVisibleCount(4);
+    setShowAlertsModal((prev) => !prev);
   };
 
   const markNotificationAsRead = async (notificationId?: string) => {
@@ -1137,13 +1178,7 @@ export default function App() {
             className="flex items-center space-x-3 cursor-pointer text-left"
             onClick={() => setActiveTab('home')}
           >
-            <div className="bg-white px-2.5 py-1 rounded-lg shadow-xs flex items-center">
-              <img
-                src="/assets/aistudio/image_a45f762b.png"
-                alt="Faysal Bank"
-                className="h-6 w-auto object-contain"
-              />
-            </div>
+            <FaysalLogo variant="whiteboard" size="sm" />
             <span className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
               Talent Acquisition
             </span>
@@ -1180,6 +1215,7 @@ export default function App() {
               setSelectedAppDetail(null);
               setNotifications([]);
               setShowAlertsModal(false);
+              setSidebarNotifExpanded(false);
               setAuthError('');
               setAuthSuccess('');
             }}
@@ -1194,14 +1230,15 @@ export default function App() {
       {/* Main Body */}
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-white border-r border-slate-200 transition-all duration-300 flex flex-col z-30 shadow-sm shrink-0`}>
-          <nav aria-label="Main navigation" className="p-3.5 space-y-1 flex-1 overflow-y-auto">
+        <aside className={`${sidebarOpen ? 'w-60' : 'w-18'} bg-white border-r border-slate-200 transition-all duration-300 flex flex-col z-30 shadow-sm shrink-0`}>
+          <nav aria-label="Main navigation" className="p-3 space-y-1 flex-1 overflow-y-auto">
             {[
               { id: 'home' as AppTab, label: 'Home', icon: Home },
               { id: 'dashboard' as AppTab, label: 'Dashboard', icon: LayoutDashboard },
               { id: 'jobs' as AppTab, label: 'Job Openings', icon: Briefcase },
               { id: 'job-management' as AppTab, label: 'Job Management', icon: Sliders },
               { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Applications', icon: FileText },
+              { id: 'notifications' as AppTab, label: 'Notifications', icon: Bell },
               { id: 'profile' as AppTab, label: 'My Profile & CV', icon: UserCheck },
               { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
               { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
@@ -1212,30 +1249,137 @@ export default function App() {
               .filter(item => visibleTabs.includes(item.id))
               .map(item => {
                 const Icon = item.icon;
-                const isActive = currentTab === item.id;
+                const isNotifItem = item.id === 'notifications';
+                const isActive = currentTab === item.id || (isNotifItem && sidebarNotifExpanded);
+                const sidebarPreviewItems = notifications.slice(0, 4);
+
                 return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setIsCreatingJob(false);
-                      setEditingJob(null);
-                      setSelectedAppDetail(null);
-                    }}
-                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
-                      isActive
-                        ? 'bg-[#0b7d7c]/10 text-[#0b7d7c] font-semibold border border-[#0b7d7c]/20'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0b7d7c]' : 'text-slate-400'}`} />
-                    {sidebarOpen && <span className="truncate">{item.label}</span>}
-                  </button>
+                  <div key={item.id} className="space-y-1">
+                    <button
+                      type="button"
+                      aria-expanded={isNotifItem ? sidebarNotifExpanded : undefined}
+                      onClick={() => {
+                        if (isNotifItem) {
+                          if (!sidebarOpen) {
+                            setSidebarOpen(true);
+                            setSidebarNotifExpanded(true);
+                          } else {
+                            setSidebarNotifExpanded((prev) => !prev);
+                          }
+                          return;
+                        }
+                        setActiveTab(item.id);
+                        setSidebarNotifExpanded(false);
+                        setIsCreatingJob(false);
+                        setEditingJob(null);
+                        setSelectedAppDetail(null);
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
+                        isActive
+                          ? 'bg-[#0b7d7c]/10 text-[#0b7d7c] font-semibold border border-[#0b7d7c]/20'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
+                      }`}
+                    >
+                      <span className="flex items-center space-x-2.5 min-w-0">
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0b7d7c]' : 'text-slate-400'}`} />
+                        {sidebarOpen && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {sidebarOpen && isNotifItem && unreadNotificationCount > 0 && (
+                        <span className="bg-[#0b7d7c] text-white px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0">
+                          {unreadNotificationCount}
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Sidebar Inline Expandable Notifications Preview (3-4 items + Show more -> full page) */}
+                    {isNotifItem && sidebarOpen && sidebarNotifExpanded && (
+                      <div
+                        data-testid="sidebar-notifications-preview"
+                        className="ml-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5 shadow-xs"
+                      >
+                        <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-200/80">
+                          <span className="text-[11px] font-bold text-[#262467]">
+                            Recent ({sidebarPreviewItems.length})
+                          </span>
+                          {unreadNotificationCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => markNotificationAsRead()}
+                              className="text-[10px] font-semibold text-[#0b7d7c] hover:underline"
+                            >
+                              Mark all read
+                            </button>
+                          )}
+                        </div>
+
+                        {sidebarPreviewItems.length === 0 ? (
+                          <div className="px-2 py-3 text-center text-[11px] text-slate-500">
+                            No notifications yet.
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+                            {sidebarPreviewItems.map((n) => (
+                              <div
+                                key={n.id}
+                                className={`p-2 rounded-lg border text-[11px] space-y-1 ${
+                                  n.read
+                                    ? 'bg-white border-slate-200 text-slate-600'
+                                    : 'bg-white border-[#0b7d7c]/35 text-slate-900'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-1.5">
+                                  <span className="font-semibold leading-tight flex items-center gap-1 min-w-0">
+                                    {!n.read && (
+                                      <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] shrink-0" />
+                                    )}
+                                    <span className="truncate">{n.title}</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete notification ${n.title}`}
+                                    onClick={() => deleteNotification(n.id)}
+                                    className="text-slate-400 hover:text-rose-600 shrink-0"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                                <p className="text-[10px] leading-snug text-slate-500 line-clamp-2">
+                                  {n.message}
+                                </p>
+                                {!n.read && (
+                                  <button
+                                    type="button"
+                                    onClick={() => markNotificationAsRead(n.id)}
+                                    className="text-[10px] font-semibold text-[#0b7d7c] hover:underline"
+                                  >
+                                    Mark as read
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('notifications');
+                            setSidebarNotifExpanded(false);
+                            setSelectedAppDetail(null);
+                          }}
+                          className="w-full py-1.5 rounded-lg bg-[#262467] hover:bg-[#1b194d] text-white text-[11px] font-semibold transition flex items-center justify-center gap-1"
+                        >
+                          <span>Show more</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
           </nav>
 
-          <div className="p-3.5 border-t border-slate-200">
+          <div className="p-3 border-t border-slate-200">
             {sidebarOpen && currentUser && (
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
                 <div className="font-bold text-[#262467] truncate">
@@ -1249,41 +1393,35 @@ export default function App() {
         </aside>
 
         {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50">
           <div className="max-w-7xl mx-auto">
             {/* ==================== HOME PAGE ==================== */}
             {currentTab === 'home' && (
-              <div className="space-y-6">
-                <div className="bg-gradient-to-br from-[#262467] via-[#1f1d58] to-[#0b7d7c] text-white rounded-3xl p-8 md:p-10 shadow-xl relative overflow-hidden flex flex-col justify-between min-h-[340px]">
-                  <div className="absolute right-0 top-0 w-96 h-96 bg-white/5 rounded-full blur-3xl pointer-events-none"></div>
+              <div className="space-y-5">
+                <div className="bg-gradient-to-br from-[#262467] via-[#1f1d58] to-[#0b7d7c] text-white rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden flex flex-col justify-between min-h-[260px]">
+                  <div className="absolute right-0 top-0 w-80 h-80 bg-white/5 rounded-full blur-3xl pointer-events-none"></div>
 
-                  <div className="max-w-2xl relative z-10 space-y-4">
-                    <div className="inline-flex items-center gap-3 bg-white px-3.5 py-2 rounded-xl shadow-sm">
-                      <img
-                        src="/assets/aistudio/image_a45f762b.png"
-                        alt="Faysal Bank"
-                        className="h-7 w-auto object-contain"
-                      />
-                    </div>
-                    <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">
+                  <div className="max-w-2xl relative z-10 space-y-3.5">
+                    <FaysalLogo variant="whiteboard" size="md" />
+                    <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight">
                       Faysal Bank Talent Acquisition. Faster, fairer, fully tracked.
                     </h1>
-                    <p className="text-slate-100 text-sm md:text-base leading-relaxed">
+                    <p className="text-slate-100 text-sm leading-relaxed">
                       From job posting to onboarding: smart CV screening, timed online quizzes, video answers, interviews, and offer negotiation in one transparent process.
                     </p>
                   </div>
 
-                  <div className="relative z-10 pt-6 flex flex-wrap items-center gap-3">
+                  <div className="relative z-10 pt-5 flex flex-wrap items-center gap-3">
                     <button
                       onClick={() => setActiveTab('jobs')}
-                      className="bg-white hover:bg-slate-100 text-[#262467] font-bold px-6 py-3 rounded-xl shadow-lg transition-all inline-flex items-center space-x-2 text-sm"
+                      className="bg-white hover:bg-slate-100 text-[#262467] font-bold px-5 py-2.5 rounded-xl shadow-lg transition-all inline-flex items-center space-x-2 text-sm"
                     >
                       <span>Browse open roles</span>
                       <ArrowRight className="w-4 h-4 text-[#0b7d7c]" />
                     </button>
                     <button
                       onClick={() => setActiveTab('dashboard')}
-                      className="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold px-5 py-3 rounded-xl transition-all inline-flex items-center space-x-2 text-sm"
+                      className="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold px-4 py-2.5 rounded-xl transition-all inline-flex items-center space-x-2 text-sm"
                     >
                       <LayoutDashboard className="w-4 h-4" />
                       <span>Open Dashboard</span>
@@ -1436,7 +1574,7 @@ export default function App() {
                         </button>
                         <button
                           onClick={() => setIsCreatingJob(true)}
-                          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                          className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
                         >
                           <Plus className="w-4 h-4" />
                           <span>Post Job Opening</span>
@@ -1663,7 +1801,7 @@ export default function App() {
                         : badge.tone === 'amber'
                         ? 'bg-amber-600 text-white'
                         : badge.tone === 'blue'
-                        ? 'bg-blue-600 text-white'
+                        ? 'bg-[#262467] text-white'
                         : 'bg-slate-600 text-white';
                     return (
                       <span className={`inline-block px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${tone}`}>
@@ -1712,7 +1850,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSelectedAppDetail(app)}
-                      className="border border-blue-500 text-blue-600 hover:bg-blue-50 px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap"
+                      className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap"
                     >
                       Open
                     </button>
@@ -1724,7 +1862,7 @@ export default function App() {
                 <div className="space-y-5">
                   <div className="bg-white border border-slate-200 p-6 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-2xl font-bold text-slate-900">
+                      <h2 className="text-2xl font-bold text-[#262467]">
                         {currentUser.role === 'Candidate' ? 'My Applications' : 'Applications'}
                       </h2>
                       <p className="text-slate-600 text-sm">
@@ -1737,7 +1875,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveTab('jobs')}
-                        className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
+                        className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0"
                       >
                         Browse Job Openings
                       </button>
@@ -1790,11 +1928,153 @@ export default function App() {
               );
             })()}
 
+            {/* ==================== NOTIFICATIONS FULL PAGE ==================== */}
+            {currentTab === 'notifications' && !userIsSuperAdmin && (() => {
+              const filteredNotifications =
+                notifPageFilter === 'unread'
+                  ? notifications.filter((n) => !n.read)
+                  : notifications;
+
+              return (
+                <div className="space-y-5 max-w-4xl">
+                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <Bell className="w-5 h-5 text-[#0b7d7c]" />
+                        <h2 className="text-2xl font-bold text-[#262467]">Notifications</h2>
+                        {unreadNotificationCount > 0 && (
+                          <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
+                            {unreadNotificationCount} unread
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-slate-600 text-sm mt-0.5">
+                        Full history of application milestones, quiz alerts, interviews, and offer updates.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setNotifPageFilter('all')}
+                          className={`px-3 py-1.5 rounded-lg transition ${
+                            notifPageFilter === 'all'
+                              ? 'bg-white text-[#262467] shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          All ({notifications.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNotifPageFilter('unread')}
+                          className={`px-3 py-1.5 rounded-lg transition ${
+                            notifPageFilter === 'unread'
+                              ? 'bg-white text-[#262467] shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Unread ({unreadNotificationCount})
+                        </button>
+                      </div>
+
+                      {unreadNotificationCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => markNotificationAsRead()}
+                          className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition"
+                        >
+                          Mark all as read
+                        </button>
+                      )}
+
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearAllNotifications}
+                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3.5 py-2 rounded-xl text-xs font-semibold transition"
+                        >
+                          Delete all
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {filteredNotifications.length === 0 ? (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+                      <Bell className="w-8 h-8 text-slate-300 mx-auto" />
+                      <div className="text-sm font-bold text-[#262467]">
+                        {notifPageFilter === 'unread' ? 'No unread notifications' : 'No notifications yet'}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        You will see step-by-step updates here as your hiring workflow progresses.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredNotifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`bg-white border rounded-2xl p-5 shadow-sm transition space-y-2 ${
+                            n.type === 'rejected'
+                              ? 'border-rose-200 bg-rose-50/40'
+                              : n.type === 'success'
+                              ? 'border-emerald-200 bg-emerald-50/30'
+                              : n.read
+                              ? 'border-slate-200 opacity-85'
+                              : 'border-[#0b7d7c]/35 ring-1 ring-[#0b7d7c]/15'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="font-bold text-sm text-[#262467] flex items-center gap-2">
+                              {!n.read && <span className="w-2 h-2 rounded-full bg-[#0b7d7c] shrink-0" />}
+                              {n.type === 'rejected' ? (
+                                <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                              ) : n.type === 'success' ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              ) : (
+                                <AlertCircle className="w-4 h-4 text-[#0b7d7c] shrink-0" />
+                              )}
+                              <span>{n.title}</span>
+                            </div>
+                            <span className="text-xs text-slate-500 tabular-nums">
+                              {formatShortDate(n.createdAt)} ·{' '}
+                              {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-700 leading-relaxed">{n.message}</p>
+                          <div className="flex items-center justify-end gap-3 pt-1">
+                            {!n.read && (
+                              <button
+                                type="button"
+                                onClick={() => markNotificationAsRead(n.id)}
+                                className="text-xs font-semibold text-[#0b7d7c] hover:underline"
+                              >
+                                Mark as read
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => deleteNotification(n.id)}
+                              className="text-xs font-semibold text-rose-600 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* ==================== LEARNING PORTAL ==================== */}
             {currentTab === 'learning' && (
               <div className="space-y-6">
                 <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-slate-900">Pre-Onboarding Learning Portal (LMS)</h2>
+                  <h2 className="text-2xl font-bold text-[#262467]">Pre-Onboarding Learning Portal (LMS)</h2>
                   <p className="text-slate-600 text-sm">Mandatory training modules for newly accepted candidates and staff onboarding (Step 11).</p>
                 </div>
 
@@ -1818,14 +2098,14 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <h3 className="text-lg font-bold text-slate-900 mb-2">{mod.title}</h3>
+                        <h3 className="text-lg font-bold text-[#262467] mb-2">{mod.title}</h3>
                         <p className="text-slate-600 text-sm mb-6">{mod.description}</p>
                       </div>
 
                       {!mod.completed && (
                         <button
                           onClick={() => completeLearningModule(mod.id)}
-                          className="w-full bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-xl text-sm font-semibold shadow transition-all"
+                          className="w-full bg-[#0b7d7c] hover:bg-[#096463] text-white py-2.5 rounded-xl text-sm font-semibold shadow transition-all"
                         >
                           Complete Module
                         </button>
@@ -1855,7 +2135,7 @@ export default function App() {
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
                   <div>
-                    <h2 className="text-2xl font-bold text-slate-900">Role Management & Permissions</h2>
+                    <h2 className="text-2xl font-bold text-[#262467]">Role Management & Permissions</h2>
                     <p className="text-slate-600 text-sm">Create roles, edit permissions, and restrict/allow actions granularly.</p>
                   </div>
                   {hasPermission(currentUser, roles, 'manage_users') && (
@@ -1865,7 +2145,7 @@ export default function App() {
                         setRoleForm({ name: '', description: '', permissions: [] });
                         setShowRoleModal(true);
                       }}
-                      className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                      className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Create New Role</span>
@@ -1878,7 +2158,7 @@ export default function App() {
                     <div key={r.id} className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
                       <div className="flex justify-between items-start">
                         <div>
-                          <div className="font-bold text-blue-700 text-lg">{r.name}</div>
+                          <div className="font-bold text-[#262467] text-lg">{r.name}</div>
                           <div className="text-xs text-slate-600 mt-1">{r.description}</div>
                         </div>
                         {hasPermission(currentUser, roles, 'manage_users') && r.name !== 'SuperAdmin' && (
@@ -1889,7 +2169,7 @@ export default function App() {
                                 setRoleForm({ name: r.name, description: r.description, permissions: r.permissions || [] });
                                 setShowRoleModal(true);
                               }}
-                              className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-blue-600 rounded-xl shadow-sm"
+                              className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-[#0b7d7c] rounded-xl shadow-sm"
                               title="Edit Role"
                               aria-label={`Edit role ${r.name}`}
                             >
@@ -1921,7 +2201,7 @@ export default function App() {
                         <div className="flex flex-wrap gap-1.5">
                           {r.permissions && r.permissions.length > 0 ? (
                             r.permissions.map((p: string) => (
-                              <span key={p} className="bg-blue-50 text-blue-700 border border-blue-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                              <span key={p} className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 text-xs px-2.5 py-0.5 rounded-full font-semibold">
                                 {p}
                               </span>
                             ))
@@ -1963,7 +2243,7 @@ export default function App() {
                   sortable: true,
                   sortValue: (u) => u.role,
                   render: (u) => (
-                    <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded text-xs font-semibold">
+                    <span className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 px-2.5 py-0.5 rounded text-xs font-semibold">
                       {u.role}
                     </span>
                   ),
@@ -2078,7 +2358,7 @@ export default function App() {
             {currentTab === 'settings' && (
               <div className="space-y-6 max-w-2xl">
                 <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-slate-900">AI API & Custom Server Integration</h2>
+                  <h2 className="text-2xl font-bold text-[#262467]">AI API & Custom Server Integration</h2>
                   <p className="text-slate-600 text-sm">Configure Gemini, Grok, OpenAI, or any Custom AI provider with your API key for lightning-fast assistant responses.</p>
                 </div>
 
@@ -2164,7 +2444,7 @@ export default function App() {
                   </div>
 
                   <div className="pt-4">
-                    <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow">
+                    <button type="submit" className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow">
                       Save AI API Settings
                     </button>
                   </div>
@@ -2185,7 +2465,12 @@ export default function App() {
           <button
             type="button"
             aria-label="Open Ask Assistant"
+            data-ask-idle={askIdle ? 'true' : 'false'}
+            onPointerEnter={clearAskIdle}
+            onPointerLeave={scheduleAskIdle}
+            onFocus={clearAskIdle}
             onPointerDown={(e) => {
+              clearAskIdle();
               const el = chatContainerRef.current;
               if (!el) return;
               const rect = el.getBoundingClientRect();
@@ -2212,12 +2497,14 @@ export default function App() {
               const onUp = () => {
                 window.removeEventListener('pointermove', onMove);
                 window.removeEventListener('pointerup', onUp);
+                scheduleAskIdle();
               };
 
               window.addEventListener('pointermove', onMove);
               window.addEventListener('pointerup', onUp);
             }}
             onClick={() => {
+              clearAskIdle();
               if (chatDraggedRef.current) {
                 chatDraggedRef.current = false;
                 return;
@@ -2232,7 +2519,9 @@ export default function App() {
               }
               setChatOpen(true);
             }}
-            className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-3 rounded-full shadow-2xl border border-white/20 flex items-center space-x-2 cursor-grab active:cursor-grabbing select-none transition-colors"
+            className={`bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-3 rounded-full shadow-2xl border border-white/20 flex items-center space-x-2 cursor-grab active:cursor-grabbing select-none transition-all duration-500 ${
+              askIdle ? 'opacity-30 hover:opacity-100 focus:opacity-100' : 'opacity-100'
+            }`}
             title="Click to open Ask assistant or drag to move"
           >
             <GripHorizontal className="w-4 h-4 text-teal-300" />
@@ -2394,7 +2683,7 @@ export default function App() {
                           setRoleForm({ ...roleForm, permissions: roleForm.permissions.filter(p => p !== perm.id) });
                         }
                       }}
-                      className="text-blue-600 rounded"
+                      className="text-[#0b7d7c] rounded"
                     />
                     <span>{perm.label}</span>
                   </label>
@@ -2412,7 +2701,7 @@ export default function App() {
               </button>
               <button
                 type="submit"
-                className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
+                className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
               >
                 Save Role
               </button>
@@ -2588,7 +2877,7 @@ export default function App() {
               </button>
               <button
                 type="submit"
-                className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
+                className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-6 py-2 rounded-xl text-sm font-semibold shadow"
               >
                 Create User
               </button>
@@ -2621,12 +2910,12 @@ export default function App() {
                   onClick={() => setApplyMethod('profile')}
                   className={`p-3 rounded-xl border text-xs font-semibold text-left transition ${
                     applyMethod === 'profile'
-                      ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-sm'
+                      ? 'bg-[#0b7d7c]/10 border-[#0b7d7c] text-[#262467] shadow-sm'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 font-bold mb-0.5">
-                    <FileText className="w-4 h-4 text-blue-600" />
+                    <FileText className="w-4 h-4 text-[#0b7d7c]" />
                     <span>Saved Profile CV</span>
                   </div>
                   <span className="text-[11px] font-normal text-slate-500 truncate block">
@@ -2639,12 +2928,12 @@ export default function App() {
                   onClick={() => setApplyMethod('new')}
                   className={`p-3 rounded-xl border text-xs font-semibold text-left transition ${
                     applyMethod === 'new'
-                      ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-sm'
+                      ? 'bg-[#0b7d7c]/10 border-[#0b7d7c] text-[#262467] shadow-sm'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 font-bold mb-0.5">
-                    <Upload className="w-4 h-4 text-blue-600" />
+                    <Upload className="w-4 h-4 text-[#0b7d7c]" />
                     <span>Upload New CV</span>
                   </div>
                   <span className="text-[11px] font-normal text-slate-500 truncate block">
@@ -2655,8 +2944,8 @@ export default function App() {
             </div>
 
             {applyMethod === 'profile' ? (
-              <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 text-xs space-y-2">
-                <div className="font-bold text-blue-900 flex items-center gap-1.5">
+              <div className="bg-[#0b7d7c]/5 border border-[#0b7d7c]/25 rounded-xl p-4 text-xs space-y-2">
+                <div className="font-bold text-[#262467] flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>Applying with your Profile CV</span>
                 </div>
@@ -2672,18 +2961,18 @@ export default function App() {
                   <label htmlFor="cv-file-upload" className="block text-xs font-bold text-slate-700 uppercase">
                     Upload CV (PDF, DOC, DOCX)
                   </label>
-                  <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 hover:border-blue-400 transition-colors">
+                  <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 hover:border-[#0b7d7c] transition-colors">
                     <input
                       id="cv-file-upload"
                       type="file"
                       accept=".pdf,.doc,.docx,.txt"
                       onChange={handleCvFileChange}
-                      className="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                      className="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0b7d7c]/10 file:text-[#0b7d7c] hover:file:bg-[#0b7d7c]/20 cursor-pointer"
                     />
                     {cvFile ? (
-                      <div className="mt-2.5 flex items-center justify-between bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs">
-                        <div className="flex items-center space-x-2 text-blue-800 font-medium">
-                          <FileText className="w-4 h-4 text-blue-600" />
+                      <div className="mt-2.5 flex items-center justify-between bg-white border border-[#0b7d7c]/30 rounded-lg px-3 py-2 text-xs">
+                        <div className="flex items-center space-x-2 text-[#262467] font-medium">
+                          <FileText className="w-4 h-4 text-[#0b7d7c]" />
                           <span>{cvFile.name}</span>
                         </div>
                         <button
@@ -2743,7 +3032,7 @@ export default function App() {
                     handleApply();
                   }
                 }}
-                className="bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white px-6 py-2 rounded-xl text-sm font-semibold flex items-center space-x-2"
+                className="bg-[#0b7d7c] hover:bg-[#096463] disabled:opacity-60 text-white px-6 py-2 rounded-xl text-sm font-semibold flex items-center space-x-2"
               >
                 <Upload className="w-4 h-4" />
                 <span>{isApplying ? 'Evaluating CV...' : 'Submit Application'}</span>
@@ -2761,7 +3050,7 @@ export default function App() {
           return (
             <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
               <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-                <h3 className="text-xl font-bold text-slate-900">No Quiz Assigned</h3>
+                <h3 className="text-xl font-bold text-[#262467]">No Quiz Assigned</h3>
                 <p className="text-sm text-slate-600">
                   No online quiz is assigned to this job opening. You can proceed directly to Step 6: Video Submission.
                 </p>
@@ -2781,7 +3070,7 @@ export default function App() {
                       setVideoModalMode('record');
                       setActiveVideoApp(appTarget);
                     }}
-                    className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-semibold"
+                    className="bg-[#262467] text-white px-4 py-2 rounded-xl text-sm font-semibold"
                   >
                     Record Live Video
                   </button>
@@ -2793,7 +3082,7 @@ export default function App() {
                       setVideoModalMode('upload');
                       setActiveVideoApp(appTarget);
                     }}
-                    className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-semibold"
+                    className="bg-[#0b7d7c] text-white px-4 py-2 rounded-xl text-sm font-semibold"
                   >
                     Upload Video
                   </button>
@@ -2840,7 +3129,7 @@ export default function App() {
               </div>
 
               {matchedQuiz.instructions && (
-                <div className="bg-blue-50 border border-blue-200 text-blue-900 px-3.5 py-2.5 rounded-xl text-xs leading-relaxed">
+                <div className="bg-[#0b7d7c]/10 border border-[#0b7d7c]/25 text-[#262467] px-3.5 py-2.5 rounded-xl text-xs leading-relaxed">
                   <strong>Instructions:</strong> {matchedQuiz.instructions}
                 </div>
               )}
@@ -2860,7 +3149,7 @@ export default function App() {
                         onClick={() => setCurrentQuizQuestionIndex(idx)}
                         className={`w-9 h-9 rounded-xl text-xs font-bold transition flex items-center justify-center ${
                           isCurrent
-                            ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300'
+                            ? 'bg-[#262467] text-white shadow-md ring-2 ring-[#0b7d7c]/40'
                             : isAnswered
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold'
                             : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
@@ -2876,7 +3165,7 @@ export default function App() {
               {/* Active Question Card */}
               {currentQ && (
                 <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-                  <div className="flex items-center justify-between text-xs font-bold text-blue-700 uppercase">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#0b7d7c] uppercase">
                     <span>Question {currentQuizQuestionIndex + 1} of {totalQ}</span>
                     <span className="text-slate-500 font-medium normal-case">
                       {currentQ.type === 'MultipleChoice'
@@ -2902,7 +3191,7 @@ export default function App() {
                           key={oIdx}
                           className={`flex items-center space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
                             isChecked
-                              ? 'bg-blue-50/70 border-blue-500 text-blue-950 font-semibold'
+                              ? 'bg-[#0b7d7c]/10 border-[#0b7d7c] text-[#262467] font-semibold'
                               : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200 text-slate-800'
                           }`}
                         >
@@ -2915,7 +3204,7 @@ export default function App() {
                                 ? toggleMultiAnswer(currentQuizQuestionIndex, oIdx)
                                 : setQuizAnswers({ ...quizAnswers, [currentQuizQuestionIndex]: oIdx })
                             }
-                            className="text-blue-600 w-4 h-4"
+                            className="text-[#0b7d7c] w-4 h-4"
                           />
                           <span className="text-sm">{opt}</span>
                         </label>
@@ -3064,126 +3353,116 @@ export default function App() {
       )}
 
       {showAlertsModal && !userIsSuperAdmin && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div className="flex items-center space-x-2">
-                <Bell className="w-5 h-5 text-[#0b7d7c]" />
-                <h3 className="text-lg font-bold text-[#262467]">Notifications</h3>
-                {unreadNotificationCount > 0 && (
-                  <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] px-2 py-0.5 rounded-full text-xs font-bold tabular-nums">
-                    {unreadNotificationCount} unread
-                  </span>
-                )}
-              </div>
-              {notifications.length > 0 && (
-                <div className="flex items-center gap-3">
-                  {unreadNotificationCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => markNotificationAsRead()}
-                      className="text-xs font-semibold text-[#0b7d7c] hover:underline whitespace-nowrap"
-                    >
-                      Mark all as read
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={clearAllNotifications}
-                    className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline whitespace-nowrap"
-                  >
-                    Delete all
-                  </button>
-                </div>
+        <div
+          data-testid="topbar-notifications-popover"
+          className="fixed top-14 right-5 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl p-4 shadow-2xl space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div className="flex items-center space-x-2">
+              <Bell className="w-4 h-4 text-[#0b7d7c]" />
+              <h3 className="text-sm font-bold text-[#262467]">Notifications</h3>
+              {unreadNotificationCount > 0 && (
+                <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums">
+                  {unreadNotificationCount} unread
+                </span>
               )}
             </div>
-
-            <div className="space-y-3 overflow-y-auto flex-1 pr-1">
-              {notifications.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-sm">
-                  No notifications right now. You will receive step-by-step updates after uploading your CV.
-                </div>
-              ) : (
-                <>
-                  {notifications.slice(0, notifVisibleCount).map(n => (
-                    <div
-                      key={n.id}
-                      className={`p-4 rounded-xl border text-sm space-y-2 transition ${
-                        n.type === 'rejected'
-                          ? 'bg-rose-50 border-rose-200 text-rose-900'
-                          : n.type === 'success'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                          : 'bg-slate-50 border-slate-200 text-slate-900'
-                      } ${n.read ? 'opacity-75' : 'ring-1 ring-[#0b7d7c]/20'}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold flex items-center space-x-1.5">
-                          {!n.read && <span className="w-2 h-2 rounded-full bg-[#0b7d7c] shrink-0" />}
-                          {n.type === 'rejected' ? (
-                            <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                          ) : n.type === 'success' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 text-[#0b7d7c] shrink-0" />
-                          )}
-                          <span>{n.title}</span>
-                        </span>
-                        <span className="text-[11px] opacity-75 tabular-nums shrink-0">
-                          {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <p className="text-xs leading-relaxed opacity-90">{n.message}</p>
-                      <div className="flex items-center justify-end gap-3 pt-1">
-                        {!n.read && (
-                          <button
-                            type="button"
-                            onClick={() => markNotificationAsRead(n.id)}
-                            className="text-[11px] font-semibold text-[#0b7d7c] hover:underline"
-                          >
-                            Mark as read
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => deleteNotification(n.id)}
-                          className="text-[11px] font-semibold text-rose-600 hover:underline"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  {notifications.length > notifVisibleCount ? (
-                    <button
-                      type="button"
-                      onClick={() => setNotifVisibleCount((prev) => prev + 5)}
-                      className="w-full py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#262467] transition"
-                    >
-                      Show more ({notifications.length - notifVisibleCount} more)
-                    </button>
-                  ) : notifications.length > 3 ? (
-                    <button
-                      type="button"
-                      onClick={() => setNotifVisibleCount(3)}
-                      className="w-full py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition"
-                    >
-                      Show less
-                    </button>
-                  ) : null}
-                </>
+            <div className="flex items-center gap-2.5">
+              {unreadNotificationCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => markNotificationAsRead()}
+                  className="text-[11px] font-semibold text-[#0b7d7c] hover:underline whitespace-nowrap"
+                >
+                  Mark all read
+                </button>
               )}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-slate-100">
               <button
                 type="button"
+                aria-label="Close notifications preview"
                 onClick={() => setShowAlertsModal(false)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-medium"
+                className="text-slate-400 hover:text-slate-600 p-0.5 rounded"
               >
-                Close
+                <X className="w-4 h-4" />
               </button>
             </div>
+          </div>
+
+          <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+            {notifications.length === 0 ? (
+              <div className="text-center py-6 text-slate-500 text-xs">
+                No notifications right now. You will receive updates after applying.
+              </div>
+            ) : (
+              notifications.slice(0, 4).map((n) => (
+                <div
+                  key={n.id}
+                  className={`p-3 rounded-xl border text-xs space-y-1 transition ${
+                    n.type === 'rejected'
+                      ? 'bg-rose-50 border-rose-200 text-rose-900'
+                      : n.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-900'
+                  } ${n.read ? 'opacity-75' : 'ring-1 ring-[#0b7d7c]/20'}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold flex items-center space-x-1.5 min-w-0">
+                      {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] shrink-0" />}
+                      <span className="truncate">{n.title}</span>
+                    </span>
+                    <span className="text-[10px] opacity-75 tabular-nums shrink-0">
+                      {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug opacity-90 line-clamp-2">{n.message}</p>
+                  <div className="flex items-center justify-end gap-2.5 pt-0.5">
+                    {!n.read && (
+                      <button
+                        type="button"
+                        onClick={() => markNotificationAsRead(n.id)}
+                        className="text-[10px] font-semibold text-[#0b7d7c] hover:underline"
+                      >
+                        Mark as read
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => deleteNotification(n.id)}
+                      className="text-[10px] font-semibold text-rose-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            {notifications.length > 0 ? (
+              <button
+                type="button"
+                onClick={clearAllNotifications}
+                className="text-[11px] font-semibold text-rose-600 hover:underline"
+              >
+                Delete all
+              </button>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setShowAlertsModal(false);
+                setSidebarNotifExpanded(false);
+                setActiveTab('notifications');
+                setSelectedAppDetail(null);
+              }}
+              className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1"
+            >
+              <span>Show more</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}

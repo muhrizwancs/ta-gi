@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Job } from '../types';
 import { inferWorkMode } from '../utils/workflow';
+import { FaysalLogo } from './FaysalLogo';
 
 interface LandingPageProps {
   jobs: Job[];
@@ -193,11 +194,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3 sm:px-6 lg:px-8">
           {/* Zone 1: Brand */}
           <a href="#overview" className="flex shrink-0 items-center gap-3 whitespace-nowrap">
-            <img
-              src="/assets/aistudio/image_a45f762b.png"
-              alt="Faysal Bank Logo"
-              className="h-9 w-auto object-contain"
-            />
+            <FaysalLogo variant="on-light" size="lg" />
             <span className="hidden h-5 w-px bg-slate-200 sm:inline-block" />
             <span className="hidden text-sm font-bold tracking-tight text-[#262467] sm:inline">
               Talent Acquisition
@@ -246,7 +243,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(11,125,124,0.10),_transparent_55%),radial-gradient(ellipse_at_bottom_left,_rgba(38,36,103,0.08),_transparent_55%)]"
         />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-14">
           <div className="space-y-6 lg:col-span-7">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0b7d7c]">
               Faysal Bank Islamic Banking &amp; Technology Careers
@@ -296,13 +293,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="lg:col-span-5">
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#262467] p-6 text-white shadow-xl">
               <div className="flex items-center justify-between border-b border-white/15 pb-4">
-                <div className="rounded-lg bg-white px-3 py-1.5">
-                  <img
-                    src="/assets/aistudio/image_a45f762b.png"
-                    alt="Faysal Bank"
-                    className="h-7 w-auto object-contain"
-                  />
-                </div>
+                <FaysalLogo variant="whiteboard" size="md" />
                 <span className="font-mono text-xs text-teal-200">HIRING PORTAL v2.5</span>
               </div>
 
@@ -555,13 +546,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <footer className="border-t border-slate-200 bg-[#1b194d] text-slate-200">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-8 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-white px-2.5 py-1">
-              <img
-                src="/assets/aistudio/image_a45f762b.png"
-                alt="Faysal Bank"
-                className="h-6 w-auto object-contain"
-              />
-            </div>
+            <FaysalLogo variant="whiteboard" size="sm" />
             <span className="text-sm font-semibold text-white">
               Faysal Bank Talent Acquisition Platform
             </span>
@@ -593,13 +578,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 bg-[#262467] px-6 py-4 text-white">
               <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-white px-2.5 py-1">
-                  <img
-                    src="/assets/aistudio/image_a45f762b.png"
-                    alt="Faysal Bank"
-                    className="h-6 w-auto object-contain"
-                  />
-                </div>
+                <FaysalLogo variant="whiteboard" size="sm" />
                 <div className="text-xs font-semibold text-teal-200">Talent Portal Access</div>
               </div>
               <button

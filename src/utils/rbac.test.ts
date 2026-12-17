@@ -72,20 +72,20 @@ test('only muhrizwan@gmail.com with SuperAdmin role is recognized as SuperAdmin'
   assert.equal(isSuperAdmin(candidateUser), false);
 });
 
-test('candidate gets only candidate tabs and no admin/role/settings permissions', () => {
+test('candidate gets only candidate tabs including notifications and no admin/role/settings permissions', () => {
   const tabs = getVisibleTabs(candidateUser, roles);
-  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile']);
+  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'notifications']);
   assert.equal(hasPermission(candidateUser, roles, 'manage_users'), false);
   assert.equal(hasPermission(candidateUser, roles, 'override_ats'), false);
 });
 
-test('TA manager sees job-management and quizzes but not user/role management or AI settings', () => {
+test('TA manager sees job-management, quizzes, and notifications but not user/role management or AI settings', () => {
   const tabs = getVisibleTabs(taUser, roles);
-  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'job-management', 'quizzes']);
+  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'notifications', 'job-management', 'quizzes']);
   assert.equal(hasPermission(taUser, roles, 'override_ats'), true);
 });
 
-test('SuperAdmin sees all tabs including job-management', () => {
+test('SuperAdmin sees all admin tabs including job-management', () => {
   const tabs = getVisibleTabs(superAdminUser, roles);
   assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'job-management', 'quizzes', 'roles', 'admin', 'settings']);
 });

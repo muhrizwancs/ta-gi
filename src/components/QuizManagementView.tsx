@@ -736,7 +736,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   return (
                     <div
                       key={letter}
-                      className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden bg-white focus-within:ring-2 focus-within:ring-blue-500/30"
+                      className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden bg-white focus-within:ring-2 focus-within:ring-[#0b7d7c]/30"
                     >
                       <span className="w-10 flex items-center justify-center bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 shrink-0">
                         {letter}
@@ -760,7 +760,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                           checked={isChecked}
                           onChange={() => toggleCorrectOption(idx)}
                           aria-label={`Mark option ${letter} as correct`}
-                          className="w-4 h-4 text-blue-600 cursor-pointer"
+                          className="w-4 h-4 text-[#0b7d7c] cursor-pointer"
                         />
                       </label>
                     </div>
@@ -834,7 +834,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveQuestion}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition"
+                  className="bg-[#262467] hover:bg-[#1b194d] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition"
                 >
                   {editingQuestionIdx !== null ? 'Update question' : 'Add question'}
                 </button>
@@ -855,7 +855,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   <button
                     type="button"
                     onClick={handleDownloadCsvTemplate}
-                    className="text-blue-600 hover:underline font-medium"
+                    className="text-[#0b7d7c] hover:underline font-medium"
                   >
                     download template
                   </button>
@@ -874,7 +874,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     type="button"
                     disabled={importingCsv}
                     onClick={handleImportCsv}
-                    className="border-l border-blue-500 text-blue-600 hover:bg-blue-50 px-4 py-2 text-xs font-semibold shrink-0 transition"
+                    className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-4 py-2 text-xs font-semibold shrink-0 transition"
                   >
                     {importingCsv ? 'Importing...' : 'Import CSV'}
                   </button>
@@ -900,7 +900,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     type="button"
                     disabled={extractingPdf}
                     onClick={handleExtractPdf}
-                    className="border-l border-blue-500 text-blue-600 hover:bg-blue-50 px-4 py-2 text-xs font-semibold shrink-0 transition"
+                    className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-4 py-2 text-xs font-semibold shrink-0 transition"
                   >
                     {extractingPdf ? 'Extracting...' : 'Extract from PDF'}
                   </button>
@@ -960,7 +960,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                           <span className="font-bold text-slate-900 text-xs">#{idx + 1}</span>
-                          <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded font-semibold">
+                          <span className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 px-2 py-0.5 rounded font-semibold">
                             {q.type === 'MultipleChoice'
                               ? 'Multiple Choice'
                               : q.type === 'TrueFalse'
@@ -976,7 +976,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                             </span>
                           )}
                           {q.category && (
-                            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded">
+                            <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 px-2 py-0.5 rounded">
                               {q.category}
                             </span>
                           )}
@@ -1396,7 +1396,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     setReviewingQuiz(null);
                     openEditFlow(qTarget, 'questions');
                   }}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"
+                  className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-2 rounded-xl text-xs font-semibold"
                 >
                   Edit Questions & Settings
                 </button>

@@ -168,13 +168,13 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="flex items-start space-x-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center font-bold text-2xl shadow-md shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#262467] to-[#0b7d7c] text-white flex items-center justify-center font-bold text-2xl shadow-md shrink-0">
               {profile.name.charAt(0).toUpperCase()}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-bold text-slate-900">{profile.name}</h1>
-                <span className="bg-blue-50 border border-blue-200 text-blue-700 px-2.5 py-0.5 rounded text-xs font-semibold">
+                <h1 className="text-2xl font-bold text-[#262467]">{profile.name}</h1>
+                <span className="bg-[#262467]/10 border border-[#262467]/20 text-[#262467] px-2.5 py-0.5 rounded text-xs font-semibold">
                   {profile.role}
                 </span>
                 {hasCv && (
@@ -286,7 +286,7 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
               <button
                 type="submit"
                 disabled={savingInfo}
-                className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-5 py-2 rounded-xl text-xs font-semibold"
+                className="bg-[#0b7d7c] hover:bg-[#096463] disabled:opacity-50 text-white px-5 py-2 rounded-xl text-xs font-semibold"
               >
                 {savingInfo ? 'Saving...' : 'Save Changes'}
               </button>
@@ -299,8 +299,8 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <FileText className="w-5 h-5 text-blue-600" />
+            <h2 className="text-lg font-bold text-[#262467] flex items-center gap-2">
+              <FileText className="w-5 h-5 text-[#0b7d7c]" />
               <span>Saved Profile CV & ATS Profile</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -320,7 +320,7 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
               type="button"
               disabled={uploadingCv}
               onClick={() => fileInputRef.current?.click()}
-              className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm"
+              className="bg-[#0b7d7c] hover:bg-[#096463] disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm"
             >
               <Upload className="w-4 h-4" />
               <span>{uploadingCv ? 'Uploading...' : hasCv ? 'Upload New CV' : 'Upload CV'}</span>
@@ -346,7 +346,7 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#0b7d7c]/10 text-[#0b7d7c] flex items-center justify-center font-bold shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div>
@@ -378,9 +378,9 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
         ) : (
           <div
             onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-slate-300 hover:border-blue-400 bg-slate-50/70 hover:bg-blue-50/40 rounded-xl p-8 text-center cursor-pointer transition space-y-2"
+            className="border-2 border-dashed border-slate-300 hover:border-[#0b7d7c] bg-slate-50/70 hover:bg-[#0b7d7c]/5 rounded-xl p-8 text-center cursor-pointer transition space-y-2"
           >
-            <Upload className="w-8 h-8 text-blue-600 mx-auto" />
+            <Upload className="w-8 h-8 text-[#0b7d7c] mx-auto" />
             <div className="text-sm font-bold text-slate-900">Upload your CV to unlock instant 1-click applications</div>
             <p className="text-xs text-slate-500">
               Supports PDF, DOC, DOCX, and TXT files. AI will automatically evaluate your profile and suggest matching roles!
@@ -440,7 +440,7 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
               return (
                 <div
                   key={rec.jobId}
-                  className="bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-400 hover:shadow-md transition space-y-3 flex flex-col justify-between"
+                  className="bg-white border border-slate-200 rounded-xl p-5 hover:border-[#0b7d7c] hover:shadow-md transition space-y-3 flex flex-col justify-between"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
@@ -503,7 +503,7 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onApplyToJob(job, 'profile')}
-                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                          className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <span>Apply with Saved CV</span>
                           <ArrowRight className="w-3.5 h-3.5" />

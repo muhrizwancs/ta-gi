@@ -11,6 +11,7 @@ export type AppTab =
   | 'quizzes'
   | 'learning'
   | 'profile'
+  | 'notifications'
   | 'roles'
   | 'admin'
   | 'settings';
@@ -63,6 +64,9 @@ export function getVisibleTabs(
 ): AppTab[] {
   if (!user) return [];
   const tabs: AppTab[] = ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile'];
+  if (!isSuperAdmin(user)) {
+    tabs.push('notifications');
+  }
 
   if (hasPermission(user, roles, 'manage_jobs')) {
     tabs.push('job-management');

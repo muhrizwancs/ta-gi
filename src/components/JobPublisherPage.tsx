@@ -440,8 +440,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              {isEditing ? <Edit3 className="w-6 h-6 text-blue-600" /> : <Briefcase className="w-6 h-6 text-blue-600" />}
+            <h2 className="text-2xl font-bold text-[#262467] flex items-center gap-2">
+              {isEditing ? <Edit3 className="w-6 h-6 text-[#0b7d7c]" /> : <Briefcase className="w-6 h-6 text-[#0b7d7c]" />}
               <span>{isEditing ? `Edit Job Opening: ${initialJob?.title}` : 'Create & Publish Job Opening'}</span>
             </h2>
             <p className="text-slate-600 text-sm">
@@ -463,8 +463,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
         {/* Section 1: Role Overview & Metadata */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
           <div className="flex items-center space-x-2 border-b border-slate-100 pb-3">
-            <Briefcase className="w-5 h-5 text-blue-600" />
-            <h3 className="text-lg font-bold text-slate-900">1. Position Details & Schedule</h3>
+            <Briefcase className="w-5 h-5 text-[#0b7d7c]" />
+            <h3 className="text-lg font-bold text-[#262467]">1. Position Details & Schedule</h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -598,7 +598,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             <div>
               <label htmlFor="pub-job-deadline" className="block text-xs font-bold text-slate-700 uppercase mb-1">
                 <span className="inline-flex items-center space-x-1">
-                  <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                  <Calendar className="w-3.5 h-3.5 text-[#0b7d7c]" />
                   <span>Application Closing Date</span>
                 </span>
               </label>
@@ -682,7 +682,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                 {parsedSkills.map((skill) => (
                   <span
                     key={skill}
-                    className="bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1 rounded-full text-xs font-semibold"
+                    className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 px-3 py-1 rounded-full text-xs font-semibold"
                   >
                     {skill}
                   </span>
@@ -705,8 +705,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               ) : (
                 <ChevronRight className="w-5 h-5 text-slate-700" />
               )}
-              <span className="text-lg font-bold text-slate-900">Assign Quiz (Optional)</span>
-              <span className="bg-blue-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-md">
+              <span className="text-lg font-bold text-[#262467]">Assign Quiz (Optional)</span>
+              <span className="bg-[#262467] text-white text-xs font-bold px-2.5 py-0.5 rounded-md">
                 {selectedCount} selected
               </span>
             </button>
@@ -731,8 +731,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                   onClick={() => setAssignTab('existing')}
                   className={`px-4 py-2.5 text-sm font-medium rounded-t-xl border border-b-0 transition -mb-px ${
                     assignTab === 'existing'
-                      ? 'bg-white text-slate-900 border-slate-200 font-semibold'
-                      : 'bg-transparent text-blue-600 border-transparent hover:text-blue-700'
+                      ? 'bg-white text-[#262467] border-slate-200 font-semibold'
+                      : 'bg-transparent text-[#0b7d7c] border-transparent hover:text-[#096463]'
                   }`}
                 >
                   1. Select Existing Quiz
@@ -742,8 +742,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                   onClick={() => setAssignTab('new')}
                   className={`px-4 py-2.5 text-sm font-medium rounded-t-xl border border-b-0 transition -mb-px ${
                     assignTab === 'new'
-                      ? 'bg-white text-slate-900 border-slate-200 font-semibold'
-                      : 'bg-transparent text-blue-600 border-transparent hover:text-blue-700'
+                      ? 'bg-white text-[#262467] border-slate-200 font-semibold'
+                      : 'bg-transparent text-[#0b7d7c] border-transparent hover:text-[#096463]'
                   }`}
                 >
                   2. Create New Quiz
@@ -761,7 +761,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                         onChange={(e) => setQuizSearch(e.target.value)}
                         placeholder="Search published quizzes"
                         aria-label="Search published quizzes"
-                        className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                        className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/30"
                       />
                     </div>
                     <button
@@ -781,7 +781,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setAssignTab('new')}
-                        className="text-blue-600 font-semibold hover:underline"
+                        className="text-[#0b7d7c] font-semibold hover:underline"
                       >
                         Switch to &ldquo;2. Create New Quiz&rdquo; to create one now
                       </button>
@@ -800,7 +800,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                             onClick={() => setSelectedQuizId(isSelected ? '' : q.id)}
                             className={`p-3.5 rounded-xl border cursor-pointer transition flex items-center justify-between gap-3 ${
                               isSelected
-                                ? 'border-blue-600 bg-blue-50/70 ring-1 ring-blue-200'
+                                ? 'border-[#0b7d7c] bg-[#0b7d7c]/10 ring-1 ring-[#0b7d7c]/30'
                                 : 'border-slate-200 bg-white hover:bg-slate-50'
                             }`}
                           >
@@ -808,7 +808,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                               <div
                                 className={`w-5 h-5 rounded-md border mt-0.5 flex items-center justify-center shrink-0 ${
                                   isSelected
-                                    ? 'bg-blue-600 border-blue-600 text-white'
+                                    ? 'bg-[#0b7d7c] border-[#0b7d7c] text-white'
                                     : 'bg-white border-slate-300'
                                 }`}
                               >
@@ -836,7 +836,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                               </div>
                             </div>
 
-                            <span className="text-xs font-semibold text-blue-700 shrink-0">
+                            <span className="text-xs font-semibold text-[#0b7d7c] shrink-0">
                               {isSelected ? 'Selected' : 'Select'}
                             </span>
                           </div>
@@ -850,7 +850,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               {assignTab === 'new' && (
                 <div className="space-y-5 pt-2">
                   {quizBuilderMsg && (
-                    <div className="bg-blue-50 border border-blue-200 text-blue-800 px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+                    <div className="bg-[#0b7d7c]/10 border border-[#0b7d7c]/30 text-[#262467] px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       <span>{quizBuilderMsg}</span>
                     </div>
@@ -1030,7 +1030,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                                 name="inline_q_correct"
                                 checked={qCorrectIndices.includes(idx)}
                                 onChange={() => toggleInlineCorrect(idx)}
-                                className="w-3.5 h-3.5 text-blue-600"
+                                className="w-3.5 h-3.5 text-[#0b7d7c]"
                               />
                             </label>
                           </div>
@@ -1067,7 +1067,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                       <button
                         type="button"
                         onClick={addInlineQuestion}
-                        className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"
+                        className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-2 rounded-xl text-xs font-semibold"
                       >
                         Add question
                       </button>
@@ -1083,7 +1083,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           <button
                             type="button"
                             onClick={handleDownloadCsvTemplate}
-                            className="text-blue-600 hover:underline font-medium"
+                            className="text-[#0b7d7c] hover:underline font-medium"
                           >
                             download template
                           </button>
@@ -1100,7 +1100,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           <button
                             type="button"
                             onClick={handleImportInlineCsv}
-                            className="border-l border-blue-500 text-blue-600 hover:bg-blue-50 px-3 py-1.5 text-xs font-semibold shrink-0"
+                            className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 text-xs font-semibold shrink-0"
                           >
                             Import CSV
                           </button>
@@ -1124,7 +1124,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                             type="button"
                             disabled={extractingPdf}
                             onClick={handleExtractInlinePdf}
-                            className="border-l border-blue-500 text-blue-600 hover:bg-blue-50 px-3 py-1.5 text-xs font-semibold shrink-0"
+                            className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 text-xs font-semibold shrink-0"
                           >
                             {extractingPdf ? 'Extracting...' : 'Extract from PDF'}
                           </button>
@@ -1191,7 +1191,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white px-8 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center space-x-2"
+            className="bg-[#0b7d7c] hover:bg-[#096463] disabled:opacity-60 text-white px-8 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center space-x-2"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>

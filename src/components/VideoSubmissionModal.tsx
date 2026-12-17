@@ -304,7 +304,7 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
             onClick={() => handleModeChange('record')}
             className={`py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition ${
               mode === 'record'
-                ? 'bg-white text-indigo-700 shadow-sm border border-slate-200'
+                ? 'bg-white text-[#262467] shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -316,7 +316,7 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
             onClick={() => handleModeChange('upload')}
             className={`py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition ${
               mode === 'upload'
-                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                ? 'bg-white text-[#0b7d7c] shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -334,7 +334,7 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleModeChange('upload')}
-                  className="text-blue-700 font-semibold underline"
+                  className="text-[#0b7d7c] font-semibold underline"
                 >
                   Switch to Upload Video File instead
                 </button>
@@ -371,7 +371,7 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
                 </>
               ) : (
                 <div className="text-center p-6 space-y-2 text-slate-300">
-                  <Video className="w-10 h-10 text-indigo-400 mx-auto" />
+                  <Video className="w-10 h-10 text-teal-400 mx-auto" />
                   <div className="text-sm font-semibold">Camera preview is ready to start</div>
                   <div className="text-xs text-slate-400">
                     Click &ldquo;Start Recording&rdquo; to capture your live video introduction.
@@ -457,9 +457,9 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
             {!uploadedFile ? (
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-xl p-8 text-center cursor-pointer transition space-y-2.5"
+                className="border-2 border-dashed border-slate-300 hover:border-[#0b7d7c] hover:bg-[#0b7d7c]/5 rounded-xl p-8 text-center cursor-pointer transition space-y-2.5"
               >
-                <div className="w-12 h-12 rounded-full bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center mx-auto">
+                <div className="w-12 h-12 rounded-full bg-[#0b7d7c]/10 border border-[#0b7d7c]/25 text-[#0b7d7c] flex items-center justify-center mx-auto">
                   <Upload className="w-6 h-6" />
                 </div>
                 <div className="text-sm font-bold text-slate-900">Choose a video file to upload</div>
@@ -472,7 +472,7 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
                     ev.stopPropagation();
                     fileInputRef.current?.click();
                   }}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 mt-1"
+                  className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 mt-1"
                 >
                   <FileVideo className="w-4 h-4" />
                   <span>Browse Video File</span>
@@ -530,7 +530,7 @@ export const VideoSubmissionModal: React.FC<VideoSubmissionModalProps> = ({
             type="button"
             disabled={!readyToSubmit || submitting}
             onClick={handleFinalSubmit}
-            className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-300 disabled:text-slate-500 text-white px-6 py-2 rounded-xl text-sm font-semibold transition"
+            className="bg-[#262467] hover:bg-[#1b194d] disabled:bg-slate-300 disabled:text-slate-500 text-white px-6 py-2 rounded-xl text-sm font-semibold transition"
           >
             {submitting ? 'Uploading & Submitting...' : 'Submit Video Interview'}
           </button>
