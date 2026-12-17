@@ -13,6 +13,7 @@ import {
   markUserNotificationsRead,
 } from './src/utils/ats';
 import { findQuizForJob } from './src/utils/workflow';
+import { parsePdfQuestionsText, parseCsvQuestions } from './src/utils/quizParser';
 
 dotenv.config();
 
@@ -651,12 +652,30 @@ app.post('/api/jobs', (req, res) => {
         id: 'quiz-' + Date.now(),
         jobId,
         title: String(newQuiz.title).trim(),
-        passingScore: Number(newQuiz.passingScore) || 70,
+        description: String(newQuiz.description || '').trim(),
+        instructions: String(newQuiz.instructions || '').trim(),
+        status: newQuiz.status === 'Draft' ? 'Draft' : 'Published',
+        durationMinutes: newQuiz.durationMinutes !== undefined ? Number(newQuiz.durationMinutes) : 30,
+        passingScore: Number(newQuiz.passingScore) || 60,
+        maxAttempts: Number(newQuiz.maxAttempts) || 1,
+        focusLossThreshold: Number(newQuiz.focusLossThreshold) || 3,
+        availableFrom: newQuiz.availableFrom || '',
+        shuffleQuestions: Boolean(newQuiz.shuffleQuestions),
+        shuffleOptions: Boolean(newQuiz.shuffleOptions),
+        showResultsImmediately: newQuiz.showResultsImmediately !== false,
+        createdAt: now,
         questions: validQuestions.map((q: any, idx: number) => ({
           id: q.id || `q_${Date.now()}_${idx}`,
+          type: q.type || 'SingleChoice',
           text: String(q.text).trim(),
-          options: Array.isArray(q.options) ? q.options.map((o: any) => String(o || '').trim() || 'Option') : ['Option A', 'Option B', 'Option C', 'Option D'],
+          options: Array.isArray(q.options) ? q.options.map((o: any) => String(o || '').trim()).filter(Boolean) : ['Option A', 'Option B'],
           correct: Number(q.correct) || 0,
+          correctIndices: Array.isArray(q.correctIndices) ? q.correctIndices : [Number(q.correct) || 0],
+          marks: Number(q.marks) || 1,
+          difficulty: q.difficulty || 'Medium',
+          category: q.category || undefined,
+          explanation: q.explanation || undefined,
+          awaitingApproval: Boolean(q.awaitingApproval),
         })),
       };
       db.quizzes.push(createdQuiz);
@@ -734,14 +753,32 @@ app.put('/api/jobs/:id', (req, res) => {
         id: 'quiz-' + Date.now(),
         jobId: job.id,
         title: String(newQuiz.title).trim(),
-        passingScore: Number(newQuiz.passingScore) || 70,
+        description: String(newQuiz.description || '').trim(),
+        instructions: String(newQuiz.instructions || '').trim(),
+        status: newQuiz.status === 'Draft' ? 'Draft' : 'Published',
+        durationMinutes: newQuiz.durationMinutes !== undefined ? Number(newQuiz.durationMinutes) : 30,
+        passingScore: Number(newQuiz.passingScore) || 60,
+        maxAttempts: Number(newQuiz.maxAttempts) || 1,
+        focusLossThreshold: Number(newQuiz.focusLossThreshold) || 3,
+        availableFrom: newQuiz.availableFrom || '',
+        shuffleQuestions: Boolean(newQuiz.shuffleQuestions),
+        shuffleOptions: Boolean(newQuiz.shuffleOptions),
+        showResultsImmediately: newQuiz.showResultsImmediately !== false,
+        createdAt: new Date().toISOString(),
         questions: validQuestions.map((q: any, idx: number) => ({
           id: q.id || `q_${Date.now()}_${idx}`,
+          type: q.type || 'SingleChoice',
           text: String(q.text).trim(),
           options: Array.isArray(q.options)
-            ? q.options.map((o: any) => String(o || '').trim() || 'Option')
-            : ['Option A', 'Option B', 'Option C', 'Option D'],
+            ? q.options.map((o: any) => String(o || '').trim()).filter(Boolean)
+            : ['Option A', 'Option B'],
           correct: Number(q.correct) || 0,
+          correctIndices: Array.isArray(q.correctIndices) ? q.correctIndices : [Number(q.correct) || 0],
+          marks: Number(q.marks) || 1,
+          difficulty: q.difficulty || 'Medium',
+          category: q.category || undefined,
+          explanation: q.explanation || undefined,
+          awaitingApproval: Boolean(q.awaitingApproval),
         })),
       };
       db.quizzes.push(createdQuiz);
@@ -772,55 +809,88 @@ app.get('/api/quizzes', (req, res) => {
 
 app.post('/api/quizzes', (req, res) => {
   db = loadDb();
-  const newQuiz = { id: 'quiz-' + Date.now(), ...req.body };
+  const newQuiz = {
+    id: 'quiz-' + Date.now(),
+    status: 'Published',
+    durationMinutes: 30,
+    passingScore: 60,
+    maxAttempts: 1,
+    focusLossThreshold: 3,
+    shuffleQuestions: false,
+    shuffleOptions: false,
+    showResultsImmediately: true,
+    createdAt: new Date().toISOString(),
+    questions: [],
+    ...req.body,
+  };
   db.quizzes.push(newQuiz);
   saveDb(db);
   res.json(newQuiz);
 });
 
+app.put('/api/quizzes/:id', (req, res) => {
+  db = loadDb();
+  const idx = db.quizzes.findIndex((q) => q.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Quiz not found' });
+  const existing = db.quizzes[idx];
+  const updated = {
+    ...existing,
+    ...req.body,
+    id: existing.id,
+  };
+  db.quizzes[idx] = updated;
+  saveDb(db);
+  res.json(updated);
+});
+
+app.delete('/api/quizzes/:id', (req, res) => {
+  db = loadDb();
+  const idx = db.quizzes.findIndex((q) => q.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Quiz not found' });
+  const deleted = db.quizzes.splice(idx, 1)[0];
+  db.jobs.forEach((job) => {
+    if (job.quizId === deleted.id) {
+      job.quizId = null;
+    }
+  });
+  saveDb(db);
+  res.json({ success: true, deletedQuizId: deleted.id });
+});
+
+app.post('/api/quizzes/parse-pdf', async (req, res) => {
+  const { fileBase64, fileName, text } = req.body || {};
+  try {
+    let extractedText = typeof text === 'string' ? text : '';
+    if (!extractedText && fileBase64) {
+      extractedText = await extractCvTextFromFile(fileName || 'quiz.pdf', fileBase64);
+    }
+    const questions = parsePdfQuestionsText(extractedText);
+    res.json({ success: true, questions, rawText: extractedText });
+  } catch (e: any) {
+    res.status(500).json({ error: e?.message || 'Failed to parse PDF quiz questions' });
+  }
+});
+
 app.post('/api/quizzes/upload', (req, res) => {
   db = loadDb();
   const { title, jobId, content, format } = req.body;
-  const lines = (content || '').split('\n').filter((l: string) => l.trim().length > 0);
-  const questions: any[] = [];
-
-  if (format === 'csv') {
-    lines.forEach((line: string, idx: number) => {
-      const parts = line.split(',').map(p => p.trim());
-      if (parts.length >= 6) {
-        questions.push({
-          id: 'q_' + Date.now() + '_' + idx,
-          text: parts[0],
-          options: [parts[1], parts[2], parts[3], parts[4]],
-          correct: Number(parts[5]) || 0
-        });
-      }
-    });
-  } else {
-    for (let i = 0; i < lines.length; i += 3) {
-      if (lines[i]) {
-        questions.push({
-          id: 'q_' + Date.now() + '_' + i,
-          text: lines[i],
-          options: [lines[i+1] || 'Option A', lines[i+2] || 'Option B', 'Option C', 'Option D'],
-          correct: 0
-        });
-      }
-    }
-  }
-
-  if (questions.length === 0) {
-    questions.push(
-      { id: 'q_def_1', text: 'Sample parsed question from uploaded file?', options: ['Yes', 'No', 'Maybe', 'None'], correct: 0 }
-    );
-  }
+  const questions =
+    format === 'csv'
+      ? parseCsvQuestions(content || '')
+      : parsePdfQuestionsText(content || '');
 
   const newQuiz = {
     id: 'quiz-' + Date.now(),
-    jobId: jobId || 'job-1',
+    jobId: jobId || '',
     title: title || 'Imported Assessment Quiz',
-    passingScore: 70,
-    questions
+    status: 'Published',
+    durationMinutes: 30,
+    passingScore: 60,
+    maxAttempts: 1,
+    focusLossThreshold: 3,
+    showResultsImmediately: true,
+    createdAt: new Date().toISOString(),
+    questions,
   };
 
   db.quizzes.push(newQuiz);

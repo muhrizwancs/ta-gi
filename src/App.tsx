@@ -4,15 +4,15 @@ import {
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
   BookOpen, Building, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders
 } from 'lucide-react';
-import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem } from './types';
+import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem, Quiz } from './types';
 import {
   isSuperAdmin,
   hasPermission,
   getVisibleTabs,
   filterApplicationsForUser,
-  calculateQuizScore,
   AppTab,
 } from './utils/rbac';
+import { calculateDetailedQuizScore } from './utils/quizParser';
 import { getUnreadNotificationCount } from './utils/ats';
 import { JobPublisherPage } from './components/JobPublisherPage';
 import { ApplicationProgressView } from './components/ApplicationProgressView';
@@ -29,6 +29,7 @@ import {
 import { VideoSubmissionModal, VideoSubmitPayload } from './components/VideoSubmissionModal';
 import { CandidateProfileView } from './components/CandidateProfileView';
 import { JobManagementView } from './components/JobManagementView';
+import { QuizManagementView } from './components/QuizManagementView';
 
 
 export default function App() {
@@ -47,7 +48,7 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [learningModules, setLearningModules] = useState<LearningModule[]>([]);
-  const [quizzes, setQuizzes] = useState<any[]>([]);
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [aiConfig, setAiConfig] = useState({ provider: 'Gemini', customProviderName: '', model: 'gemini-2.5-flash', apiUrl: '', apiKey: '' });
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     const saved = localStorage.getItem('ta_active_tab');
@@ -64,8 +65,14 @@ export default function App() {
   const [isApplying, setIsApplying] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [activeQuizApp, setActiveQuizApp] = useState<Application | null>(null);
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
-  const [shuffledQuizData, setShuffledQuizData] = useState<{ questions: any[]; timerSec: number } | null>(null);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number | number[]>>({});
+  const [shuffledQuizData, setShuffledQuizData] = useState<{
+    questions: any[];
+    timerSec: number;
+    passingScore: number;
+    noLimit: boolean;
+    instructions?: string;
+  } | null>(null);
   const [currentQuizQuestionIndex, setCurrentQuizQuestionIndex] = useState(0);
   const [quizTimeRemaining, setQuizTimeRemaining] = useState(900); // 15 mins
 
@@ -85,7 +92,6 @@ export default function App() {
   const [offerComposerApp, setOfferComposerApp] = useState<Application | null>(null);
   const [offerViewerApp, setOfferViewerApp] = useState<Application | null>(null);
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
-  const [showUploadQuizModal, setShowUploadQuizModal] = useState(false);
   const [showAlertsModal, setShowAlertsModal] = useState(false);
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [editingRole, setEditingRole] = useState<any | null>(null);
@@ -124,8 +130,6 @@ export default function App() {
   const [newUserForm, setNewUserForm] = useState({ name: '', email: '', password: '', role: 'TalentAcquisition', department: 'Talent Acquisition' });
   // Role Edit/Create form
   const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: [] as string[] });
-  // Quiz Upload form
-  const [quizUploadForm, setQuizUploadForm] = useState({ title: '', jobId: 'job-1', format: 'csv', content: '' });
 
   useEffect(() => {
     const restoreSession = async () => {
@@ -168,25 +172,63 @@ export default function App() {
       const matchedQuiz = findQuizForJob(matchedJob, quizzes);
       if (matchedQuiz && matchedQuiz.questions) {
         const cloned = JSON.parse(JSON.stringify(matchedQuiz.questions));
-        const shuffledQ = cloned.map((q: any) => {
-          const indexedOpts = q.options.map((opt: string, idx: number) => ({ opt, isCorrect: idx === q.correct }));
-          for (let i = indexedOpts.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [indexedOpts[i], indexedOpts[j]] = [indexedOpts[j], indexedOpts[i]];
+        const shouldShuffleOptions = matchedQuiz.shuffleOptions !== false;
+        const shouldShuffleQuestions = matchedQuiz.shuffleQuestions !== false;
+
+        const preparedQuestions = cloned.map((q: any) => {
+          const expectedSet = new Set<number>(
+            Array.isArray(q.correctIndices) && q.correctIndices.length > 0
+              ? q.correctIndices
+              : [q.correct ?? 0]
+          );
+          const indexedOpts = (q.options || []).map((opt: string, idx: number) => ({
+            opt,
+            isCorrect: expectedSet.has(idx),
+          }));
+
+          if (shouldShuffleOptions) {
+            for (let i = indexedOpts.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [indexedOpts[i], indexedOpts[j]] = [indexedOpts[j], indexedOpts[i]];
+            }
           }
-          const newCorrectIdx = indexedOpts.findIndex((x: any) => x.isCorrect);
+
+          const newCorrectIndices: number[] = [];
+          indexedOpts.forEach((item: any, idx: number) => {
+            if (item.isCorrect) newCorrectIndices.push(idx);
+          });
+          if (newCorrectIndices.length === 0) newCorrectIndices.push(0);
+
           return {
             ...q,
             options: indexedOpts.map((x: any) => x.opt),
-            correct: newCorrectIdx >= 0 ? newCorrectIdx : 0
+            correct: newCorrectIndices[0],
+            correctIndices: newCorrectIndices,
           };
         });
-        for (let i = shuffledQ.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [shuffledQ[i], shuffledQ[j]] = [shuffledQ[j], shuffledQ[i]];
+
+        if (shouldShuffleQuestions) {
+          for (let i = preparedQuestions.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [preparedQuestions[i], preparedQuestions[j]] = [preparedQuestions[j], preparedQuestions[i]];
+          }
         }
-        setShuffledQuizData({ questions: shuffledQ, timerSec: 900 });
-        setQuizTimeRemaining(900);
+
+        const rawMinutes = matchedQuiz.durationMinutes;
+        const noLimit = rawMinutes === 0;
+        const timerSec = noLimit
+          ? 0
+          : (typeof rawMinutes === 'number' && rawMinutes > 0 ? rawMinutes : 15) * 60;
+        const passingScore = matchedQuiz.passingScore ?? 70;
+
+        setShuffledQuizData({
+          questions: preparedQuestions,
+          timerSec,
+          passingScore,
+          noLimit,
+          instructions: matchedQuiz.instructions,
+        });
+        setQuizTimeRemaining(timerSec);
         setCurrentQuizQuestionIndex(0);
         setQuizAnswers({});
       }
@@ -196,14 +238,18 @@ export default function App() {
   }, [activeQuizApp]);
 
   useEffect(() => {
-    if (!activeQuizApp || !shuffledQuizData) return;
+    if (!activeQuizApp || !shuffledQuizData || shuffledQuizData.noLimit) return;
     const interval = setInterval(() => {
       setQuizTimeRemaining(prev => {
         if (prev <= 1) {
           clearInterval(interval);
           if (shuffledQuizData && activeQuizApp) {
-            const result = calculateQuizScore(shuffledQuizData.questions, quizAnswers);
-            submitQuiz(activeQuizApp, result.passed, result.score);
+            const result = calculateDetailedQuizScore(
+              shuffledQuizData.questions,
+              quizAnswers,
+              shuffledQuizData.passingScore
+            );
+            submitQuiz(activeQuizApp, result.passed, result.score, shuffledQuizData.passingScore);
             showToast('Quiz time expired! Automatically submitting answers.', 'error');
           }
           return 0;
@@ -558,7 +604,7 @@ export default function App() {
   };
 
 
-  const submitQuiz = async (app: Application, passed: boolean, score: number) => {
+  const submitQuiz = async (app: Application, passed: boolean, score: number, passingMark = 70) => {
     try {
       const res = await fetch(`/api/applications/${app.id}/workflow`, {
         method: 'POST',
@@ -574,7 +620,7 @@ export default function App() {
       showToast(
         passed
           ? `Quiz Passed (${score}%)! Proceed to Step 6: Video Interview.`
-          : `Quiz Score ${score}% — below 70% passing score.`,
+          : `Quiz Score ${score}% — below ${passingMark}% passing score.`,
         passed ? 'success' : 'error'
       );
     } catch (e) {
@@ -871,24 +917,60 @@ export default function App() {
     }
   };
 
-  const handleUploadQuiz = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch('/api/quizzes/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(quizUploadForm)
-      });
-      const data = await res.json();
-      if (data.success) {
-        setQuizzes(prev => [...prev, data.quiz]);
-        setShowUploadQuizModal(false);
-        setQuizUploadForm({ title: '', jobId: 'job-1', format: 'csv', content: '' });
-        showToast('Quiz uploaded and parsed!');
+  const handleRefreshQuizzes = async () => {
+    const res = await fetch('/api/quizzes');
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list)) {
+        setQuizzes(list);
       }
-    } catch (e) {
-      console.error('Upload quiz error:', e);
     }
+  };
+
+  const handleCreateQuiz = async (quizData: Omit<Quiz, 'id'>): Promise<Quiz> => {
+    const res = await fetch('/api/quizzes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(quizData),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to create quiz');
+    }
+    const created: Quiz = data.quiz || data;
+    setQuizzes((prev) => [...prev, created]);
+    showToast(`Quiz "${created.title}" saved!`);
+    return created;
+  };
+
+  const handleUpdateQuiz = async (quizId: string, quizData: Partial<Quiz>): Promise<Quiz> => {
+    const res = await fetch(`/api/quizzes/${encodeURIComponent(quizId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(quizData),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to update quiz');
+    }
+    const updated: Quiz = data.quiz || data;
+    setQuizzes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    showToast(`Quiz "${updated.title}" updated!`);
+    return updated;
+  };
+
+  const handleDeleteQuiz = async (quizId: string): Promise<void> => {
+    const res = await fetch(`/api/quizzes/${encodeURIComponent(quizId)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Failed to delete quiz' }));
+      showToast(err.error || 'Failed to delete quiz', 'error');
+      return;
+    }
+    setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+    setJobs((prev) => prev.map((j) => (j.quizId === quizId ? { ...j, quizId: null } : j)));
+    showToast('Quiz removed.');
   };
 
   const saveAiSettings = async (e: React.FormEvent) => {
@@ -1416,6 +1498,8 @@ export default function App() {
                   onCancel={() => setEditingJob(null)}
                   onPublish={handlePublishJob}
                   onUpdate={handleUpdateJob}
+                  onRefreshQuizzes={handleRefreshQuizzes}
+                  onCreateQuiz={handleCreateQuiz}
                 />
               ) : isCreatingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
                 <JobPublisherPage
@@ -1423,6 +1507,8 @@ export default function App() {
                   onCancel={() => setIsCreatingJob(false)}
                   onPublish={handlePublishJob}
                   onUpdate={handleUpdateJob}
+                  onRefreshQuizzes={handleRefreshQuizzes}
+                  onCreateQuiz={handleCreateQuiz}
                 />
               ) : (
                 <div className="space-y-6">
@@ -1531,6 +1617,8 @@ export default function App() {
                   onCancel={() => setEditingJob(null)}
                   onPublish={handlePublishJob}
                   onUpdate={handleUpdateJob}
+                  onRefreshQuizzes={handleRefreshQuizzes}
+                  onCreateQuiz={handleCreateQuiz}
                 />
               ) : isCreatingJob && hasPermission(currentUser, roles, 'manage_jobs') ? (
                 <JobPublisherPage
@@ -1538,6 +1626,8 @@ export default function App() {
                   onCancel={() => setIsCreatingJob(false)}
                   onPublish={handlePublishJob}
                   onUpdate={handleUpdateJob}
+                  onRefreshQuizzes={handleRefreshQuizzes}
+                  onCreateQuiz={handleCreateQuiz}
                 />
               ) : (
                 <JobManagementView
@@ -1763,60 +1853,31 @@ export default function App() {
             })()}
 
             {/* ==================== QUIZZES MANAGEMENT ==================== */}
-            {currentTab === 'quizzes' && (
-              <div className="space-y-6">
-                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <div>
-                    <h2 className="text-2xl font-bold text-slate-900">Quizzes & Assessments Management</h2>
-                    <p className="text-slate-600 text-sm">Upload quiz questions via CSV or PDF text parsing for candidate technical assessments (Step 5).</p>
-                  </div>
-                  {hasPermission(currentUser, roles, 'manage_quizzes') && (
-                    <button
-                      onClick={() => setShowUploadQuizModal(true)}
-                      className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
-                    >
-                      <Upload className="w-4 h-4" />
-                      <span>Upload CSV / PDF Quiz</span>
-                    </button>
-                  )}
-                </div>
+            {currentTab === 'quizzes' && (() => {
+              const attemptsByQuiz: Record<string, number> = {};
+              applications.forEach((app) => {
+                if (app.quizScore !== null) {
+                  const j = jobs.find((item) => item.id === app.jobId);
+                  const q = findQuizForJob(j, quizzes);
+                  if (q) {
+                    attemptsByQuiz[q.id] = (attemptsByQuiz[q.id] || 0) + 1;
+                  }
+                }
+              });
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {quizzes.map(quiz => {
-                    const job = jobs.find(j => j.id === quiz.jobId);
-                    return (
-                      <div key={quiz.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
-                              Passing Score: {quiz.passingScore}%
-                            </span>
-                            <h3 className="text-xl font-bold text-slate-900 mt-2">{quiz.title}</h3>
-                            <p className="text-xs text-slate-500 mt-0.5">Linked Job: {job?.title || 'General Assessment'}</p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="text-xs font-bold text-slate-700 uppercase">Questions ({quiz.questions.length})</div>
-                          {quiz.questions.map((q: any, i: number) => (
-                            <div key={q.id || i} className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
-                              <div className="font-bold text-slate-800">{i + 1}. {q.text}</div>
-                              <div className="text-slate-600 pl-3 space-y-0.5">
-                                {q.options.map((opt: string, oIdx: number) => (
-                                  <div key={oIdx} className={oIdx === q.correct ? 'text-emerald-700 font-semibold' : ''}>
-                                    • {opt} {oIdx === q.correct ? '(Correct)' : ''}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+              return (
+                <QuizManagementView
+                  quizzes={quizzes}
+                  jobs={jobs}
+                  applicationsCountByQuiz={attemptsByQuiz}
+                  canManage={hasPermission(currentUser, roles, 'manage_quizzes')}
+                  onCreateQuiz={handleCreateQuiz}
+                  onUpdateQuiz={handleUpdateQuiz}
+                  onDeleteQuiz={handleDeleteQuiz}
+                  onRefreshQuizzes={handleRefreshQuizzes}
+                />
+              );
+            })()}
 
             {/* ==================== LEARNING PORTAL ==================== */}
             {currentTab === 'learning' && (
@@ -2735,6 +2796,20 @@ export default function App() {
         const quizQuestions = shuffledQuizData?.questions || matchedQuiz.questions || [];
         const currentQ = quizQuestions[currentQuizQuestionIndex] || quizQuestions[0];
         const totalQ = quizQuestions.length;
+        const passingMark = matchedQuiz.passingScore ?? 70;
+        const answeredCount = Object.values(quizAnswers).filter((v) =>
+          Array.isArray(v) ? v.length > 0 : v !== undefined
+        ).length;
+
+        const toggleMultiAnswer = (qIdx: number, optIdx: number) => {
+          setQuizAnswers((prev) => {
+            const existing = Array.isArray(prev[qIdx]) ? (prev[qIdx] as number[]) : [];
+            const next = existing.includes(optIdx)
+              ? existing.filter((i) => i !== optIdx)
+              : [...existing, optIdx];
+            return { ...prev, [qIdx]: next };
+          });
+        };
 
         return (
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -2743,20 +2818,31 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">{matchedQuiz.title}</h3>
-                  <p className="text-xs text-slate-500">Shuffled assessment test (Passing mark: {matchedQuiz.passingScore || 70}%)</p>
+                  <p className="text-xs text-slate-500">
+                    Online assessment test (Passing mark: {passingMark}%)
+                  </p>
                 </div>
                 <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-amber-600" />
-                  <span>Time Left: {formatQuizTime(quizTimeRemaining)}</span>
+                  <span>
+                    {shuffledQuizData?.noLimit ? 'No Time Limit' : `Time Left: ${formatQuizTime(quizTimeRemaining)}`}
+                  </span>
                 </div>
               </div>
+
+              {matchedQuiz.instructions && (
+                <div className="bg-blue-50 border border-blue-200 text-blue-900 px-3.5 py-2.5 rounded-xl text-xs leading-relaxed">
+                  <strong>Instructions:</strong> {matchedQuiz.instructions}
+                </div>
+              )}
 
               {/* Question Navigator Container */}
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
                 <div className="text-xs font-bold text-slate-700 uppercase tracking-wide">Question Navigator</div>
                 <div className="flex flex-wrap gap-2">
                   {quizQuestions.map((_: any, idx: number) => {
-                    const isAnswered = quizAnswers[idx] !== undefined;
+                    const val = quizAnswers[idx];
+                    const isAnswered = Array.isArray(val) ? val.length > 0 : val !== undefined;
                     const isCurrent = currentQuizQuestionIndex === idx;
                     return (
                       <button
@@ -2783,31 +2869,49 @@ export default function App() {
                 <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
                   <div className="flex items-center justify-between text-xs font-bold text-blue-700 uppercase">
                     <span>Question {currentQuizQuestionIndex + 1} of {totalQ}</span>
-                    <span className="text-slate-400 font-normal">Multiple Choice</span>
+                    <span className="text-slate-500 font-medium normal-case">
+                      {currentQ.type === 'MultipleChoice'
+                        ? 'Multiple answers allowed'
+                        : currentQ.type === 'TrueFalse'
+                        ? 'True / False'
+                        : 'Single choice'}{' '}
+                      · {currentQ.marks || 1} mark{(currentQ.marks || 1) > 1 ? 's' : ''}
+                    </span>
                   </div>
 
                   <p className="text-base font-bold text-slate-900 leading-snug">{currentQ.text}</p>
 
                   <div className="space-y-2 pt-2">
-                    {currentQ.options.map((opt: string, oIdx: number) => (
-                      <label
-                        key={oIdx}
-                        className={`flex items-center space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
-                          quizAnswers[currentQuizQuestionIndex] === oIdx
-                            ? 'bg-blue-50/70 border-blue-500 text-blue-950 font-semibold'
-                            : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200 text-slate-800'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name={`q_${currentQuizQuestionIndex}`}
-                          checked={quizAnswers[currentQuizQuestionIndex] === oIdx}
-                          onChange={() => setQuizAnswers({ ...quizAnswers, [currentQuizQuestionIndex]: oIdx })}
-                          className="text-blue-600 w-4 h-4"
-                        />
-                        <span className="text-sm">{opt}</span>
-                      </label>
-                    ))}
+                    {currentQ.options.map((opt: string, oIdx: number) => {
+                      const isMulti = currentQ.type === 'MultipleChoice';
+                      const isChecked = isMulti
+                        ? Array.isArray(quizAnswers[currentQuizQuestionIndex]) &&
+                          (quizAnswers[currentQuizQuestionIndex] as number[]).includes(oIdx)
+                        : quizAnswers[currentQuizQuestionIndex] === oIdx;
+                      return (
+                        <label
+                          key={oIdx}
+                          className={`flex items-center space-x-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                            isChecked
+                              ? 'bg-blue-50/70 border-blue-500 text-blue-950 font-semibold'
+                              : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          <input
+                            type={isMulti ? 'checkbox' : 'radio'}
+                            name={`q_${currentQuizQuestionIndex}`}
+                            checked={isChecked}
+                            onChange={() =>
+                              isMulti
+                                ? toggleMultiAnswer(currentQuizQuestionIndex, oIdx)
+                                : setQuizAnswers({ ...quizAnswers, [currentQuizQuestionIndex]: oIdx })
+                            }
+                            className="text-blue-600 w-4 h-4"
+                          />
+                          <span className="text-sm">{opt}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -2844,12 +2948,12 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      const result = calculateQuizScore(quizQuestions, quizAnswers);
-                      submitQuiz(activeQuizApp, result.passed, result.score);
+                      const result = calculateDetailedQuizScore(quizQuestions, quizAnswers, passingMark);
+                      submitQuiz(activeQuizApp, result.passed, result.score, passingMark);
                     }}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-xl text-xs font-semibold shadow"
                   >
-                    Submit Answers ({Object.keys(quizAnswers).length}/{totalQ} answered)
+                    Submit Answers ({answeredCount}/{totalQ} answered)
                   </button>
                 </div>
               </div>
@@ -2948,19 +3052,7 @@ export default function App() {
         />
       )}
 
-      {showUploadQuizModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleUploadQuiz} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-xl font-bold text-slate-900">Upload Quiz via CSV / PDF</h3>
-            <input type="text" required value={quizUploadForm.title} onChange={e => setQuizUploadForm({ ...quizUploadForm, title: e.target.value })} placeholder="Quiz Title" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900" />
-            <textarea rows={4} required value={quizUploadForm.content} onChange={e => setQuizUploadForm({ ...quizUploadForm, content: e.target.value })} placeholder="Question,Opt1,Opt2,Opt3,Opt4,CorrectIdx" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-mono text-xs text-slate-900" />
-            <div className="flex justify-end space-x-3 pt-2">
-              <button type="button" onClick={() => setShowUploadQuizModal(false)} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">Cancel</button>
-              <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-semibold">Upload & Parse</button>
-            </div>
-          </form>
-        </div>
-      )}
+
 
       {showAlertsModal && !userIsSuperAdmin && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">

@@ -612,13 +612,31 @@ app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
                 Id = quizId,
                 JobId = jobId,
                 Title = req.NewQuiz.Title.Trim(),
-                PassingScore = req.NewQuiz.PassingScore ?? 70,
+                Description = req.NewQuiz.Description,
+                Instructions = req.NewQuiz.Instructions,
+                Status = req.NewQuiz.Status ?? "Published",
+                DurationMinutes = req.NewQuiz.DurationMinutes ?? 30,
+                PassingScore = req.NewQuiz.PassingScore ?? 60,
+                MaxAttempts = req.NewQuiz.MaxAttempts ?? 1,
+                FocusLossThreshold = req.NewQuiz.FocusLossThreshold ?? 3,
+                AvailableFrom = req.NewQuiz.AvailableFrom,
+                ShuffleQuestions = req.NewQuiz.ShuffleQuestions ?? false,
+                ShuffleOptions = req.NewQuiz.ShuffleOptions ?? false,
+                ShowResultsImmediately = req.NewQuiz.ShowResultsImmediately ?? true,
+                CreatedAt = now,
                 Questions = validQuestions.Select((q, idx) => new QuizQuestion
                 {
                     Id = string.IsNullOrWhiteSpace(q.Id) ? $"q_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{idx}" : q.Id,
+                    Type = q.Type ?? "SingleChoice",
                     Text = q.Text.Trim(),
-                    Options = q.Options.Count > 0 ? q.Options.Select(o => string.IsNullOrWhiteSpace(o) ? "Option" : o.Trim()).ToList() : new() { "Option A", "Option B", "Option C", "Option D" },
-                    Correct = q.Correct
+                    Options = q.Options.Count > 0 ? q.Options.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()).ToList() : new() { "Option A", "Option B" },
+                    Correct = q.Correct,
+                    CorrectIndices = q.CorrectIndices ?? new List<int> { q.Correct },
+                    Marks = q.Marks ?? 1,
+                    Difficulty = q.Difficulty ?? "Medium",
+                    Category = q.Category,
+                    Explanation = q.Explanation,
+                    AwaitingApproval = q.AwaitingApproval
                 }).ToList()
             };
             db.Quizzes.Add(createdQuiz);
@@ -690,13 +708,31 @@ app.MapPut("/api/jobs/{id}", async (string id, CreateJobRequest req, AppDbContex
                 Id = quizId,
                 JobId = job.Id,
                 Title = req.NewQuiz.Title.Trim(),
-                PassingScore = req.NewQuiz.PassingScore ?? 70,
+                Description = req.NewQuiz.Description,
+                Instructions = req.NewQuiz.Instructions,
+                Status = req.NewQuiz.Status ?? "Published",
+                DurationMinutes = req.NewQuiz.DurationMinutes ?? 30,
+                PassingScore = req.NewQuiz.PassingScore ?? 60,
+                MaxAttempts = req.NewQuiz.MaxAttempts ?? 1,
+                FocusLossThreshold = req.NewQuiz.FocusLossThreshold ?? 3,
+                AvailableFrom = req.NewQuiz.AvailableFrom,
+                ShuffleQuestions = req.NewQuiz.ShuffleQuestions ?? false,
+                ShuffleOptions = req.NewQuiz.ShuffleOptions ?? false,
+                ShowResultsImmediately = req.NewQuiz.ShowResultsImmediately ?? true,
+                CreatedAt = DateTime.UtcNow.ToString("O"),
                 Questions = validQuestions.Select((q, idx) => new QuizQuestion
                 {
                     Id = string.IsNullOrWhiteSpace(q.Id) ? $"q_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{idx}" : q.Id,
+                    Type = q.Type ?? "SingleChoice",
                     Text = q.Text.Trim(),
-                    Options = q.Options.Count > 0 ? q.Options.Select(o => string.IsNullOrWhiteSpace(o) ? "Option" : o.Trim()).ToList() : new() { "Option A", "Option B", "Option C", "Option D" },
-                    Correct = q.Correct
+                    Options = q.Options.Count > 0 ? q.Options.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()).ToList() : new() { "Option A", "Option B" },
+                    Correct = q.Correct,
+                    CorrectIndices = q.CorrectIndices ?? new List<int> { q.Correct },
+                    Marks = q.Marks ?? 1,
+                    Difficulty = q.Difficulty ?? "Medium",
+                    Category = q.Category,
+                    Explanation = q.Explanation,
+                    AwaitingApproval = q.AwaitingApproval
                 }).ToList()
             };
             db.Quizzes.Add(createdQuiz);
@@ -728,9 +764,97 @@ app.MapGet("/api/quizzes", async (AppDbContext db) => Results.Ok(await db.Quizze
 app.MapPost("/api/quizzes", async (QuizEntity req, AppDbContext db) =>
 {
     req.Id = string.IsNullOrWhiteSpace(req.Id) ? $"quiz-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}" : req.Id;
+    req.Status ??= "Published";
+    req.CreatedAt ??= DateTime.UtcNow.ToString("O");
     db.Quizzes.Add(req);
     await db.SaveChangesAsync();
     return Results.Ok(req);
+});
+
+app.MapPut("/api/quizzes/{id}", async (string id, QuizEntity req, AppDbContext db) =>
+{
+    var existing = await db.Quizzes.FindAsync(id);
+    if (existing == null) return Results.NotFound(new { error = "Quiz not found" });
+
+    existing.Title = string.IsNullOrWhiteSpace(req.Title) ? existing.Title : req.Title;
+    existing.Description = req.Description;
+    existing.Instructions = req.Instructions;
+    existing.Status = req.Status ?? existing.Status;
+    existing.DurationMinutes = req.DurationMinutes ?? existing.DurationMinutes;
+    existing.PassingScore = req.PassingScore;
+    existing.MaxAttempts = req.MaxAttempts ?? existing.MaxAttempts;
+    existing.FocusLossThreshold = req.FocusLossThreshold ?? existing.FocusLossThreshold;
+    existing.AvailableFrom = req.AvailableFrom;
+    existing.ShuffleQuestions = req.ShuffleQuestions;
+    existing.ShuffleOptions = req.ShuffleOptions;
+    existing.ShowResultsImmediately = req.ShowResultsImmediately;
+    existing.Questions = req.Questions ?? existing.Questions;
+
+    await db.SaveChangesAsync();
+    return Results.Ok(existing);
+});
+
+app.MapDelete("/api/quizzes/{id}", async (string id, AppDbContext db) =>
+{
+    var existing = await db.Quizzes.FindAsync(id);
+    if (existing == null) return Results.NotFound(new { error = "Quiz not found" });
+
+    db.Quizzes.Remove(existing);
+    var linkedJobs = await db.Jobs.Where(j => j.QuizId == id).ToListAsync();
+    foreach (var j in linkedJobs) j.QuizId = null;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, deletedQuizId = id });
+});
+
+app.MapPost("/api/quizzes/parse-pdf", (JsonElement body) =>
+{
+    var rawText = body.TryGetProperty("text", out var tEl) ? (tEl.GetString() ?? string.Empty) : string.Empty;
+    if (string.IsNullOrWhiteSpace(rawText) && body.TryGetProperty("fileBase64", out var b64El))
+    {
+        try
+        {
+            var b64 = b64El.GetString() ?? string.Empty;
+            var clean = b64.Contains(',') ? b64.Split(',')[1] : b64;
+            var bytes = Convert.FromBase64String(clean);
+            rawText = Encoding.Latin1.GetString(bytes);
+        }
+        catch { /* fallback */ }
+    }
+    var lines = rawText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var parsed = new List<QuizQuestion>();
+    string qText = string.Empty;
+    var opts = new Dictionary<string, string>();
+    string ans = string.Empty;
+    foreach (var line in lines)
+    {
+        var qm = System.Text.RegularExpressions.Regex.Match(line, @"^(?:Q(?:uestion)?\s*)?(\d{1,3})[\.\)]\s+(.+)$");
+        if (qm.Success)
+        {
+            if (!string.IsNullOrWhiteSpace(qText))
+            {
+                var optList = new[] { "A", "B", "C", "D" }.Where(opts.ContainsKey).Select(k => opts[k]).ToList();
+                if (optList.Count < 2) optList = new() { "True", "False" };
+                var cIdx = ans.ToUpperInvariant().Contains("B") ? 1 : ans.ToUpperInvariant().Contains("C") ? 2 : ans.ToUpperInvariant().Contains("D") ? 3 : 0;
+                parsed.Add(new QuizQuestion { Id = $"q_pdf_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{parsed.Count}", Text = qText, Options = optList, Correct = cIdx, AwaitingApproval = true });
+            }
+            qText = qm.Groups[2].Value.Trim();
+            opts.Clear();
+            ans = string.Empty;
+            continue;
+        }
+        var om = System.Text.RegularExpressions.Regex.Match(line, @"^([A-D])[\.\)\:]\s*(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (om.Success && !string.IsNullOrWhiteSpace(qText)) { opts[om.Groups[1].Value.ToUpperInvariant()] = om.Groups[2].Value.Trim(); continue; }
+        var am = System.Text.RegularExpressions.Regex.Match(line, @"^(?:Correct\s*Answer|Answer|Correct)\s*[:\-]\s*(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (am.Success && !string.IsNullOrWhiteSpace(qText)) { ans = am.Groups[1].Value.Trim(); }
+    }
+    if (!string.IsNullOrWhiteSpace(qText))
+    {
+        var optList = new[] { "A", "B", "C", "D" }.Where(opts.ContainsKey).Select(k => opts[k]).ToList();
+        if (optList.Count < 2) optList = new() { "True", "False" };
+        var cIdx = ans.ToUpperInvariant().Contains("B") ? 1 : ans.ToUpperInvariant().Contains("C") ? 2 : ans.ToUpperInvariant().Contains("D") ? 3 : 0;
+        parsed.Add(new QuizQuestion { Id = $"q_pdf_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{parsed.Count}", Text = qText, Options = optList, Correct = cIdx, AwaitingApproval = true });
+    }
+    return Results.Ok(new { success = true, questions = parsed, rawText });
 });
 
 app.MapPost("/api/quizzes/upload", async (QuizUploadRequest req, AppDbContext db) =>
