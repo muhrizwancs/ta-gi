@@ -397,6 +397,8 @@ app.post('/api/ai-chat', async (req, res) => {
     } else {
       reply += "To get personalized AI role recommendations tailored to your exact skills and experience, please upload your CV in the **Profile** tab! In the meantime, you can explore all open roles in the **Job Openings** tab.";
     }
+  } else if (lowerMsg.includes('quiz') || lowerMsg.includes('test') || lowerMsg.includes('assessment') || lowerMsg.includes('sakra') || lowerMsg.includes('how to do quiz')) {
+    reply += "To take an online assessment quiz (Step 5) in the platform:\n1. Apply for a position that has an assigned online quiz.\n2. Once your resume/CV passes ATS screening (Step 4), Step 5 Online Quiz unlocks.\n3. Open your application in the **Applications** tab and click **Start Assessment Quiz**.\n4. Answer the multiple-choice questions within the time limit and submit your answers. Scoring 70% or higher automatically advances you to Step 6 Video Submission!";
   } else if (lowerMsg.includes('13') || lowerMsg.includes('step') || lowerMsg.includes('process') || lowerMsg.includes('hiring')) {
     reply += "The 13-step hiring process consists of:\n1. Job Opening Posted\n2. Candidate Registration\n3. Resume/CV Upload\n4. AI Resume Evaluation (ATS)\n5. Online Quiz (if assigned)\n6. Video Submission (Live or Upload)\n7. TA Review\n8. TA Interview\n9. Hiring Dept Interview\n10. Final Approval\n11. LMS Pre-Onboarding\n12. Offer Letter Extended\n13. Onboarding & Welcome!";
   } else if (lowerMsg.includes('ats') || lowerMsg.includes('score') || lowerMsg.includes('scoring')) {
@@ -1263,6 +1265,26 @@ app.post('/api/applications/:id/workflow', (req, res) => {
       ));
       break;
     }
+
+    case 'delete_video':
+      appItem.videoUrl = null;
+      appItem.videoStorageFile = null;
+      appItem.videoDataBase64 = null;
+      appItem.videoFileName = null;
+      appItem.videoMimeType = null;
+      appItem.videoSubmissionMode = null;
+      appItem.videoDurationSec = null;
+      appItem.videoReview = null;
+      appItem.currentStep = 6;
+      appItem.status = 'VideoRequested';
+      appItem.history.push({
+        step: 6,
+        stage: 'Video submission',
+        actor: actorName,
+        title: `Video submission deleted by ${actorName}. Candidate can re-record or re-upload.`,
+        timestamp: now
+      });
+      break;
 
     case 'ta_review':
       appItem.currentStep = 7;

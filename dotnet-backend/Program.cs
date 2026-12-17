@@ -349,6 +349,10 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
             reply.Append("To get personalized AI role recommendations tailored to your exact skills and experience, please upload your CV in the **Profile** tab! In the meantime, you can explore the open roles in the **Job Openings** tab.");
         }
     }
+    else if (lower.Contains("quiz") || lower.Contains("test") || lower.Contains("assessment") || lower.Contains("sakra") || lower.Contains("how to do quiz"))
+    {
+        reply.Append("To take an online assessment quiz (Step 5) in the platform:\n1. Apply for a position that has an assigned online quiz.\n2. Once your resume/CV passes ATS screening (Step 4), Step 5 Online Quiz unlocks.\n3. Open your application in the **Applications** tab and click **Start Assessment Quiz**.\n4. Answer the multiple-choice questions within the time limit and submit your answers. Scoring 70% or higher automatically advances you to Step 6 Video Submission!");
+    }
     else if (lower.Contains("13") || lower.Contains("step") || lower.Contains("process") || lower.Contains("hiring"))
     {
         reply.Append("The 13-step hiring process consists of:\n1. Job Opening Posted\n2. Candidate Registration\n3. Resume/CV Upload\n4. AI Resume Evaluation (ATS)\n5. Online Quiz (if assigned)\n6. Video Submission (Live or Upload)\n7. TA Review\n8. TA Interview\n9. Hiring Dept Interview\n10. Final Approval\n11. LMS Pre-Onboarding\n12. Offer Letter Extended\n13. Onboarding & Welcome!");
@@ -1253,6 +1257,29 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 $"Your video interview for \"{jobTitle}\" ({modeLabel}) has been submitted and is now awaiting Step 7: TA Review.",
                 "info"
             ));
+            break;
+        }
+
+        case "delete_video":
+        {
+            appItem.VideoUrl = null;
+            appItem.VideoStorageFile = null;
+            appItem.VideoDataBase64 = null;
+            appItem.VideoFileName = null;
+            appItem.VideoMimeType = null;
+            appItem.VideoSubmissionMode = null;
+            appItem.VideoDurationSec = null;
+            appItem.VideoReview = null;
+            appItem.CurrentStep = 6;
+            appItem.Status = "VideoRequested";
+            history.Add(new HistoryItem
+            {
+                Step = 6,
+                Stage = "Video submission",
+                Actor = actorName,
+                Title = $"Video submission deleted by {actorName}. Candidate can re-record or re-upload.",
+                Timestamp = now
+            });
             break;
         }
 

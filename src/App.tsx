@@ -1607,6 +1607,9 @@ export default function App() {
                     }}
                     onAddInternalNote={(text) => handleAddInternalNote(selectedAppDetail.id, text)}
                     onOpenLms={() => setActiveTab('learning')}
+                    onDeleteVideo={async () => {
+                      await performWorkflowAction(selectedAppDetail.id, 'delete_video', {});
+                    }}
                   />
                 );
               }

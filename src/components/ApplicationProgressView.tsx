@@ -10,6 +10,7 @@ import {
   Upload,
   Video,
   X,
+  Trash2,
 } from 'lucide-react';
 import { Application, Job, Quiz, RoleDefinition, User } from '../types';
 import { hasPermission } from '../utils/rbac';
@@ -41,6 +42,7 @@ interface ApplicationProgressViewProps {
   onOpenOverride: () => void;
   onAddInternalNote: (text: string) => Promise<void>;
   onOpenLms?: () => void;
+  onDeleteVideo?: () => Promise<void>;
 }
 
 export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = ({
@@ -65,6 +67,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   onOpenOverride,
   onAddInternalNote,
   onOpenLms,
+  onDeleteVideo,
 }) => {
   const [noteInput, setNoteInput] = useState('');
   const [addingNote, setAddingNote] = useState(false);
@@ -628,27 +631,55 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             {application.videoUrl ? (
               <div className="space-y-3">
                 {isPlayableVideoUrl(application.videoUrl) ? (
-                  <div className="space-y-2">
+                  <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
+                      <span className="flex items-center gap-1.5 text-blue-700">
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>1. Play Video in Browser</span>
+                      </span>
+                      {application.videoSubmissionMode && (
+                        <span className="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px] font-medium text-slate-600 capitalize">
+                          {application.videoSubmissionMode === 'upload' ? 'Uploaded File' : 'Live Recording'}
+                        </span>
+                      )}
+                    </div>
+
                     <video
                       controls
                       preload="metadata"
                       src={application.videoUrl}
-                      className="w-full max-h-72 rounded-lg bg-black border border-slate-800"
+                      className="w-full max-h-72 rounded-lg bg-black border border-slate-800 shadow-sm"
                     />
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      {application.videoFileName ? (
-                        <div className="text-xs text-slate-500 font-medium">{application.videoFileName}</div>
-                      ) : (
-                        <div className="text-xs text-slate-500 font-medium">Interview Video</div>
-                      )}
-                      <a
-                        href={application.videoUrl}
-                        download={application.videoFileName || "candidate_interview.webm"}
-                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ml-auto"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download Video File</span>
-                      </a>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+                      <div className="text-xs text-slate-600 font-medium truncate max-w-[220px]">
+                        {application.videoFileName || 'candidate_interview.webm'}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={application.videoUrl}
+                          download={application.videoFileName || "candidate_interview.webm"}
+                          className="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>2. Download Video</span>
+                        </a>
+
+                        {!isCandidate && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (window.confirm('Are you sure you want to delete this candidate video submission?')) {
+                                if (onDeleteVideo) await onDeleteVideo();
+                              }
+                            }}
+                            className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Video</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
