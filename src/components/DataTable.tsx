@@ -88,29 +88,10 @@ export function DataTable<T>({
 
   return (
     <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-      {/* Top DataTable Controls: Show N entries | Search */}
+      {/* Top DataTable Controls: Search on Left */}
       <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-300">
-          <span>Show</span>
-          <select
-            aria-label={`Entries per page for ${tableLabel}`}
-            value={pageSize}
-            onChange={(e) => {
-              setPageSize(Number(e.target.value));
-              setPage(1);
-            }}
-            className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
-          >
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-          <span>entries</span>
-        </div>
-
-        <div className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-300">
-          <label htmlFor={`dt-search-${tableLabel.replace(/\s+/g, '-')}`} className="font-medium">
+        <div className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-300 w-full sm:w-auto">
+          <label htmlFor={`dt-search-${tableLabel.replace(/\s+/g, '-')}`} className="font-medium whitespace-nowrap">
             Search:
           </label>
           <input
@@ -122,8 +103,12 @@ export function DataTable<T>({
               setPage(1);
             }}
             placeholder="Filter records..."
-            className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 w-56 focus:outline-none focus:border-[#0b7d7c]"
+            className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 w-full sm:w-72 focus:outline-none focus:border-[#0b7d7c]"
           />
+        </div>
+
+        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          {tableLabel} ({result.totalFiltered} results)
         </div>
       </div>
 
@@ -219,13 +204,33 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Footer Info & Pagination */}
+      {/* Footer: Show N entries + Pagination */}
       <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 text-xs text-slate-600 dark:text-slate-400">
-        <div className="tabular-nums">
-          Showing {result.startIndex} to {result.endIndex} of {result.totalFiltered} entries
-          {result.totalFiltered !== result.totalEntries && (
-            <span className="text-slate-400 dark:text-slate-500"> (filtered from {result.totalEntries} total entries)</span>
-          )}
+        <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-300">
+            <span>Show</span>
+            <select
+              aria-label={`Entries per page for ${tableLabel}`}
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
+            >
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+            <span>entries</span>
+          </div>
+          <div className="tabular-nums">
+            Showing {result.startIndex} to {result.endIndex} of {result.totalFiltered} entries
+            {result.totalFiltered !== result.totalEntries && (
+              <span className="text-slate-400 dark:text-slate-500"> (filtered from {result.totalEntries} total entries)</span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center space-x-1">

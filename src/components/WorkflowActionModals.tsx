@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calendar, CheckCircle2, FileCheck, Handshake, Star, X } from 'lucide-react';
+import { Building, Calendar, CheckCircle2, ExternalLink, FileCheck, Handshake, MapPin, Star, Video, X } from 'lucide-react';
 import { Application, Job, User } from '../types';
 import { formatLongDate } from '../utils/datatable';
 import { buildDefaultOfferLetterBody, inferInterviewMode } from '../utils/workflow';
@@ -129,22 +129,84 @@ export const InterviewScheduleModal: React.FC<{
         </div>
 
         <div>
-          <label htmlFor="iv-location" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
-            {mode === 'Online' ? 'Online Meeting Link *' : 'Office Location / Building *'}
-          </label>
-          <input
-            id="iv-location"
-            type={mode === 'Online' ? 'url' : 'text'}
-            required
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder={
-              mode === 'Online'
-                ? 'https://zoom.us/j/123456789 or Microsoft Teams URL'
-                : 'e.g. Faysal House HQ, Shahrah-e-Faisal, Karachi'
-            }
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
-          />
+          <div className="flex items-center justify-between mb-1">
+            <label htmlFor="iv-location" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
+              {mode === 'Online' ? 'Online Meeting Link *' : 'Office Location / Building *'}
+            </label>
+            {mode === 'Onsite' && location.trim() && (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline inline-flex items-center gap-1"
+              >
+                <MapPin className="w-3 h-3" />
+                <span>Google Maps</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <select
+              aria-label="Preset Location or Meeting Link"
+              onChange={(e) => {
+                if (e.target.value !== 'custom') {
+                  setLocation(e.target.value);
+                }
+              }}
+              value={
+                mode === 'Onsite'
+                  ? [
+                      'Faysal House HQ, Shahrah-e-Faisal, Karachi',
+                      'Faysal Bank Commercial Center, Main Boulevard Gulberg, Lahore',
+                      'Faysal Bank Regional Office, Blue Area, Islamabad',
+                      'Faysal Bank Islamic Banking Hub, Saddar, Rawalpindi',
+                    ].includes(location)
+                    ? location
+                    : 'custom'
+                  : [
+                      'https://zoom.us/j/faysalbank-interview',
+                      'https://teams.microsoft.com/l/meetup-join/faysalbank',
+                      'https://meet.google.com/fay-bank-meet',
+                    ].includes(location)
+                  ? location
+                  : 'custom'
+              }
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-100 font-medium"
+            >
+              {mode === 'Onsite' ? (
+                <>
+                  <option value="Faysal House HQ, Shahrah-e-Faisal, Karachi">🏢 Faysal House HQ, Shahrah-e-Faisal, Karachi</option>
+                  <option value="Faysal Bank Commercial Center, Main Boulevard Gulberg, Lahore">🏢 Faysal Bank Commercial Center, Gulberg, Lahore</option>
+                  <option value="Faysal Bank Regional Office, Blue Area, Islamabad">🏢 Faysal Bank Regional Office, Blue Area, Islamabad</option>
+                  <option value="Faysal Bank Islamic Banking Hub, Saddar, Rawalpindi">🏢 Faysal Bank Islamic Banking Hub, Rawalpindi</option>
+                  <option value="custom">✍️ Custom Address / Enter Manually...</option>
+                </>
+              ) : (
+                <>
+                  <option value="https://zoom.us/j/faysalbank-interview">🎥 Faysal Bank Virtual Room (Zoom)</option>
+                  <option value="https://teams.microsoft.com/l/meetup-join/faysalbank">💻 Microsoft Teams Meeting</option>
+                  <option value="https://meet.google.com/fay-bank-meet">🌐 Google Meet Link</option>
+                  <option value="custom">✍️ Custom Meeting URL...</option>
+                </>
+              )}
+            </select>
+
+            <input
+              id="iv-location"
+              type={mode === 'Online' ? 'url' : 'text'}
+              required
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder={
+                mode === 'Online'
+                  ? 'https://zoom.us/j/123456789 or Microsoft Teams URL'
+                  : 'e.g. Faysal House HQ, Shahrah-e-Faisal, Karachi'
+              }
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+            />
+          </div>
         </div>
 
         <div>

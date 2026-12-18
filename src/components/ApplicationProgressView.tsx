@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  Calendar,
   Check,
+  ChevronDown,
   Download,
   ExternalLink,
   Handshake,
@@ -77,6 +79,11 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   const [recalculating, setRecalculating] = useState(false);
   const [confirmDeleteVideo, setConfirmDeleteVideo] = useState(false);
   const [deletingVideo, setDeletingVideo] = useState(false);
+  const [interviewsExpanded, setInterviewsExpanded] = useState(true);
+  const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({
+    TA: true,
+    HiringDepartment: true,
+  });
 
   const steps = buildApplicationStepProgress(application, job, quiz ?? null);
   const canReview = hasPermission(currentUser, roles, 'review_applications');
@@ -142,6 +149,10 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
     iv: any,
     canManageStage: boolean
   ) => {
+    const isExpanded = expandedStages[stage] ?? true;
+    const toggleExpanded = () =>
+      setExpandedStages((prev) => ({ ...prev, [stage]: !isExpanded }));
+
     const hasDetails = Boolean(iv && (iv.date || iv.location));
     const statusLabel = iv?.status || 'Not scheduled';
     const statusBadgeClass =
@@ -151,127 +162,170 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
         ? 'bg-amber-600 text-white'
         : iv?.status === 'Scheduled'
         ? 'bg-[#262467] text-white'
-        : 'bg-slate-200 text-slate-700';
+        : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
 
     const resolvedMode = inferInterviewMode(iv);
     const isLink = typeof iv?.location === 'string' && /^https?:\/\//i.test(iv.location.trim());
+
     return (
-      <div className="space-y-2.5 pt-3 first:pt-0 border-t first:border-t-0 border-slate-100 dark:border-slate-800">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div className="text-sm font-bold text-[#262467] dark:text-slate-100">
-              {heading} · <span className="text-[#0b7d7c] dark:text-teal-400">{resolvedMode}</span>
+      <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 transition-all">
+        {/* Clickable Header for Dropdown */}
+        <button
+          type="button"
+          onClick={toggleExpanded}
+          className="w-full p-4 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition bg-slate-50/50 dark:bg-slate-800/30 cursor-pointer"
+        >
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <Calendar className="w-4 h-4 text-[#0b7d7c] dark:text-teal-400 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-[#262467] dark:text-slate-100 flex items-center gap-2">
+                <span>{heading}</span>
+                <span className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-400 bg-[#0b7d7c]/10 dark:bg-teal-950/60 px-2 py-0.5 rounded">
+                  {resolvedMode}
+                </span>
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {hasDetails ? `${formatShortDate(iv.date)} ${iv.time || ''} · ${iv.location}` : 'Click to view & schedule interview'}
+              </div>
             </div>
+          </div>
+
+          <div className="flex items-center space-x-2.5 shrink-0">
+            <span className={`px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${statusBadgeClass}`}>
+              {statusLabel}
+            </span>
+            <ChevronDown className={`w-4 h-4 text-slate-400 dark:text-slate-500 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+          </div>
+        </button>
+
+        {/* Drop-down expanded body */}
+        {isExpanded && (
+          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 text-xs">
             {hasDetails ? (
-              <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
-                <span>{formatShortDate(iv.date)} {iv.time || ''} ·</span>
-                {isLink ? (
-                  <a
-                    href={iv.location}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[#0b7d7c] dark:text-teal-400 font-semibold hover:underline"
-                  >
-                    <span>Join Online Meeting</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                ) : (
-                  <span>{iv.location}</span>
+              <div className="space-y-1.5 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
+                <div className="font-semibold text-slate-800 dark:text-slate-200 flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-500 dark:text-slate-400 font-normal">Date & Time:</span>
+                  <span className="tabular-nums">{formatShortDate(iv.date)} at {iv.time || 'TBD'}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-500 dark:text-slate-400">Location / Meeting:</span>
+                  {isLink ? (
+                    <a
+                      href={iv.location}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#0b7d7c] dark:text-teal-400 font-semibold hover:underline"
+                    >
+                      <span>Join Online Meeting Link</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : (
+                    <span className="font-medium text-slate-800 dark:text-slate-200">{iv.location}</span>
+                  )}
+                </div>
+                {iv.interviewer && (
+                  <div className="text-slate-600 dark:text-slate-300">
+                    <span className="text-slate-500 dark:text-slate-400">Interviewer:</span> {iv.interviewer}
+                  </div>
+                )}
+                {iv.notes && (
+                  <div className="text-slate-600 dark:text-slate-300">
+                    <span className="text-slate-500 dark:text-slate-400">Notes / Agenda:</span> {iv.notes}
+                  </div>
                 )}
               </div>
             ) : (
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Not scheduled yet.</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 py-1">
+                Interview has not been scheduled yet.
+              </div>
             )}
-          </div>
-          <span className={`px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${statusBadgeClass}`}>
-            {statusLabel}
-          </span>
-        </div>
 
-        {iv?.status === 'Completed' && (
-          <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-xs space-y-1">
-            <div className="font-semibold text-slate-800">
-              {iv.reviewerName || iv.interviewer || 'Interviewer'} · rating {iv.rating || 4}/5 ·{' '}
-              <span className={(stage === 'TA' ? iv.recommended !== false : iv.approved !== false) ? 'text-emerald-700' : 'text-rose-700'}>
-                {(stage === 'TA' ? iv.recommended !== false : iv.approved !== false) ? 'Recommends' : 'Not Recommended'}
-              </span>
-            </div>
-            {iv.feedback && <div className="text-slate-600">{iv.feedback}</div>}
-          </div>
-        )}
+            {iv?.status === 'Completed' && (
+              <div className="bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3 text-xs space-y-1">
+                <div className="font-semibold text-slate-800 dark:text-slate-100">
+                  {iv.reviewerName || iv.interviewer || 'Interviewer'} · rating {iv.rating || 4}/5 ·{' '}
+                  <span className={(stage === 'TA' ? iv.recommended !== false : iv.approved !== false) ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}>
+                    {(stage === 'TA' ? iv.recommended !== false : iv.approved !== false) ? 'Recommended to advance' : 'Not recommended'}
+                  </span>
+                </div>
+                {iv.feedback && <div className="text-slate-600 dark:text-slate-300">{iv.feedback}</div>}
+              </div>
+            )}
 
-        {iv?.status === 'RescheduleRequested' && (
-          <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3 text-xs space-y-1">
-            <div className="font-semibold">Candidate Availability / Reschedule Proposal</div>
-            <div>
-              Proposed: <strong>{iv.proposedDate || 'Flexible'}</strong> at <strong>{iv.proposedTime || 'Flexible'}</strong>
-            </div>
-            {iv.candidateNote && <div>Note: {iv.candidateNote}</div>}
-          </div>
-        )}
+            {iv?.status === 'RescheduleRequested' && (
+              <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-lg p-3 text-xs space-y-1">
+                <div className="font-semibold">Candidate Availability / Reschedule Proposal</div>
+                <div>
+                  Proposed: <strong>{iv.proposedDate || 'Flexible'}</strong> at <strong>{iv.proposedTime || 'Flexible'}</strong>
+                </div>
+                {iv.candidateNote && <div>Note: {iv.candidateNote}</div>}
+              </div>
+            )}
 
-        {/* Action buttons inside interview section */}
-        <div className="flex flex-wrap gap-2">
-          {isCandidate && iv && (iv.status === 'Scheduled' || iv.status === 'Confirmed') && (
-            <>
-              {iv.status !== 'Confirmed' && (
-                <button
-                  type="button"
-                  onClick={() => onConfirmInterview(stage)}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                >
-                  Confirm Attendance
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onOpenNegotiateInterview(stage)}
-                className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-3 py-1.5 rounded-lg text-xs font-semibold"
-              >
-                Not Available — Propose New Time
-              </button>
-            </>
-          )}
-
-          {canReview && canManageStage && iv?.status !== 'Completed' && (
-            <>
-              <button
-                type="button"
-                onClick={() => onOpenScheduleInterview(stage)}
-                className="border border-[#0b7d7c] text-[#0b7d7c] dark:text-teal-300 dark:border-teal-600 hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-semibold"
-              >
-                {hasDetails ? 'Update Date / Time / Location' : `Schedule ${stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview`}
-              </button>
-              {hasDetails && (
-                canCompleteInterview(iv) ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenCompleteInterview(stage)}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                  >
-                    Complete &amp; Rate Interview
-                  </button>
-                ) : (
-                  <div className="inline-flex flex-wrap items-center gap-2">
+            {/* Action buttons inside interview dropdown */}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {isCandidate && iv && (iv.status === 'Scheduled' || iv.status === 'Confirmed') && (
+                <>
+                  {iv.status !== 'Confirmed' && (
                     <button
                       type="button"
-                      disabled
-                      title="Interviewer cannot complete interview until candidate confirms attendance"
-                      className="bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-not-allowed opacity-80"
+                      onClick={() => onConfirmInterview(stage)}
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
                     >
-                      Complete &amp; Rate Interview
+                      Confirm Attendance
                     </button>
-                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                      {iv?.status === 'RescheduleRequested'
-                        ? 'Awaiting updated schedule & candidate confirmation'
-                        : 'Locked until candidate confirms attendance'}
-                    </span>
-                  </div>
-                )
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenNegotiateInterview(stage)}
+                    className="bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  >
+                    Not Available — Propose New Time
+                  </button>
+                </>
               )}
-            </>
-          )}
-        </div>
+
+              {canReview && canManageStage && iv?.status !== 'Completed' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenScheduleInterview(stage)}
+                    className="border border-[#0b7d7c] text-[#0b7d7c] dark:text-teal-300 dark:border-teal-600 hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  >
+                    {hasDetails ? 'Update Date / Time / Location' : `Schedule ${stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview`}
+                  </button>
+                  {hasDetails && (
+                    canCompleteInterview(iv) ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCompleteInterview(stage)}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                      >
+                        Complete &amp; Rate Interview
+                      </button>
+                    ) : (
+                      <div className="inline-flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled
+                          title="Interviewer cannot complete interview until candidate confirms attendance"
+                          className="bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-not-allowed opacity-80"
+                        >
+                          Complete &amp; Rate Interview
+                        </button>
+                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          {iv?.status === 'RescheduleRequested'
+                            ? 'Awaiting updated schedule & candidate confirmation'
+                            : 'Locked until candidate confirms attendance'}
+                        </span>
+                      </div>
+                    )
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -452,22 +506,42 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             </div>
           )}
 
-          {/* 1. Interviews Card */}
+          {/* 1. Interviews Card with Drop-down system */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Interviews</h3>
+            <button
+              type="button"
+              onClick={() => setInterviewsExpanded((prev) => !prev)}
+              className="w-full flex items-center justify-between text-left group cursor-pointer"
+            >
+              <div className="flex items-center space-x-2.5">
+                <Calendar className="w-5 h-5 text-[#0b7d7c] dark:text-teal-400" />
+                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Interviews</h3>
+                <span className="text-xs bg-[#0b7d7c]/10 text-[#0b7d7c] dark:text-teal-300 font-semibold px-2.5 py-0.5 rounded-full">
+                  Step 8 &amp; 9
+                </span>
+              </div>
+              <div className="flex items-center space-x-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>{interviewsExpanded ? 'Click to collapse' : 'Click to drop open'}</span>
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${interviewsExpanded ? 'rotate-180' : ''}`} />
+              </div>
+            </button>
 
-            {renderInterviewRow(
-              'Talent Acquisition interview',
-              'TA',
-              application.taInterview,
-              application.currentStep >= 7
-            )}
+            {interviewsExpanded && (
+              <div className="space-y-4 pt-1">
+                {renderInterviewRow(
+                  'Talent Acquisition interview',
+                  'TA',
+                  application.taInterview,
+                  application.currentStep >= 7
+                )}
 
-            {renderInterviewRow(
-              'Hiring department interview',
-              'HiringDepartment',
-              application.hiringInterview,
-              application.currentStep >= 8
+                {renderInterviewRow(
+                  'Hiring department interview',
+                  'HiringDepartment',
+                  application.hiringInterview,
+                  application.currentStep >= 8
+                )}
+              </div>
             )}
           </div>
 

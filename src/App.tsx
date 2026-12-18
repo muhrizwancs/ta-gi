@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
-  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, GripHorizontal, ChevronDown 
+  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, GripHorizontal, ChevronDown, Search 
 } from 'lucide-react';
 import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem, Quiz } from './types';
 import {
@@ -57,6 +57,8 @@ export default function App() {
     return (saved as AppTab) || 'home';
   });
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [jobViewMode, setJobViewMode] = useState<'board' | 'tabular'>('board');
+  const [jobSearch, setJobSearch] = useState('');
 
   // Modal & Chat states
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
@@ -1254,12 +1256,12 @@ export default function App() {
       )}
 
       {/* Top Navbar */}
-      <header className="bg-[#262467] text-white px-5 py-2.5 flex items-center justify-between shadow-md sticky top-0 z-40">
+      <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 px-5 py-2.5 flex items-center justify-between shadow-xs sticky top-0 z-40">
         <div className="flex items-center space-x-3.5">
           <button 
             onClick={() => setSidebarOpen(!sidebarOpen)}
             aria-label="Toggle Sidebar"
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white transition-colors"
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
             title="Toggle Sidebar"
           >
             <Menu className="w-5 h-5" />
@@ -1269,18 +1271,14 @@ export default function App() {
             className="flex items-center space-x-3 cursor-pointer text-left"
             onClick={() => setActiveTab('home')}
           >
-            <FaysalLogo variant="whiteboard" size="sm" />
-            <span className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
+            <FaysalLogo size="sm" />
+            <span className="text-base sm:text-lg font-bold tracking-tight text-[#262467] dark:text-teal-400 whitespace-nowrap">
               Talent Acquisition
             </span>
           </button>
         </div>
 
-        <div className="flex items-center space-x-2.5 sm:space-x-3">
-          <div className="hidden sm:block">
-            <ThemeSwitcher themeMode={themeMode} onChangeTheme={setThemeMode} variant="header" />
-          </div>
-
+        <div className="flex items-center space-x-2.5 sm:space-x-3 relative">
           {!userIsSuperAdmin && (
             <button
               onClick={() => {
@@ -1288,9 +1286,9 @@ export default function App() {
                 openNotificationsModal();
               }}
               aria-label="Notifications"
-              className="bg-white/10 hover:bg-white/15 text-white px-3 py-1.5 rounded-lg text-xs font-medium border border-white/15 transition-all flex items-center space-x-1.5 whitespace-nowrap"
+              className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition-all flex items-center space-x-1.5 whitespace-nowrap"
             >
-              <Bell className="w-3.5 h-3.5 text-amber-300" />
+              <Bell className="w-3.5 h-3.5 text-amber-500" />
               <span className="hidden sm:inline">Notifications</span>
               {unreadNotificationCount > 0 && (
                 <span className="bg-[#0b7d7c] text-white px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums">
@@ -1309,12 +1307,63 @@ export default function App() {
             aria-expanded={showProfileMenu}
             aria-label="Open Profile Menu"
             data-testid="topbar-profile-button"
-            className="flex items-center space-x-2 text-xs text-slate-100 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg border border-white/15 transition cursor-pointer whitespace-nowrap"
+            className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition cursor-pointer whitespace-nowrap"
           >
-            <span className="font-semibold truncate max-w-[140px]">{currentUser.name}</span>
+            <span className="font-semibold truncate max-w-[140px] text-slate-900 dark:text-slate-100">{currentUser.name}</span>
             <span className="text-[11px] bg-[#0b7d7c] px-2 py-0.5 rounded text-white font-semibold">{currentUser.role}</span>
-            <ChevronDown className={`w-3.5 h-3.5 text-slate-200 transition-transform ${showProfileMenu ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform ${showProfileMenu ? 'rotate-180' : ''}`} />
           </button>
+
+          {/* Profile Expandable Popover Dropdown */}
+          {showProfileMenu && (
+            <div className="absolute right-0 top-12 z-50 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-4 space-y-4 text-slate-800 dark:text-slate-100">
+              <div className="flex items-center space-x-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="w-10 h-10 rounded-full bg-[#0b7d7c] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                  {currentUser.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-sm text-[#262467] dark:text-white truncate">{currentUser.name}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{currentUser.email}</div>
+                  <span className="inline-block mt-0.5 bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 text-[10px] px-2 py-0.5 rounded font-semibold">
+                    {currentUser.role}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setActiveTab('profile');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center space-x-2 transition"
+                >
+                  <UserCheck className="w-4 h-4 text-[#0b7d7c]" />
+                  <span>{currentUser.role === 'Candidate' ? 'My Profile & CV' : 'My Profile & Info'}</span>
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Appearance / Theme</div>
+                <ThemeSwitcher themeMode={themeMode} onChangeTheme={setThemeMode} variant="full" />
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    handleSignOut();
+                  }}
+                  className="w-full bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1.5"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -1337,7 +1386,7 @@ export default function App() {
               { id: 'admin' as AppTab, label: 'User Management', icon: Users },
               { id: 'settings' as AppTab, label: 'AI API & Custom Servers', icon: Settings },
             ]
-              .filter(item => visibleTabs.includes(item.id))
+              .filter(item => visibleTabs.includes(item.id) && item.id !== 'profile')
               .map(item => {
                 const Icon = item.icon;
                 const isNotifItem = item.id === 'notifications';
@@ -1657,101 +1706,266 @@ export default function App() {
                 />
               ) : (
                 <div className="space-y-6">
-                  <div className="flex justify-between items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                  <div className="flex flex-wrap justify-between items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
                     <div>
                       <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Job Openings</h2>
                       <p className="text-slate-600 dark:text-slate-400 text-sm">Explore open roles or publish new vacancies with skills, deadlines, and quizzes.</p>
                     </div>
-                    {hasPermission(currentUser, roles, 'manage_jobs') && (
-                      <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-300">
+                        <label htmlFor="job-search-input" className="font-medium whitespace-nowrap">
+                          Search:
+                        </label>
+                        <div className="relative w-48 sm:w-64">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                          <input
+                            id="job-search-input"
+                            type="search"
+                            value={jobSearch}
+                            onChange={(e) => setJobSearch(e.target.value)}
+                            placeholder="Filter roles, skills, dept..."
+                            className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 w-full focus:outline-none focus:border-[#0b7d7c]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
                         <button
-                          onClick={() => setActiveTab('job-management')}
-                          className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5"
+                          type="button"
+                          onClick={() => setJobViewMode('board')}
+                          className={`px-3 py-1.5 rounded-lg transition ${
+                            jobViewMode === 'board'
+                              ? 'bg-white dark:bg-slate-700 text-[#262467] dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                          }`}
                         >
-                          <Sliders className="w-4 h-4" />
-                          <span>Manage Jobs</span>
+                          Board View
                         </button>
                         <button
-                          onClick={() => setIsCreatingJob(true)}
-                          className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                          type="button"
+                          onClick={() => setJobViewMode('tabular')}
+                          className={`px-3 py-1.5 rounded-lg transition ${
+                            jobViewMode === 'tabular'
+                              ? 'bg-white dark:bg-slate-700 text-[#262467] dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                          }`}
                         >
-                          <Plus className="w-4 h-4" />
-                          <span>Post Job Opening</span>
+                          Tabular View
                         </button>
                       </div>
-                    )}
+
+                      {hasPermission(currentUser, roles, 'manage_jobs') && (
+                        <>
+                          <button
+                            onClick={() => setActiveTab('job-management')}
+                            className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5"
+                          >
+                            <Sliders className="w-4 h-4" />
+                            <span>Manage Jobs</span>
+                          </button>
+                          <button
+                            onClick={() => setIsCreatingJob(true)}
+                            className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>Post Job Opening</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {jobs.map(job => {
+                  {(() => {
+                    const filteredBoardJobs = jobs.filter((job) => {
+                      if (!jobSearch.trim()) return true;
+                      const q = jobSearch.toLowerCase();
                       const linkedQuiz = findQuizForJob(job, quizzes);
                       return (
-                        <div key={job.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
-                          <div>
-                            <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="bg-[#262467]/10 dark:bg-indigo-950/60 text-[#262467] dark:text-indigo-300 border border-[#262467]/20 dark:border-indigo-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
-                                  {job.department}
-                                </span>
-                                <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs px-2.5 py-0.5 rounded-md font-medium">
-                                  {job.type}
-                                </span>
-                                <span className="bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
-                                  {inferWorkMode(job)}
-                                </span>
-                              </div>
-                              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">Min AI Score: {job.minAiScore}%</span>
-                            </div>
-                            <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">{job.title}</h3>
-                            <p className="text-slate-600 dark:text-slate-400 text-sm mb-4 line-clamp-3">{job.description}</p>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1.5 mb-4">
-                              <div><strong className="text-slate-700 dark:text-slate-300">Work Arrangement:</strong> {inferWorkMode(job)}{inferWorkMode(job) !== 'Remote' && job.location ? ` · ${job.location}` : ''}</div>
-                              {job.salaryRange && <div><strong className="text-slate-700 dark:text-slate-300">Compensation:</strong> {job.salaryRange}</div>}
-                              {job.closingDate && <div><strong className="text-slate-700 dark:text-slate-300">Deadline:</strong> {job.closingDate}</div>}
-                              <div><strong className="text-slate-700 dark:text-slate-300">Requirements:</strong> {job.requirements}</div>
-                              {linkedQuiz && (
-                                <div><strong className="text-slate-700 dark:text-slate-300">Assessment Quiz:</strong> {linkedQuiz.title} ({linkedQuiz.questions.length} Qs)</div>
-                              )}
-                            </div>
-                            {Array.isArray(job.skills) && job.skills.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 mb-4">
-                                {job.skills.map(skill => (
-                                  <span key={skill} className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] px-2.5 py-0.5 rounded-md font-medium">
-                                    {skill}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
+                        job.title.toLowerCase().includes(q) ||
+                        job.department.toLowerCase().includes(q) ||
+                        job.description.toLowerCase().includes(q) ||
+                        job.type.toLowerCase().includes(q) ||
+                        job.requirements.toLowerCase().includes(q) ||
+                        inferWorkMode(job).toLowerCase().includes(q) ||
+                        (job.location && job.location.toLowerCase().includes(q)) ||
+                        (linkedQuiz && linkedQuiz.title.toLowerCase().includes(q)) ||
+                        (Array.isArray(job.skills) && job.skills.some((s) => s.toLowerCase().includes(q)))
+                      );
+                    });
 
-                          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-                            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>{job.status}</span>
-                            </span>
-                            <div className="flex items-center space-x-2">
-                              {hasPermission(currentUser, roles, 'manage_jobs') && (
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingJob(job)}
-                                  className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                  <span>Edit Job</span>
-                                </button>
-                              )}
-                              <button
-                                onClick={() => setSelectedJob(job)}
-                                className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2 rounded-xl text-sm font-semibold transition-all shadow"
-                              >
-                                Apply Now
-                              </button>
-                            </div>
-                          </div>
+                    if (jobViewMode === 'tabular') {
+                      return (
+                        <DataTable
+                          rows={filteredBoardJobs}
+                          columns={[
+                            {
+                              key: 'title',
+                              label: 'Job Title',
+                              sortable: true,
+                              sortValue: (j) => j.title,
+                              render: (j) => (
+                                <div>
+                                  <div className="font-bold text-slate-900 dark:text-slate-100">{j.title}</div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400">{j.department} · {j.type}</div>
+                                </div>
+                              ),
+                            },
+                            {
+                              key: 'workMode',
+                              label: 'Work Mode & Location',
+                              sortable: true,
+                              sortValue: (j) => inferWorkMode(j),
+                              render: (j) => (
+                                <span className="bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 px-2.5 py-0.5 rounded text-xs font-semibold">
+                                  {inferWorkMode(j)}{inferWorkMode(j) !== 'Remote' && j.location ? ` (${j.location})` : ''}
+                                </span>
+                              ),
+                            },
+                            {
+                              key: 'minAiScore',
+                              label: 'Min AI Score',
+                              sortable: true,
+                              align: 'right',
+                              sortValue: (j) => j.minAiScore,
+                              render: (j) => <span className="tabular-nums font-semibold">{j.minAiScore}%</span>,
+                            },
+                            {
+                              key: 'status',
+                              label: 'Status',
+                              sortable: true,
+                              sortValue: (j) => j.status,
+                              render: (j) => (
+                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-xs">{j.status}</span>
+                              ),
+                            },
+                            {
+                              key: 'actions',
+                              label: 'Actions',
+                              sortable: false,
+                              align: 'right',
+                              render: (j) => (
+                                <div className="flex items-center justify-end space-x-2" onClick={(e) => e.stopPropagation()}>
+                                  {hasPermission(currentUser, roles, 'manage_jobs') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingJob(j)}
+                                      className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedJob(j)}
+                                    className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow"
+                                  >
+                                    Apply Now
+                                  </button>
+                                </div>
+                              ),
+                            },
+                          ]}
+                          getRowKey={(j) => j.id}
+                          getSearchText={(j) => `${j.title} ${j.department} ${j.type} ${j.requirements} ${inferWorkMode(j)}`}
+                          defaultSortKey="title"
+                          tableLabel="Job Openings"
+                          emptyMessage="No job openings available."
+                        />
+                      );
+                    }
+
+                    if (filteredBoardJobs.length === 0) {
+                      return (
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-3 shadow-sm">
+                          <Briefcase className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                          <div className="text-base font-bold text-slate-800 dark:text-slate-200">No matching job openings</div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                            No open roles matched &quot;{jobSearch}&quot;. Try searching for different skills, title, or department.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setJobSearch('')}
+                            className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-2 rounded-xl text-xs font-semibold"
+                          >
+                            Clear Search
+                          </button>
                         </div>
                       );
-                    })}
-                  </div>
+                    }
+
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {filteredBoardJobs.map(job => {
+                          const linkedQuiz = findQuizForJob(job, quizzes);
+                          return (
+                            <div key={job.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                              <div>
+                                <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="bg-[#262467]/10 dark:bg-indigo-950/60 text-[#262467] dark:text-indigo-300 border border-[#262467]/20 dark:border-indigo-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
+                                      {job.department}
+                                    </span>
+                                    <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs px-2.5 py-0.5 rounded-md font-medium">
+                                      {job.type}
+                                    </span>
+                                    <span className="bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
+                                      {inferWorkMode(job)}
+                                    </span>
+                                  </div>
+                                  <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">Min AI Score: {job.minAiScore}%</span>
+                                </div>
+                                <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">{job.title}</h3>
+                                <p className="text-slate-600 dark:text-slate-400 text-sm mb-4 line-clamp-3">{job.description}</p>
+                                <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1.5 mb-4">
+                                  <div><strong className="text-slate-700 dark:text-slate-300">Work Arrangement:</strong> {inferWorkMode(job)}{inferWorkMode(job) !== 'Remote' && job.location ? ` · ${job.location}` : ''}</div>
+                                  {job.salaryRange && <div><strong className="text-slate-700 dark:text-slate-300">Compensation:</strong> {job.salaryRange}</div>}
+                                  {job.closingDate && <div><strong className="text-slate-700 dark:text-slate-300">Deadline:</strong> {job.closingDate}</div>}
+                                  <div><strong className="text-slate-700 dark:text-slate-300">Requirements:</strong> {job.requirements}</div>
+                                  {linkedQuiz && (
+                                    <div><strong className="text-slate-700 dark:text-slate-300">Assessment Quiz:</strong> {linkedQuiz.title} ({linkedQuiz.questions.length} Qs)</div>
+                                  )}
+                                </div>
+                                {Array.isArray(job.skills) && job.skills.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 mb-4">
+                                    {job.skills.map(skill => (
+                                      <span key={skill} className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] px-2.5 py-0.5 rounded-md font-medium">
+                                        {skill}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+                                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  <span>{job.status}</span>
+                                </span>
+                                <div className="flex items-center space-x-2">
+                                  {hasPermission(currentUser, roles, 'manage_jobs') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingJob(job)}
+                                      className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                    >
+                                      <Edit className="w-3.5 h-3.5" />
+                                      <span>Edit Job</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => setSelectedJob(job)}
+                                    className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2 rounded-xl text-sm font-semibold transition-all shadow"
+                                  >
+                                    Apply Now
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               )
             )}
