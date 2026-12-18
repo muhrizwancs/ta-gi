@@ -289,6 +289,7 @@ public record LoginRequest(string? Email, string? Password);
 public record RegisterRequest(string? Name, string? Email, string? Password);
 public record AiChatRequest(string? Message, string? CandidateId);
 public record CreateUserRequest(string? Name, string? Email, string? Password, string? Role, string? Department);
+public record UpdateUserRequest(string? Name, string? Role, string? Department);
 public record QuizUploadRequest(string? Title, string? JobId, string? Content, string? Format);
 public record MarkReadRequest(string? UserId, string? NotificationId = null);
 public record OverrideScoreRequest(double NewScore, string? Reason);

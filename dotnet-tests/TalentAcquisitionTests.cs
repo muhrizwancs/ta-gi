@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using TalentAcquisition.Api.Data;
 using TalentAcquisition.Api.Models;
 using TalentAcquisition.Api.Services;
@@ -105,5 +106,32 @@ public class TalentAcquisitionTests
         Assert.Equal("user-1", notif.UserId);
         Assert.Equal("Welcome", notif.Title);
         Assert.False(notif.Read);
+    }
+
+    [Fact]
+    public async Task DbSeeder_CreatesSchemaAndSeedsDataInSqlite()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"ta_test_{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={dbPath}")
+                .Options;
+            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+
+            await using var db = new AppDbContext(options);
+            await DbSeeder.SeedAsync(db, config);
+
+            Assert.Equal(6, await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Users));
+            Assert.Equal(2, await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Jobs));
+            Assert.Single(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Applications));
+        }
+        finally
+        {
+            if (File.Exists(dbPath))
+            {
+                File.Delete(dbPath);
+            }
+        }
     }
 }

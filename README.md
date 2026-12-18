@@ -26,23 +26,21 @@ This builds the React frontend (`dist/`) and starts the ASP.NET Core backend on 
 3. Ensure **`TalentAcquisition.Api`** is set as the Startup Project.
 4. Press **F5** (or **Ctrl+F5**). Visual Studio launches **http://localhost:5050**, automatically creates the **`TalentAcquisitionPlatform`** database in SQL Server LocalDB (`EnsureCreatedAsync`), seeds initial roles, users, jobs, quizzes, and learning modules, and serves the React application.
 
-### Option 3: Live Frontend Dev + Visual Studio Backend
-1. Start **`TalentAcquisition.Api`** from Visual Studio (`http://localhost:5050`).
-2. In the root folder, run:
+### Option 3: Live Frontend Dev + .NET Backend
+1. Run:
    ```bash
-   set DOTNET_BACKEND_URL=http://localhost:5050
    npm run dev
    ```
-   (macOS/Linux: `DOTNET_BACKEND_URL=http://localhost:5050 npm run dev`)
+   This automatically starts the ASP.NET Core `.NET` backend on `http://127.0.0.1:5050` (or connects to an already-running Visual Studio instance if `DOTNET_BACKEND_URL` is set) and serves the React dev frontend on `http://localhost:3000`.
 
-## SQL Server Connection String
+## Database Configuration
 Configured in `dotnet-backend/appsettings.json`:
 ```json
 "ConnectionStrings": {
   "DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=TalentAcquisitionPlatform;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True"
 }
 ```
-Update `Server=...` to `.\SQLEXPRESS` or your SQL Server instance if not using Visual Studio LocalDB.
+On Windows, ASP.NET Core connects directly to SQL Server / LocalDB. On Linux/macOS when `(localdb)` is configured without an external SQL Server host, it automatically falls back to local SQLite (`dotnet-backend/talent_acquisition.db`).
 
 ## Accounts
 - **Super Admin (single account)**: `muhrizwan@gmail.com` / `rizwan1234`

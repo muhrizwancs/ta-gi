@@ -11,20 +11,25 @@ public static class DbSeeder
     {
         await db.Database.EnsureCreatedAsync();
 
-        // Ensure new Video metadata/blob columns and User profile columns exist on databases created before this update
-        await db.Database.ExecuteSqlRawAsync(@"
-            IF COL_LENGTH('Applications', 'VideoFileName') IS NULL ALTER TABLE Applications ADD VideoFileName nvarchar(max) NULL;
-            IF COL_LENGTH('Applications', 'VideoMimeType') IS NULL ALTER TABLE Applications ADD VideoMimeType nvarchar(max) NULL;
-            IF COL_LENGTH('Applications', 'VideoSubmissionMode') IS NULL ALTER TABLE Applications ADD VideoSubmissionMode nvarchar(max) NULL;
-            IF COL_LENGTH('Applications', 'VideoDataBase64') IS NULL ALTER TABLE Applications ADD VideoDataBase64 nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'Phone') IS NULL ALTER TABLE Users ADD Phone nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'Headline') IS NULL ALTER TABLE Users ADD Headline nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'Bio') IS NULL ALTER TABLE Users ADD Bio nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'CvFileName') IS NULL ALTER TABLE Users ADD CvFileName nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
-            IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
-        ");
+        // Ensure new Video/OfferNegotiation/WorkMode/User columns exist on SQL Server databases created before this update
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+                IF COL_LENGTH('Applications', 'VideoFileName') IS NULL ALTER TABLE Applications ADD VideoFileName nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'VideoMimeType') IS NULL ALTER TABLE Applications ADD VideoMimeType nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'VideoSubmissionMode') IS NULL ALTER TABLE Applications ADD VideoSubmissionMode nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'VideoDataBase64') IS NULL ALTER TABLE Applications ADD VideoDataBase64 nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'OfferNegotiation') IS NULL ALTER TABLE Applications ADD OfferNegotiation nvarchar(max) NULL;
+                IF COL_LENGTH('Jobs', 'WorkMode') IS NULL ALTER TABLE Jobs ADD WorkMode nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'Phone') IS NULL ALTER TABLE Users ADD Phone nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'Headline') IS NULL ALTER TABLE Users ADD Headline nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'Bio') IS NULL ALTER TABLE Users ADD Bio nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvFileName') IS NULL ALTER TABLE Users ADD CvFileName nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
+            ");
+        }
 
         if (!await db.AiConfigs.AnyAsync())
         {
@@ -124,7 +129,8 @@ public static class DbSeeder
                     Id = "job-1",
                     Title = "Senior .NET & React Engineer",
                     Department = "Engineering",
-                    Location = "Remote / Hybrid",
+                    WorkMode = "Remote",
+                    Location = "Remote",
                     Type = "Full-time",
                     Description = "We are looking for an experienced Senior Full Stack Engineer with expertise in .NET Core, C#, React, and Cloud Infrastructure.",
                     Requirements = "5+ years experience with C#, .NET, ASP.NET Core, React, TypeScript, SQL Server.",
@@ -139,6 +145,7 @@ public static class DbSeeder
                     Id = "job-2",
                     Title = "Product Manager - AI Platform",
                     Department = "Product",
+                    WorkMode = "Onsite",
                     Location = "New York, NY",
                     Type = "Full-time",
                     Description = "Lead product strategy and execution for our AI-powered hiring and talent acquisition workflow platform.",

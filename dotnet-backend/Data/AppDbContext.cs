@@ -45,12 +45,13 @@ public class AppDbContext : DbContext
         ConfigureNullableJsonProperty<ApplicationEntity, InterviewDetails>(modelBuilder, a => a.HiringInterview);
         ConfigureNullableJsonProperty<ApplicationEntity, FinalApprovalInfo>(modelBuilder, a => a.FinalApproval);
         ConfigureNullableJsonProperty<ApplicationEntity, OfferLetter>(modelBuilder, a => a.OfferLetter);
+        ConfigureNullableJsonProperty<ApplicationEntity, OfferNegotiationInfo>(modelBuilder, a => a.OfferNegotiation);
 
         ConfigureJsonProperty<ApplicationEntity, List<InternalNote>>(modelBuilder, a => a.InternalNotes, new());
         ConfigureJsonProperty<ApplicationEntity, List<HistoryItem>>(modelBuilder, a => a.History, new());
     }
 
-    private static void ConfigureJsonProperty<TEntity, TProp>(
+    private void ConfigureJsonProperty<TEntity, TProp>(
         ModelBuilder modelBuilder,
         System.Linq.Expressions.Expression<Func<TEntity, TProp>> propertyExpression,
         TProp defaultValue) where TEntity : class
@@ -70,11 +71,14 @@ public class AppDbContext : DbContext
 
         var propBuilder = modelBuilder.Entity<TEntity>().Property(propertyExpression);
         propBuilder.HasConversion(converter);
-        propBuilder.HasColumnType("nvarchar(max)");
+        if (Database.IsSqlServer())
+        {
+            propBuilder.HasColumnType("nvarchar(max)");
+        }
         propBuilder.Metadata.SetValueComparer(comparer);
     }
 
-    private static void ConfigureNullableJsonProperty<TEntity, TProp>(
+    private void ConfigureNullableJsonProperty<TEntity, TProp>(
         ModelBuilder modelBuilder,
         System.Linq.Expressions.Expression<Func<TEntity, TProp?>> propertyExpression) where TEntity : class where TProp : class
     {
@@ -91,7 +95,10 @@ public class AppDbContext : DbContext
 
         var propBuilder = modelBuilder.Entity<TEntity>().Property(propertyExpression);
         propBuilder.HasConversion(converter);
-        propBuilder.HasColumnType("nvarchar(max)");
+        if (Database.IsSqlServer())
+        {
+            propBuilder.HasColumnType("nvarchar(max)");
+        }
         propBuilder.Metadata.SetValueComparer(comparer);
     }
 }

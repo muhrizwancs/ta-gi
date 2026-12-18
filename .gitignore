@@ -33,3 +33,6 @@ TestResults/
 
 # NuGet
 *.nupkg
+
+# Local SQLite DB
+*.db*

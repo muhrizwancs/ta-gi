@@ -23,9 +23,22 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? "Server=(localdb)\\MSSQLLocalDB;Database=TalentAcquisitionPlatform;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+var explicitProvider = builder.Configuration["Database:Provider"] ?? Environment.GetEnvironmentVariable("DATABASE_PROVIDER");
+var useSqlite = string.Equals(explicitProvider, "Sqlite", StringComparison.OrdinalIgnoreCase)
+    || (!OperatingSystem.IsWindows() && connectionString.Contains("(localdb)", StringComparison.OrdinalIgnoreCase));
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(connectionString));
+{
+    if (useSqlite)
+    {
+        var sqlitePath = Path.Combine(builder.Environment.ContentRootPath, "talent_acquisition.db");
+        options.UseSqlite($"Data Source={sqlitePath}");
+    }
+    else
+    {
+        options.UseSqlServer(connectionString);
+    }
+});
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<CvTextExtractorService>();
@@ -128,8 +141,9 @@ static int? GetInt(JsonElement el, string prop)
 app.MapGet("/api/health", () => Results.Ok(new
 {
     status = "healthy",
-    database = "SQL Server (ASP.NET Core 11 + EF Core 10)",
-    sdkVersion = "11.0.101",
+    backend = "ASP.NET Core 11 (.NET)",
+    database = useSqlite ? "SQLite (ASP.NET Core 11 + EF Core 10)" : "SQL Server (ASP.NET Core 11 + EF Core 10)",
+    sdkVersion = Environment.Version.ToString(),
     timestamp = DateTime.UtcNow.ToString("O")
 }));
 
@@ -492,6 +506,34 @@ app.MapPatch("/api/users/{id}/toggle-block", async (string id, AppDbContext db) 
     return Results.Ok(user.ToSafeDto());
 });
 
+app.MapPut("/api/users/{id}", async (string id, UpdateUserRequest req, AppDbContext db) =>
+{
+    var user = await db.Users.FindAsync(id);
+    if (user == null) return Results.NotFound(new { error = "User not found" });
+
+    var isProtected = user.Email.Equals(DbSeeder.SuperAdminEmail, StringComparison.OrdinalIgnoreCase);
+    if (!string.IsNullOrWhiteSpace(req.Name))
+    {
+        user.Name = req.Name.Trim();
+    }
+    if (req.Department != null && !string.IsNullOrWhiteSpace(req.Department))
+    {
+        user.Department = req.Department.Trim();
+    }
+    if (!string.IsNullOrWhiteSpace(req.Role) && !isProtected)
+    {
+        var requestedRole = req.Role.Trim();
+        if (string.Equals(requestedRole, "superadmin", StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.Json(new { error = "Only one Super Admin (muhrizwan@gmail.com) is allowed." }, statusCode: 403);
+        }
+        user.Role = requestedRole;
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(user.ToSafeDto());
+});
+
 // ==================== PROFILE & CV MANAGEMENT ====================
 app.MapGet("/api/profile", async (string? userId, AppDbContext db) =>
 {
@@ -815,19 +857,14 @@ app.MapDelete("/api/quizzes/{id}", async (string id, AppDbContext db) =>
     return Results.Ok(new { success = true, deletedQuizId = id });
 });
 
-app.MapPost("/api/quizzes/parse-pdf", (JsonElement body) =>
+app.MapPost("/api/quizzes/parse-pdf", (JsonElement body, CvTextExtractorService extractor) =>
 {
     var rawText = body.TryGetProperty("text", out var tEl) ? (tEl.GetString() ?? string.Empty) : string.Empty;
     if (string.IsNullOrWhiteSpace(rawText) && body.TryGetProperty("fileBase64", out var b64El))
     {
-        try
-        {
-            var b64 = b64El.GetString() ?? string.Empty;
-            var clean = b64.Contains(',') ? b64.Split(',')[1] : b64;
-            var bytes = Convert.FromBase64String(clean);
-            rawText = Encoding.Latin1.GetString(bytes);
-        }
-        catch { /* fallback */ }
+        var b64 = b64El.GetString() ?? string.Empty;
+        var fileName = body.TryGetProperty("fileName", out var fEl) ? (fEl.GetString() ?? "quiz.pdf") : "quiz.pdf";
+        rawText = extractor.ExtractText(fileName, b64);
     }
     var lines = rawText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     var parsed = new List<QuizQuestion>();
@@ -1600,6 +1637,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
         case "ta_interview":
         case "complete_ta_interview":
         {
+            if (appItem.TaInterview?.Status != "Confirmed")
+            {
+                return Results.BadRequest(new { error = "Cannot complete TA interview until the candidate confirms attendance." });
+            }
             var recommended = GetBool(payload, "recommended") ?? true;
             var rating = GetInt(payload, "rating") ?? 4;
             var feedback = GetStr(payload, "feedback") ?? "Recommended to advance.";
@@ -1639,6 +1680,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
         case "hiring_interview":
         case "complete_hiring_interview":
         {
+            if (appItem.HiringInterview?.Status != "Confirmed")
+            {
+                return Results.BadRequest(new { error = "Cannot complete Hiring Department interview until the candidate confirms attendance." });
+            }
             var approved = GetBool(payload, "approved") ?? true;
             var rating = GetInt(payload, "rating") ?? 4;
             var feedback = GetStr(payload, "feedback") ?? "Approved by Hiring Department.";
