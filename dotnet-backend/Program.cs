@@ -239,7 +239,7 @@ app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db)
     return Results.Ok(new { success = true, aiConfig = cfg });
 });
 
-app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory) =>
+app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory, AtsEvaluatorService ats) =>
 {
     var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
     var userApps = await db.Applications.Where(a => a.CandidateId == (req.CandidateId ?? "")).ToListAsync();
@@ -319,7 +319,6 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
     {
         if (user != null && !string.IsNullOrWhiteSpace(user.CvText))
         {
-            var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
             var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
             var ranked = publishedJobs
                 .Select(j => new { Job = j, Eval = ats.EvaluateResumeAgainstJob(user.CvText, j.Title, j.Requirements, j.Skills, j.MinAiScore, providerLabel) })
@@ -1415,7 +1414,6 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
         case "delete_video":
         {
             appItem.VideoUrl = null;
-            appItem.VideoStorageFile = null;
             appItem.VideoDataBase64 = null;
             appItem.VideoFileName = null;
             appItem.VideoMimeType = null;
