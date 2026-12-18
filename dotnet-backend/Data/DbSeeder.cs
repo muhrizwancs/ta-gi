@@ -11,7 +11,7 @@ public static class DbSeeder
     {
         await db.Database.EnsureCreatedAsync();
 
-        // Ensure new Video/OfferNegotiation/WorkMode/User columns exist on SQL Server databases created before this update
+        // Ensure new Video/OfferNegotiation/WorkMode/User/LearningModules columns exist on SQL Server databases created before this update
         if (db.Database.IsSqlServer())
         {
             await db.Database.ExecuteSqlRawAsync(@"
@@ -28,7 +28,17 @@ public static class DbSeeder
                 IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
                 IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
                 IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
+                IF COL_LENGTH('LearningModules', 'DueDate') IS NULL ALTER TABLE LearningModules ADD DueDate nvarchar(max) NULL;
+                IF COL_LENGTH('LearningModules', 'AssignedRoles') IS NULL ALTER TABLE LearningModules ADD AssignedRoles nvarchar(max) NULL;
             ");
+        }
+        else if (db.Database.IsSqlite())
+        {
+            await EnsureSqliteColumnsAsync(db, "LearningModules", new Dictionary<string, string>
+            {
+                ["DueDate"] = "TEXT NULL",
+                ["AssignedRoles"] = "TEXT NOT NULL DEFAULT '[]'"
+            });
         }
 
         if (!await db.AiConfigs.AnyAsync())
@@ -52,7 +62,7 @@ public static class DbSeeder
                     Id = "r1",
                     Name = "SuperAdmin",
                     Description = "Full system access and settings configuration.",
-                    Permissions = new() { "manage_jobs", "review_applications", "issue_offers", "manage_users", "manage_quizzes", "ai_settings", "override_ats" }
+                    Permissions = new() { "manage_jobs", "review_applications", "issue_offers", "manage_users", "manage_quizzes", "manage_lms", "ai_settings", "override_ats" }
                 },
                 new RoleEntity
                 {
@@ -90,6 +100,14 @@ public static class DbSeeder
                     Permissions = new() { "take_quizzes", "view_jobs" }
                 }
             );
+        }
+        else
+        {
+            var superAdminRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "SuperAdmin");
+            if (superAdminRole != null && !superAdminRole.Permissions.Contains("manage_lms"))
+            {
+                superAdminRole.Permissions = new List<string>(superAdminRole.Permissions) { "manage_lms" };
+            }
         }
 
         if (!await db.Users.AnyAsync())
@@ -222,13 +240,81 @@ public static class DbSeeder
 
         if (!await db.LearningModules.AnyAsync())
         {
+            var defaultDueDate = DateTime.UtcNow.AddDays(30).ToString("yyyy-MM-dd");
             db.LearningModules.AddRange(
-                new LearningModuleEntity { Id = "m1", Title = "Company Culture & Values", Description = "Understand our mission, core values, and remote-first collaboration culture.", Duration = "30 mins", Completed = false },
-                new LearningModuleEntity { Id = "m2", Title = "Engineering Best Practices & Security", Description = "Review our secure coding standards, CI/CD pipelines, and git workflow.", Duration = "45 mins", Completed = false },
-                new LearningModuleEntity { Id = "m3", Title = "Security Awareness & Compliance", Description = "Mandatory data privacy, SOC2 compliance, and cybersecurity training.", Duration = "30 mins", Completed = false }
+                new LearningModuleEntity
+                {
+                    Id = "m1",
+                    Title = "Company Culture & Values",
+                    Description = "Understand our mission, core values, and remote-first collaboration culture.",
+                    Duration = "30 mins",
+                    DueDate = defaultDueDate,
+                    AssignedRoles = new() { "Candidate", "HR", "TalentAcquisition", "HiringDepartment", "Management" },
+                    Completed = false
+                },
+                new LearningModuleEntity
+                {
+                    Id = "m2",
+                    Title = "Engineering Best Practices & Security",
+                    Description = "Review our secure coding standards, CI/CD pipelines, and git workflow.",
+                    Duration = "45 mins",
+                    DueDate = defaultDueDate,
+                    AssignedRoles = new() { "Candidate", "HiringDepartment", "HR" },
+                    Completed = false
+                },
+                new LearningModuleEntity
+                {
+                    Id = "m3",
+                    Title = "Security Awareness & Compliance",
+                    Description = "Mandatory data privacy, SOC2 compliance, and cybersecurity training.",
+                    Duration = "30 mins",
+                    DueDate = defaultDueDate,
+                    AssignedRoles = new() { "Candidate", "HR", "TalentAcquisition", "HiringDepartment", "Management" },
+                    Completed = false
+                }
             );
         }
 
         await db.SaveChangesAsync();
+    }
+
+    private static async Task EnsureSqliteColumnsAsync(
+        AppDbContext db,
+        string tableName,
+        Dictionary<string, string> requiredColumns)
+    {
+        var conn = db.Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose) await conn.OpenAsync();
+        try
+        {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = $"PRAGMA table_info({tableName});";
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    if (!reader.IsDBNull(1))
+                    {
+                        existing.Add(reader.GetString(1));
+                    }
+                }
+            }
+
+            foreach (var kvp in requiredColumns)
+            {
+                if (!existing.Contains(kvp.Key))
+                {
+                    await using var alterCmd = conn.CreateCommand();
+                    alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {kvp.Key} {kvp.Value};";
+                    await alterCmd.ExecuteNonQueryAsync();
+                }
+            }
+        }
+        finally
+        {
+            if (shouldClose) await conn.CloseAsync();
+        }
     }
 }

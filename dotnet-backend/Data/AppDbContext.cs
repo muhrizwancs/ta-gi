@@ -38,6 +38,7 @@ public class AppDbContext : DbContext
         ConfigureJsonProperty<RoleEntity, List<string>>(modelBuilder, r => r.Permissions, new());
         ConfigureJsonProperty<JobEntity, List<string>>(modelBuilder, j => j.Skills, new());
         ConfigureJsonProperty<QuizEntity, List<QuizQuestion>>(modelBuilder, q => q.Questions, new());
+        ConfigureJsonProperty<LearningModuleEntity, List<string>>(modelBuilder, m => m.AssignedRoles, new());
 
         ConfigureNullableJsonProperty<ApplicationEntity, AtsBreakdown>(modelBuilder, a => a.AiBreakdown);
         ConfigureNullableJsonProperty<ApplicationEntity, VideoReviewInfo>(modelBuilder, a => a.VideoReview);

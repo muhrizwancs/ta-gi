@@ -256,8 +256,14 @@ app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db)
 app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory, AtsEvaluatorService ats) =>
 {
     var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
-    var userApps = await db.Applications.Where(a => a.CandidateId == (req.CandidateId ?? "")).ToListAsync();
-    var jobTitles = await db.Jobs.Select(j => j.Title).ToListAsync();
+    var user = !string.IsNullOrWhiteSpace(req.CandidateId) ? await db.Users.FindAsync(req.CandidateId) : null;
+    var userApps = await db.Applications
+        .Where(a => a.CandidateId == (req.CandidateId ?? string.Empty))
+        .ToListAsync();
+    var publishedJobs = await db.Jobs.Where(j => j.Status == "Published").ToListAsync();
+    var quizzes = await db.Quizzes.ToListAsync();
+    var learningModules = await db.LearningModules.ToListAsync();
+    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
 
     if (!string.IsNullOrWhiteSpace(aiCfg.ApiKey) && aiCfg.Provider != "Local")
     {
@@ -267,7 +273,26 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
                 ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
                 : (string.IsNullOrWhiteSpace(aiCfg.ApiUrl) ? "https://api.openai.com/v1/chat/completions" : aiCfg.ApiUrl);
 
-            var contextSummary = $"User active applications: {JsonSerializer.Serialize(userApps.Select(a => new { a.Id, a.JobId, a.CurrentStep, a.Status, a.AiScore }))}. Available jobs: {JsonSerializer.Serialize(jobTitles)}.";
+            var contextSummary = JsonSerializer.Serialize(new
+            {
+                user = user == null ? null : new { user.Name, user.Role, user.Department, HasCv = !string.IsNullOrWhiteSpace(user.CvText) },
+                applications = userApps.Select(a => new
+                {
+                    a.Id,
+                    a.JobId,
+                    a.CurrentStep,
+                    a.Status,
+                    a.AiScore,
+                    a.QuizScore,
+                    a.LmsEnrolled,
+                    TaInterview = a.TaInterview == null ? null : new { a.TaInterview.Status, a.TaInterview.Date, a.TaInterview.Time, a.TaInterview.Location },
+                    HiringInterview = a.HiringInterview == null ? null : new { a.HiringInterview.Status, a.HiringInterview.Date, a.HiringInterview.Time, a.HiringInterview.Location },
+                    Offer = a.OfferLetter == null ? null : new { a.OfferLetter.Salary, a.OfferLetter.StartDate, a.OfferLetter.Location }
+                }),
+                publishedJobs = publishedJobs.Select(j => new { j.Title, j.Department, j.WorkMode, j.Location, j.Type, j.SalaryRange, j.ClosingDate, j.MinAiScore, j.Skills }),
+                quizzesCount = quizzes.Count,
+                learningModulesCount = learningModules.Count
+            });
 
             using var client = httpClientFactory.CreateClient();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", aiCfg.ApiKey);
@@ -276,11 +301,15 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
                 model = aiCfg.Model,
                 messages = new object[]
                 {
-                    new { role = "system", content = "You are an expert AI Talent Acquisition Assistant. Help candidates and recruiters with application status and recommendations. Context: " + contextSummary },
+                    new
+                    {
+                        role = "system",
+                        content = "You are the Faysal Bank AI Talent Acquisition Assistant. Detect the user's language accurately: if the user asks in Roman Urdu (e.g., 'mera', 'kya', 'kaise', 'batao', 'naukri', 'tankhwa', 'mulaqat'), reply completely in natural, polite, clear Roman Urdu. Otherwise reply in English. Always use the live portal context accurately without inventing jobs or statuses. Live Context: " + contextSummary
+                    },
                     new { role = "user", content = req.Message ?? string.Empty }
                 },
-                temperature = 0.7,
-                max_tokens = 300
+                temperature = 0.6,
+                max_tokens = 380
             };
 
             var response = await client.PostAsJsonAsync(endpoint, payload);
@@ -299,87 +328,21 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
         }
         catch
         {
-            // Fall back to deterministic assistant reply
+            // Fall back to deterministic live assistant reply
         }
     }
 
-    var reply = new StringBuilder("Hello! I am your AI Talent Acquisition Assistant. ");
-    var lower = (req.Message ?? string.Empty).ToLowerInvariant();
-    var user = !string.IsNullOrWhiteSpace(req.CandidateId) ? await db.Users.FindAsync(req.CandidateId) : null;
-    var publishedJobs = await db.Jobs.Where(j => j.Status == "Published").ToListAsync();
+    var reply = ats.BuildDynamicChatReply(
+        req.Message ?? string.Empty,
+        user,
+        userApps,
+        publishedJobs,
+        quizzes,
+        learningModules,
+        providerLabel
+    );
 
-    if (lower.Contains("status") || lower.Contains("application"))
-    {
-        if (userApps.Count > 0)
-        {
-            var appItem = userApps[0];
-            var job = await db.Jobs.FindAsync(appItem.JobId);
-            reply.Append($"You have an active application for **{job?.Title ?? "Job Opening"}**. Current status is **Step {appItem.CurrentStep}: {appItem.Status}** with an AI ATS resume score of **{appItem.AiScore}%** (required: {job?.MinAiScore ?? 70}%). ");
-            if (appItem.CurrentStep == 4 && appItem.Status == "AiRejected")
-            {
-                reply.Append("Your application is currently pending administrative review or manual qualification override.");
-            }
-            else if (appItem.CurrentStep == 4 || appItem.CurrentStep == 5)
-            {
-                reply.Append("You are eligible for online assessment / video submission. Open your application to proceed!");
-            }
-        }
-        else
-        {
-            reply.Append("You currently have no active applications. Check out the 'Job Openings' or 'Profile' tab to apply!");
-        }
-    }
-    else if (lower.Contains("recommend") || lower.Contains("suggest") || lower.Contains("role") || lower.Contains("jobs") || lower.Contains("match"))
-    {
-        if (user != null && !string.IsNullOrWhiteSpace(user.CvText))
-        {
-            var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
-            var ranked = publishedJobs
-                .Select(j => new { Job = j, Eval = ats.EvaluateResumeAgainstJob(user.CvText, j.Title, j.Requirements, j.Skills, j.MinAiScore, providerLabel) })
-                .OrderByDescending(x => x.Eval.Score)
-                .ToList();
-
-            if (ranked.Count > 0)
-            {
-                reply.Append($"Based on your saved profile CV (**{user.CvFileName ?? "Profile CV"}**), here are the top recommended roles for you:\n\n");
-                for (int i = 0; i < Math.Min(3, ranked.Count); i++)
-                {
-                    var item = ranked[i];
-                    var skillsMatched = item.Eval.Breakdown.MatchedSkills.Count > 0
-                        ? string.Join(", ", item.Eval.Breakdown.MatchedSkills.Take(3))
-                        : "Key requirements";
-                    reply.Append($"{i + 1}. **{item.Job.Title}** ({item.Job.Department}) — **{item.Eval.Score}% Match** (Pass mark: {item.Job.MinAiScore}%)\n   Skills matched: {skillsMatched}. {(item.Eval.Passed ? "Qualified to advance!" : "Review skills before applying.")}\n");
-                }
-                reply.Append("\nYou can apply to these positions directly using your saved CV or upload a new one!");
-            }
-            else
-            {
-                reply.Append("There are currently no active vacancies available. Check back soon!");
-            }
-        }
-        else
-        {
-            reply.Append("To get personalized AI role recommendations tailored to your exact skills and experience, please upload your CV in the **Profile** tab! In the meantime, you can explore the open roles in the **Job Openings** tab.");
-        }
-    }
-    else if (lower.Contains("quiz") || lower.Contains("test") || lower.Contains("assessment") || lower.Contains("sakra") || lower.Contains("how to do quiz"))
-    {
-        reply.Append("To take an online assessment quiz (Step 5) in the platform:\n1. Apply for a position that has an assigned online quiz.\n2. Once your resume/CV passes ATS screening (Step 4), Step 5 Online Quiz unlocks.\n3. Open your application in the **Applications** tab and click **Start Assessment Quiz**.\n4. Answer the multiple-choice questions within the time limit and submit your answers. Scoring 70% or higher automatically advances you to Step 6 Video Submission!");
-    }
-    else if (lower.Contains("13") || lower.Contains("step") || lower.Contains("process") || lower.Contains("hiring"))
-    {
-        reply.Append("The 13-step hiring process consists of:\n1. Job Opening Posted\n2. Candidate Registration\n3. Resume/CV Upload\n4. AI Resume Evaluation (ATS)\n5. Online Quiz (if assigned)\n6. Video Submission (Live or Upload)\n7. TA Review\n8. TA Interview\n9. Hiring Dept Interview\n10. Final Approval\n11. LMS Pre-Onboarding\n12. Offer Letter Extended\n13. Onboarding & Welcome!");
-    }
-    else if (lower.Contains("ats") || lower.Contains("score") || lower.Contains("scoring"))
-    {
-        reply.Append("Our ATS Resume Evaluation scores your CV against 4 key dimensions: Skills coverage (40%), Experience indicators (25%), Education relevance (20%), and Job keyword match (15%). If your score reaches the job's minimum threshold, you automatically advance to the next step!");
-    }
-    else
-    {
-        reply.Append("I can help you check your application status, recommend roles matching your profile CV, explain the 13-step hiring workflow, or answer questions about ATS scoring. Try clicking one of the FAQ questions above!");
-    }
-
-    return Results.Ok(new { reply = reply.ToString() });
+    return Results.Ok(new { reply });
 });
 
 // ==================== ROLES ====================
@@ -1784,7 +1747,18 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             var negotiate = GetBool(payload, "negotiate") ?? false;
             if (negotiate)
             {
-                var requestedSalary = (GetStr(payload, "requestedSalary") ?? appItem.OfferLetter?.Salary ?? string.Empty).Trim();
+                var requestedSalary = (GetStr(payload, "requestedSalary") ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(requestedSalary))
+                {
+                    return Results.BadRequest(new { error = "Please enter a counter-offer compensation amount." });
+                }
+                if (ats.IsSameOfferCompensation(appItem.OfferLetter?.Salary, requestedSalary))
+                {
+                    return Results.BadRequest(new
+                    {
+                        error = $"Counter-offer compensation cannot be the same as the offered amount ({appItem.OfferLetter?.Salary}). Please enter a different figure or accept the offer."
+                    });
+                }
                 var note = (GetStr(payload, "note") ?? string.Empty).Trim();
                 appItem.OfferAccepted = false;
                 appItem.CurrentStep = 12;
@@ -1856,6 +1830,64 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
 
 // ==================== LEARNING MODULES ====================
 app.MapGet("/api/learning", async (AppDbContext db) => Results.Ok(await db.LearningModules.ToListAsync()));
+
+app.MapPost("/api/learning", async (LearningModuleUpsertRequest req, AppDbContext db) =>
+{
+    var title = (req.Title ?? string.Empty).Trim();
+    if (string.IsNullOrWhiteSpace(title))
+    {
+        return Results.BadRequest(new { error = "Module title is required" });
+    }
+
+    var mod = new LearningModuleEntity
+    {
+        Id = $"mod-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+        Title = title,
+        Description = (req.Description ?? string.Empty).Trim(),
+        Duration = string.IsNullOrWhiteSpace(req.Duration) ? "30 mins" : req.Duration.Trim(),
+        DueDate = string.IsNullOrWhiteSpace(req.DueDate) ? null : req.DueDate.Trim(),
+        AssignedRoles = req.AssignedRoles?.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).Distinct().ToList() ?? new(),
+        Completed = false
+    };
+
+    db.LearningModules.Add(mod);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { module = mod, modules = await db.LearningModules.ToListAsync() });
+});
+
+app.MapPut("/api/learning/{id}", async (string id, LearningModuleUpsertRequest req, AppDbContext db) =>
+{
+    var mod = await db.LearningModules.FindAsync(id);
+    if (mod == null)
+    {
+        return Results.NotFound(new { error = "Learning module not found" });
+    }
+
+    if (!string.IsNullOrWhiteSpace(req.Title)) mod.Title = req.Title.Trim();
+    if (req.Description != null) mod.Description = req.Description.Trim();
+    if (!string.IsNullOrWhiteSpace(req.Duration)) mod.Duration = req.Duration.Trim();
+    mod.DueDate = string.IsNullOrWhiteSpace(req.DueDate) ? null : req.DueDate.Trim();
+    if (req.AssignedRoles != null)
+    {
+        mod.AssignedRoles = req.AssignedRoles.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).Distinct().ToList();
+    }
+    if (req.Completed.HasValue) mod.Completed = req.Completed.Value;
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { module = mod, modules = await db.LearningModules.ToListAsync() });
+});
+
+app.MapDelete("/api/learning/{id}", async (string id, AppDbContext db) =>
+{
+    var mod = await db.LearningModules.FindAsync(id);
+    if (mod == null)
+    {
+        return Results.NotFound(new { error = "Learning module not found" });
+    }
+    db.LearningModules.Remove(mod);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, modules = await db.LearningModules.ToListAsync() });
+});
 
 app.MapPost("/api/learning/{id}/complete", async (string id, AppDbContext db) =>
 {

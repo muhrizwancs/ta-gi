@@ -1,8 +1,14 @@
 import React, { useState } from 'react';
-import { Building, Calendar, CheckCircle2, ExternalLink, FileCheck, Handshake, MapPin, Star, Video, X } from 'lucide-react';
-import { Application, Job, User } from '../types';
+import { AlertCircle, Building, Calendar, CheckCircle2, ExternalLink, FileCheck, Handshake, Lock, MapPin, Pencil, Star, Video, X } from 'lucide-react';
+import { Application, Job, User, WorkMode } from '../types';
 import { formatLongDate } from '../utils/datatable';
-import { buildDefaultOfferLetterBody, inferInterviewMode } from '../utils/workflow';
+import {
+  buildDefaultOfferLetterBody,
+  getEmploymentTypeOptions,
+  inferInterviewMode,
+  inferWorkMode,
+  isSameOfferCompensation,
+} from '../utils/workflow';
 import { FaysalLogo } from './FaysalLogo';
 
 export const InterviewScheduleModal: React.FC<{
@@ -485,39 +491,66 @@ export const OfferLetterComposerModal: React.FC<{
     body: string;
   }) => Promise<void>;
 }> = ({ app, job, currentUser, onClose, onIssue }) => {
-  const defaultTitle = job?.title || 'Senior Engineer';
-  const defaultDept = job?.department || 'Engineering';
-  const defaultType = job?.type || 'Full-time';
-  const defaultSalary = app.offerNegotiation?.requestedSalary || app.offerLetter?.salary || job?.salaryRange || '$135,000 / yr';
-  const defaultStart = app.offerLetter?.startDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-  const defaultValidUntil = app.offerLetter?.validUntil || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-  const defaultLocation = app.offerLetter?.location || job?.location || 'Remote / Hybrid';
+  const fixedTitle = job?.title || app.offerLetter?.jobTitle || 'Job Opening';
+  const fixedDept = job?.department || app.offerLetter?.department || 'Engineering';
+  const employmentTypeOptions = getEmploymentTypeOptions(job?.type || app.offerLetter?.employmentType);
+  const isEmploymentTypeFixed = employmentTypeOptions.length === 1;
 
-  const [jobTitle, setJobTitle] = useState(defaultTitle);
-  const [department, setDepartment] = useState(defaultDept);
-  const [employmentType, setEmploymentType] = useState(defaultType);
+  const initialWorkMode: WorkMode = inferWorkMode(job);
+  const officePresets = Array.from(
+    new Set(
+      [
+        ...(job?.location && !/^(remote|remote\s*\/\s*hybrid)$/i.test(job.location.trim())
+          ? [job.location.trim()]
+          : []),
+        'Faysal House HQ, Shahrah-e-Faisal, Karachi',
+        'Gulberg Corporate Office, Lahore',
+        'Blue Area Corporate Branch, Islamabad',
+      ]
+    )
+  );
+
+  const defaultSalary =
+    app.offerNegotiation?.requestedSalary ||
+    app.offerLetter?.salary ||
+    job?.salaryRange ||
+    '$135,000 / yr';
+  const defaultStart =
+    app.offerLetter?.startDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const defaultValidUntil =
+    app.offerLetter?.validUntil || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const initialOffice = officePresets[0];
+  const initialFormattedLocation =
+    initialWorkMode === 'Remote' ? 'Remote' : `${initialWorkMode} · ${initialOffice}`;
+
+  const [employmentType, setEmploymentType] = useState(employmentTypeOptions[0]);
+  const [workMode, setWorkMode] = useState<WorkMode>(initialWorkMode);
+  const [officeLocation, setOfficeLocation] = useState<string>(initialOffice);
   const [salary, setSalary] = useState(defaultSalary);
   const [startDate, setStartDate] = useState(defaultStart);
   const [validUntil, setValidUntil] = useState(defaultValidUntil);
-  const [location, setLocation] = useState(defaultLocation);
   const [operatorName, setOperatorName] = useState(currentUser.name);
-  const [additionalTerms, setAdditionalTerms] = useState(app.offerLetter?.additionalTerms || 'Standard company benefits, 90-day probation period, and LMS pre-onboarding completion.');
+  const [additionalTerms, setAdditionalTerms] = useState(
+    app.offerLetter?.additionalTerms ||
+      'Standard company benefits, 90-day probation period, and LMS pre-onboarding completion.'
+  );
   const [body, setBody] = useState(() =>
     buildDefaultOfferLetterBody({
       candidateName: app.candidateName,
-      jobTitle: defaultTitle,
-      department: defaultDept,
+      jobTitle: fixedTitle,
+      department: fixedDept,
       salary: defaultSalary,
       startDate: defaultStart,
-      location: defaultLocation,
+      location: initialFormattedLocation,
       operatorName: currentUser.name,
     })
   );
+  const [isEditingBody, setIsEditingBody] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const resolvedLocation = workMode === 'Remote' ? 'Remote' : `${workMode} · ${officeLocation}`;
+
   const regenerateTemplate = (next: {
-    jobTitle?: string;
-    department?: string;
     salary?: string;
     startDate?: string;
     location?: string;
@@ -526,14 +559,26 @@ export const OfferLetterComposerModal: React.FC<{
     setBody(
       buildDefaultOfferLetterBody({
         candidateName: app.candidateName,
-        jobTitle: next.jobTitle ?? jobTitle,
-        department: next.department ?? department,
+        jobTitle: fixedTitle,
+        department: fixedDept,
         salary: next.salary ?? salary,
         startDate: next.startDate ?? startDate,
-        location: next.location ?? location,
+        location: next.location ?? resolvedLocation,
         operatorName: next.operatorName ?? operatorName,
       })
     );
+  };
+
+  const handleWorkModeChange = (nextMode: WorkMode) => {
+    setWorkMode(nextMode);
+    const nextLoc = nextMode === 'Remote' ? 'Remote' : `${nextMode} · ${officeLocation}`;
+    regenerateTemplate({ location: nextLoc });
+  };
+
+  const handleOfficeChange = (nextOffice: string) => {
+    setOfficeLocation(nextOffice);
+    const nextLoc = workMode === 'Remote' ? 'Remote' : `${workMode} · ${nextOffice}`;
+    regenerateTemplate({ location: nextLoc });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -541,13 +586,13 @@ export const OfferLetterComposerModal: React.FC<{
     setSaving(true);
     try {
       await onIssue({
-        title: jobTitle,
-        department,
+        title: fixedTitle,
+        department: fixedDept,
         employmentType,
         salary,
         startDate,
         validUntil,
-        location,
+        location: resolvedLocation,
         operatorName,
         additionalTerms,
         body,
@@ -587,49 +632,64 @@ export const OfferLetterComposerModal: React.FC<{
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor="offer-title" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Job Title
+            <label htmlFor="offer-title" className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+              <span>Job Title</span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 normal-case">
+                <Lock className="w-3 h-3" /> Fixed
+              </span>
             </label>
             <input
               id="offer-title"
               type="text"
-              required
-              value={jobTitle}
-              onChange={(e) => {
-                setJobTitle(e.target.value);
-                regenerateTemplate({ jobTitle: e.target.value });
-              }}
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+              readOnly
+              value={fixedTitle}
+              className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-600 dark:text-slate-300 cursor-not-allowed font-medium"
             />
           </div>
           <div>
-            <label htmlFor="offer-dept" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Department
+            <label htmlFor="offer-dept" className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+              <span>Department</span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 normal-case">
+                <Lock className="w-3 h-3" /> Fixed
+              </span>
             </label>
             <input
               id="offer-dept"
               type="text"
-              required
-              value={department}
-              onChange={(e) => {
-                setDepartment(e.target.value);
-                regenerateTemplate({ department: e.target.value });
-              }}
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+              readOnly
+              value={fixedDept}
+              className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-600 dark:text-slate-300 cursor-not-allowed font-medium"
             />
           </div>
           <div>
-            <label htmlFor="offer-type" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Employment Type
+            <label htmlFor="offer-type" className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+              <span>Employment Type</span>
+              {isEmploymentTypeFixed && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 normal-case">
+                  <Lock className="w-3 h-3" /> Fixed
+                </span>
+              )}
             </label>
-            <input
-              id="offer-type"
-              type="text"
-              required
-              value={employmentType}
-              onChange={(e) => setEmploymentType(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
-            />
+            {isEmploymentTypeFixed ? (
+              <input
+                id="offer-type"
+                type="text"
+                readOnly
+                value={employmentType}
+                className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-600 dark:text-slate-300 cursor-not-allowed font-medium"
+              />
+            ) : (
+              <select
+                id="offer-type"
+                value={employmentType}
+                onChange={(e) => setEmploymentType(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+              >
+                {employmentTypeOptions.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            )}
           </div>
           <div>
             <label htmlFor="offer-salary" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
@@ -646,6 +706,47 @@ export const OfferLetterComposerModal: React.FC<{
               }}
               className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
+          </div>
+          <div>
+            <label htmlFor="offer-work-mode" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+              Work Arrangement
+            </label>
+            <select
+              id="offer-work-mode"
+              value={workMode}
+              onChange={(e) => handleWorkModeChange(e.target.value as WorkMode)}
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+            >
+              <option value="Onsite">Onsite</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Remote">Remote</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="offer-loc" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+              Work Location
+            </label>
+            {workMode === 'Remote' ? (
+              <select
+                id="offer-loc"
+                value="Remote"
+                disabled
+                className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-600 dark:text-slate-300 cursor-not-allowed"
+              >
+                <option value="Remote">Remote</option>
+              </select>
+            ) : (
+              <select
+                id="offer-loc"
+                value={officeLocation}
+                onChange={(e) => handleOfficeChange(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+              >
+                {officePresets.map((loc) => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
+            )}
           </div>
           <div>
             <label htmlFor="offer-start" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
@@ -676,23 +777,7 @@ export const OfferLetterComposerModal: React.FC<{
               className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
-          <div>
-            <label htmlFor="offer-loc" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Work Location
-            </label>
-            <input
-              id="offer-loc"
-              type="text"
-              required
-              value={location}
-              onChange={(e) => {
-                setLocation(e.target.value);
-                regenerateTemplate({ location: e.target.value });
-              }}
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
-            />
-          </div>
-          <div>
+          <div className="sm:col-span-2">
             <label htmlFor="offer-operator" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Issuing HR / Operator Name
             </label>
@@ -723,18 +808,35 @@ export const OfferLetterComposerModal: React.FC<{
           />
         </div>
 
-        <div>
-          <label htmlFor="offer-body" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
-            Letter Text (Optional Customization)
-          </label>
-          <textarea
-            id="offer-body"
-            rows={6}
-            required
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 leading-relaxed"
-          />
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label htmlFor="offer-body" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
+              Offer Letter Content
+            </label>
+            <button
+              type="button"
+              onClick={() => setIsEditingBody((prev) => !prev)}
+              aria-label={isEditingBody ? 'Finish customizing offer letter' : 'Customize offer letter text'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-[#0b7d7c] dark:text-teal-300 transition"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>{isEditingBody ? 'Done' : 'Edit'}</span>
+            </button>
+          </div>
+          {isEditingBody ? (
+            <textarea
+              id="offer-body"
+              rows={6}
+              required
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-[#0b7d7c] dark:border-teal-600 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none"
+            />
+          ) : (
+            <div className="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap max-h-44 overflow-y-auto">
+              {body}
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end space-x-3 pt-2">
@@ -770,10 +872,12 @@ export const OfferLetterViewerModal: React.FC<{
 }> = ({ app, isCandidate, canReviseOffer = false, onReviseOffer, onClose, onRespond }) => {
   const letter = app.offerLetter;
   const [negotiating, setNegotiating] = useState(false);
-  const [requestedSalary, setRequestedSalary] = useState(
-    app.offerNegotiation?.requestedSalary || letter?.salary || ''
-  );
+  const [requestedSalary, setRequestedSalary] = useState(() => {
+    const prev = app.offerNegotiation?.requestedSalary || '';
+    return prev && !isSameOfferCompensation(letter?.salary, prev) ? prev : '';
+  });
   const [negotiationNote, setNegotiationNote] = useState(app.offerNegotiation?.note || '');
+  const [negotiationError, setNegotiationError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const issuedDateStr = letter?.issuedAt
@@ -792,6 +896,10 @@ export const OfferLetterViewerModal: React.FC<{
     setSubmitting(true);
     try {
       await onRespond(payload);
+    } catch (err: any) {
+      if (payload.negotiate) {
+        setNegotiationError(err?.message || 'Unable to submit counter-offer.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -802,7 +910,7 @@ export const OfferLetterViewerModal: React.FC<{
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-slate-100">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-3">
-            <FaysalLogo variant="on-light" size="md" />
+            <FaysalLogo variant="auto" size="md" />
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{issuedDateStr}</span>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
@@ -879,18 +987,47 @@ export const OfferLetterViewerModal: React.FC<{
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!requestedSalary.trim()) return;
+              setNegotiationError('');
+              const proposed = requestedSalary.trim();
+              if (!proposed) {
+                setNegotiationError('Please enter a proposed compensation amount.');
+                return;
+              }
+              if (isSameOfferCompensation(letter?.salary, proposed)) {
+                setNegotiationError(
+                  `Counter-offer cannot match the currently offered compensation (${letter?.salary}). Enter a different amount or accept the offer.`
+                );
+                return;
+              }
               await handleAction({
                 negotiate: true,
-                requestedSalary: requestedSalary.trim(),
+                requestedSalary: proposed,
                 note: negotiationNote.trim(),
               });
             }}
             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3"
           >
-            <div className="text-xs font-bold uppercase tracking-wide text-[#262467] dark:text-teal-400">
-              Submit Offer Negotiation / Counter-Proposal
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wide text-[#262467] dark:text-teal-400">
+                Submit Offer Negotiation / Counter-Proposal
+              </div>
+              {letter?.salary && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Current Offer: <strong>{letter.salary}</strong>
+                </span>
+              )}
             </div>
+
+            {negotiationError && (
+              <div
+                role="alert"
+                className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{negotiationError}</span>
+              </div>
+            )}
+
             <div>
               <label htmlFor="neg-offer-salary" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Proposed Compensation / Package *
@@ -900,8 +1037,11 @@ export const OfferLetterViewerModal: React.FC<{
                 type="text"
                 required
                 value={requestedSalary}
-                onChange={(e) => setRequestedSalary(e.target.value)}
-                placeholder="e.g. PKR 420,000 / month or $150,000 / yr"
+                onChange={(e) => {
+                  setRequestedSalary(e.target.value);
+                  if (negotiationError) setNegotiationError('');
+                }}
+                placeholder="Enter a different amount (e.g. $155,000 / yr or PKR 420,000)"
                 className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
@@ -921,7 +1061,10 @@ export const OfferLetterViewerModal: React.FC<{
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setNegotiating(false)}
+                onClick={() => {
+                  setNegotiationError('');
+                  setNegotiating(false);
+                }}
                 className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
               >
                 Cancel
@@ -961,7 +1104,10 @@ export const OfferLetterViewerModal: React.FC<{
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => setNegotiating(true)}
+                    onClick={() => {
+                      setNegotiationError('');
+                      setNegotiating(true);
+                    }}
                     className="bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Handshake className="w-3.5 h-3.5" />

@@ -6,15 +6,17 @@ import {
   hasPermission,
   filterApplicationsForUser,
   calculateQuizScore,
+  isCandidateSelectedForLms,
+  canAccessLearningModule,
 } from './rbac';
-import { Application, RoleDefinition, User } from '../types';
+import { Application, LearningModule, RoleDefinition, User } from '../types';
 
 const roles: RoleDefinition[] = [
   {
     id: 'r1',
     name: 'SuperAdmin',
     description: 'Full access',
-    permissions: ['manage_jobs', 'review_applications', 'issue_offers', 'manage_users', 'manage_quizzes', 'ai_settings', 'override_ats'],
+    permissions: ['manage_jobs', 'review_applications', 'issue_offers', 'manage_users', 'manage_quizzes', 'manage_lms', 'ai_settings', 'override_ats'],
   },
   {
     id: 'r2',
@@ -72,22 +74,54 @@ test('only muhrizwan@gmail.com with SuperAdmin role is recognized as SuperAdmin'
   assert.equal(isSuperAdmin(candidateUser), false);
 });
 
-test('candidate gets only candidate tabs including notifications and no admin/role/settings permissions', () => {
-  const tabs = getVisibleTabs(candidateUser, roles);
-  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'notifications']);
+test('unselected candidate does not receive LMS tab until selected', () => {
+  const unselectedTabs = getVisibleTabs(candidateUser, roles, { candidateSelectedForLms: false });
+  assert.deepEqual(unselectedTabs, ['home', 'dashboard', 'jobs', 'applications', 'profile', 'notifications']);
+  assert.equal(unselectedTabs.includes('learning'), false);
+
+  const selectedTabs = getVisibleTabs(candidateUser, roles, { candidateSelectedForLms: true });
+  assert.equal(selectedTabs.includes('learning'), true);
   assert.equal(hasPermission(candidateUser, roles, 'manage_users'), false);
   assert.equal(hasPermission(candidateUser, roles, 'override_ats'), false);
 });
 
-test('TA manager sees job-management, quizzes, and notifications but not user/role management or AI settings', () => {
+test('isCandidateSelectedForLms allows access only after final approval/selection', () => {
+  const unselectedApps = [
+    { id: 'a1', candidateId: 'user-123', candidateEmail: 'newcandidate@example.com', currentStep: 5, status: 'QuizPassed', lmsEnrolled: false },
+    { id: 'a2', candidateId: 'user-123', candidateEmail: 'newcandidate@example.com', currentStep: 4, status: 'Rejected', lmsEnrolled: false },
+  ] as Application[];
+  assert.equal(isCandidateSelectedForLms(candidateUser, unselectedApps), false);
+
+  const selectedApps = [
+    { id: 'a1', candidateId: 'user-123', candidateEmail: 'newcandidate@example.com', currentStep: 11, status: 'ForwardedToHr', lmsEnrolled: true },
+  ] as Application[];
+  assert.equal(isCandidateSelectedForLms(candidateUser, selectedApps), true);
+  assert.equal(isCandidateSelectedForLms(taUser, []), true);
+});
+
+test('canAccessLearningModule respects module role assignments and manage_lms permission', () => {
+  const hrOnlyModule: LearningModule = {
+    id: 'm1',
+    title: 'HR Policy',
+    description: 'Internal',
+    duration: '20 mins',
+    assignedRoles: ['HR'],
+    completed: false,
+  };
+  assert.equal(canAccessLearningModule(hrOnlyModule, superAdminUser, roles), true);
+  assert.equal(canAccessLearningModule(hrOnlyModule, taUser, roles), false);
+  assert.equal(canAccessLearningModule(hrOnlyModule, candidateUser, roles), false);
+});
+
+test('TA manager sees job-management, quizzes, notifications, and learning tabs', () => {
   const tabs = getVisibleTabs(taUser, roles);
-  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'notifications', 'job-management', 'quizzes']);
+  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'profile', 'notifications', 'learning', 'job-management', 'quizzes']);
   assert.equal(hasPermission(taUser, roles, 'override_ats'), true);
 });
 
-test('SuperAdmin sees all admin tabs including job-management', () => {
+test('SuperAdmin sees all admin tabs including notifications, learning, and job-management', () => {
   const tabs = getVisibleTabs(superAdminUser, roles);
-  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile', 'job-management', 'quizzes', 'roles', 'admin', 'settings']);
+  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'profile', 'notifications', 'learning', 'job-management', 'quizzes', 'roles', 'admin', 'settings']);
 });
 
 test('filterApplicationsForUser restricts Candidates to their own applications', () => {

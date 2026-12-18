@@ -9,6 +9,8 @@ import {
   inferWorkMode,
   inferInterviewMode,
   canCompleteInterview,
+  isSameOfferCompensation,
+  getEmploymentTypeOptions,
 } from './workflow';
 import { getApplicationStageBadge } from './datatable';
 import { Application, Job, Quiz } from '../types';
@@ -202,6 +204,24 @@ test('canCompleteInterview allows completion only after candidate confirms atten
   assert.equal(canCompleteInterview({ status: 'Completed' }), false);
   assert.equal(canCompleteInterview({ status: 'Confirmed' }), true);
 });
+
+test('isSameOfferCompensation detects matching numeric or formatted counter-offers', () => {
+  assert.equal(isSameOfferCompensation('$140,000 / yr', '140,000'), true);
+  assert.equal(isSameOfferCompensation('$140,000 / yr', '140000'), true);
+  assert.equal(isSameOfferCompensation('PKR 140,000 / month', '140,000'), true);
+  assert.equal(isSameOfferCompensation('140,000', '140,000'), true);
+  assert.equal(isSameOfferCompensation('$140,000 / yr', '$155,000 / yr'), false);
+  assert.equal(isSameOfferCompensation('$140,000 / yr', '$140,000 / month'), false);
+  assert.equal(isSameOfferCompensation('$140,000 / yr', ''), false);
+});
+
+test('getEmploymentTypeOptions parses single fixed type vs multiple dropdown options', () => {
+  assert.deepEqual(getEmploymentTypeOptions('Full-time'), ['Full-time']);
+  assert.deepEqual(getEmploymentTypeOptions('Full-time, Contract'), ['Full-time', 'Contract']);
+  assert.deepEqual(getEmploymentTypeOptions('Part-time / Hybrid'), ['Part-time', 'Hybrid']);
+  assert.deepEqual(getEmploymentTypeOptions(''), ['Full-time', 'Part-time', 'Contract', 'Internship']);
+});
+
 
 
 

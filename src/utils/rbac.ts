@@ -1,4 +1,4 @@
-import { Application, RoleDefinition, User } from '../types';
+import { Application, LearningModule, RoleDefinition, User } from '../types';
 
 export const SUPER_ADMIN_EMAIL = 'muhrizwan@gmail.com';
 
@@ -22,6 +22,7 @@ export const ALL_PERMISSIONS = [
   'issue_offers',
   'manage_users',
   'manage_quizzes',
+  'manage_lms',
   'ai_settings',
   'override_ats',
 ] as const;
@@ -58,14 +59,65 @@ export function hasPermission(
   return getUserPermissions(user, roles).includes(permission);
 }
 
-export function getVisibleTabs(
+export function isCandidateSelectedForLms(
+  user: User | null | undefined,
+  applications: Application[]
+): boolean {
+  if (!user) return false;
+  if (user.role !== 'Candidate') return true;
+
+  const ownApps = filterApplicationsForUser(applications, user);
+  return ownApps.some((app) => {
+    if (app.status === 'Rejected' || app.status === 'OfferDeclined') return false;
+    return (
+      Boolean(app.lmsEnrolled) ||
+      app.currentStep >= 10 ||
+      app.status === 'ForwardedToHr' ||
+      app.status === 'OfferIssued' ||
+      app.status === 'OfferNegotiating' ||
+      app.status === 'OnboardedEmployee'
+    );
+  });
+}
+
+export function canAccessLearningModule(
+  mod: Pick<LearningModule, 'assignedRoles'>,
   user: User | null | undefined,
   roles: RoleDefinition[]
+): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user) || hasPermission(user, roles, 'manage_lms')) {
+    return true;
+  }
+  const assigned = mod.assignedRoles || [];
+  if (assigned.length === 0) return true;
+  return assigned.some((r) => r.toLowerCase() === String(user.role).toLowerCase());
+}
+
+export function getVisibleTabs(
+  user: User | null | undefined,
+  roles: RoleDefinition[],
+  options?: { candidateSelectedForLms?: boolean; modules?: LearningModule[] }
 ): AppTab[] {
   if (!user) return [];
-  const tabs: AppTab[] = ['home', 'dashboard', 'jobs', 'applications', 'learning', 'profile'];
-  if (!isSuperAdmin(user)) {
-    tabs.push('notifications');
+  const tabs: AppTab[] = ['home', 'dashboard', 'jobs', 'applications', 'profile', 'notifications'];
+
+  const isCandidate = user.role === 'Candidate';
+  const candidateSelected = Boolean(options?.candidateSelectedForLms);
+  const canManageLms = hasPermission(user, roles, 'manage_lms');
+  const hasAssignedModule =
+    !options?.modules ||
+    options.modules.length === 0 ||
+    options.modules.some((m) => canAccessLearningModule(m, user, roles));
+
+  if (isSuperAdmin(user) || canManageLms) {
+    tabs.push('learning');
+  } else if (isCandidate) {
+    if (candidateSelected && hasAssignedModule) {
+      tabs.push('learning');
+    }
+  } else if (hasAssignedModule) {
+    tabs.push('learning');
   }
 
   if (hasPermission(user, roles, 'manage_jobs')) {

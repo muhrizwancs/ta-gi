@@ -123,6 +123,63 @@ export function canCompleteInterview(iv?: { status?: string } | null): boolean {
   return iv?.status === 'Confirmed';
 }
 
+export function extractCompensationNumbers(raw: string | undefined | null): number[] {
+  const text = String(raw || '').replace(/,/g, '');
+  const matches = text.match(/\d+(?:\.\d+)?/g);
+  if (!matches) return [];
+  return matches.map((m) => Number(m)).filter((n) => Number.isFinite(n));
+}
+
+function detectCompPeriod(raw: string | undefined | null): 'year' | 'month' | 'hour' | null {
+  const lower = String(raw || '').toLowerCase();
+  if (/\b(month|monthly|mo|pm)\b|\/\s*m\b/.test(lower)) return 'month';
+  if (/\b(year|yearly|annual|annually|yr|pa)\b|\/\s*y\b/.test(lower)) return 'year';
+  if (/\b(hour|hourly|hr)\b|\/\s*h\b/.test(lower)) return 'hour';
+  return null;
+}
+
+export function isSameOfferCompensation(
+  offeredSalary: string | undefined | null,
+  proposedSalary: string | undefined | null
+): boolean {
+  const offered = String(offeredSalary || '').trim();
+  const proposed = String(proposedSalary || '').trim();
+  if (!offered || !proposed) return false;
+
+  const normOffered = offered.toLowerCase().replace(/\s+/g, ' ');
+  const normProposed = proposed.toLowerCase().replace(/\s+/g, ' ');
+  if (normOffered === normProposed) return true;
+
+  const offeredPeriod = detectCompPeriod(offered);
+  const proposedPeriod = detectCompPeriod(proposed);
+  if (offeredPeriod && proposedPeriod && offeredPeriod !== proposedPeriod) {
+    return false;
+  }
+
+  const offeredNums = extractCompensationNumbers(offered);
+  const proposedNums = extractCompensationNumbers(proposed);
+  if (offeredNums.length === 0 || proposedNums.length === 0) {
+    return false;
+  }
+
+  return (
+    offeredNums.length === proposedNums.length &&
+    offeredNums.every((val, idx) => Math.abs(val - proposedNums[idx]) < 0.001)
+  );
+}
+
+export function getEmploymentTypeOptions(rawType: string | undefined | null): string[] {
+  const parts = String(rawType || '')
+    .split(/[,/|]+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  const unique = Array.from(new Set(parts));
+  if (unique.length === 0) {
+    return ['Full-time', 'Part-time', 'Contract', 'Internship'];
+  }
+  return unique;
+}
+
 export function buildApplicationStepProgress(
   app: Application,
   job?: Job,

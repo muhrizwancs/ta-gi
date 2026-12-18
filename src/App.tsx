@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
-  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, GripHorizontal, ChevronDown, Search 
+  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, ChevronDown, Search 
 } from 'lucide-react';
 import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem, Quiz } from './types';
 import {
@@ -10,6 +10,8 @@ import {
   hasPermission,
   getVisibleTabs,
   filterApplicationsForUser,
+  isCandidateSelectedForLms,
+  canAccessLearningModule,
   AppTab,
 } from './utils/rbac';
 import { calculateDetailedQuizScore } from './utils/quizParser';
@@ -41,9 +43,10 @@ export default function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
-  const [sessionChecking, setSessionChecking] = useState<boolean>(() =>
-    Boolean(localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id'))
-  );
+  const [sessionChecking, setSessionChecking] = useState<boolean>(() => {
+    const uidParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('uid') : null;
+    return Boolean(localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id') || uidParam);
+  });
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
 
@@ -53,6 +56,8 @@ export default function App() {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [aiConfig, setAiConfig] = useState({ provider: 'Gemini', customProviderName: '', model: 'gemini-2.5-flash', apiUrl: '', apiKey: '' });
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    const urlTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+    if (urlTab) return urlTab as AppTab;
     const saved = localStorage.getItem('ta_active_tab');
     return (saved as AppTab) || 'home';
   });
@@ -115,11 +120,10 @@ export default function App() {
   const chatDraggedRef = useRef(false);
   const [askIdle, setAskIdle] = useState(false);
   const askIdleTimerRef = useRef<number | null>(null);
-  const [sidebarNotifExpanded, setSidebarNotifExpanded] = useState(false);
   const [notifPageFilter, setNotifPageFilter] = useState<'all' | 'unread'>('all');
   const [notifVisibleCount, setNotifVisibleCount] = useState(4);
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai', text: string }>>([
-    { sender: 'ai', text: 'Hi! I am the Faysal Bank Talent Assistant. Ask me about your application status, recommended jobs, or assessment steps!' }
+    { sender: 'ai', text: 'Hi! I am the Faysal Bank Talent Assistant. Ask me in English or Roman Urdu about your status, jobs, quizzes, interviews, or offers!' }
   ]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
@@ -133,6 +137,25 @@ export default function App() {
   const [createUserError, setCreateUserError] = useState('');
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
   const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
+
+  // LMS Management Modal state
+  const [showLmsModal, setShowLmsModal] = useState(false);
+  const [editingLmsModule, setEditingLmsModule] = useState<LearningModule | null>(null);
+  const [lmsForm, setLmsForm] = useState<{
+    title: string;
+    description: string;
+    duration: string;
+    dueDate: string;
+    assignedRoles: string[];
+  }>({
+    title: '',
+    description: '',
+    duration: '15 mins',
+    dueDate: '',
+    assignedRoles: ['Candidate'],
+  });
+  const [confirmDeleteLmsId, setConfirmDeleteLmsId] = useState<string | null>(null);
+  const [lmsSaving, setLmsSaving] = useState(false);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ type, text });
@@ -159,12 +182,22 @@ export default function App() {
 
   useEffect(() => {
     const restoreSession = async () => {
-      const savedUserId = localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id');
+      const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const uidParam = searchParams?.get('uid');
+      const tabParam = searchParams?.get('tab');
+      const savedUserId = localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id') || uidParam;
       if (savedUserId) {
         try {
           const res = await fetch(`/api/auth/me?userId=${encodeURIComponent(savedUserId)}`);
           const data = await res.json();
           if (res.ok && data.success && data.user) {
+            if (uidParam && !localStorage.getItem('ta_session_user_id')) {
+              sessionStorage.setItem('ta_session_user_id', data.user.id);
+            }
+            if (uidParam && typeof window !== 'undefined') {
+              const cleanUrl = tabParam ? `/?tab=${encodeURIComponent(tabParam)}` : '/';
+              window.history.replaceState({}, '', cleanUrl);
+            }
             setCurrentUser(data.user);
             await fetchData(data.user);
           } else {
@@ -325,7 +358,7 @@ export default function App() {
 
 
   const fetchNotifications = async (userObj: User | null) => {
-    if (!userObj || isSuperAdmin(userObj)) {
+    if (!userObj) {
       setNotifications([]);
       return;
     }
@@ -448,7 +481,7 @@ export default function App() {
   };
 
   const markNotificationAsRead = async (notificationId?: string) => {
-    if (!currentUser || isSuperAdmin(currentUser)) return;
+    if (!currentUser) return;
     try {
       const res = await fetch('/api/notifications/mark-read', {
         method: 'POST',
@@ -486,7 +519,12 @@ export default function App() {
       );
       if (res.ok) {
         const updated = await res.json();
-        setNotifications(Array.isArray(updated) ? updated : notifications.filter((n) => n.id !== notificationId));
+        const nextList = Array.isArray(updated)
+          ? updated
+          : Array.isArray(updated?.notifications)
+          ? updated.notifications
+          : notifications.filter((n) => n.id !== notificationId);
+        setNotifications(nextList);
       } else {
         setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
       }
@@ -546,7 +584,6 @@ export default function App() {
     setNotifications([]);
     setShowAlertsModal(false);
     setShowProfileMenu(false);
-    setSidebarNotifExpanded(false);
     setAuthError('');
     setAuthSuccess('');
   };
@@ -776,7 +813,12 @@ export default function App() {
     showToast('Step 6 Video Interview submitted! Awaiting Step 7 TA Review.');
   };
 
-  const performWorkflowAction = async (appId: string, action: string, payload: any): Promise<Application | null> => {
+  const performWorkflowAction = async (
+    appId: string,
+    action: string,
+    payload: any,
+    options?: { throwOnError?: boolean }
+  ): Promise<Application | null> => {
     try {
       const res = await fetch(`/api/applications/${appId}/workflow`, {
         method: 'POST',
@@ -786,9 +828,13 @@ export default function App() {
           payload: { ...payload, actorName: payload?.actorName || currentUser?.name || 'System' },
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data?.error || 'Workflow action could not be completed', 'error');
+        const msg = data?.error || 'Workflow action could not be completed';
+        showToast(msg, 'error');
+        if (options?.throwOnError) {
+          throw new Error(msg);
+        }
         return null;
       }
       const updated: Application = data;
@@ -797,9 +843,15 @@ export default function App() {
       fetchNotifications(currentUser);
       showToast(`Workflow updated: ${updated.status}`);
       return updated;
-    } catch (e) {
+    } catch (e: any) {
+      if (options?.throwOnError && e instanceof Error && e.message && e.message !== 'Failed to fetch') {
+        throw e;
+      }
       console.error('Workflow action error:', e);
       showToast('Network error updating workflow', 'error');
+      if (options?.throwOnError) {
+        throw new Error(e?.message || 'Network error updating workflow');
+      }
       return null;
     }
   };
@@ -1189,6 +1241,66 @@ export default function App() {
     }
   };
 
+  const handleSaveLmsModule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lmsForm.title.trim()) return;
+    setLmsSaving(true);
+    try {
+      const endpoint = editingLmsModule ? `/api/learning/${encodeURIComponent(editingLmsModule.id)}` : '/api/learning';
+      const method = editingLmsModule ? 'PUT' : 'POST';
+      const res = await fetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: lmsForm.title.trim(),
+          description: lmsForm.description.trim(),
+          duration: lmsForm.duration.trim() || '15 mins',
+          dueDate: lmsForm.dueDate ? lmsForm.dueDate : null,
+          assignedRoles: lmsForm.assignedRoles,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to save LMS module', 'error');
+        return;
+      }
+      if (Array.isArray(data)) {
+        setLearningModules(data);
+      } else {
+        await fetchData();
+      }
+      setShowLmsModal(false);
+      setEditingLmsModule(null);
+      showToast(editingLmsModule ? 'LMS module updated!' : 'New LMS module added!');
+    } catch (err) {
+      console.error('Save LMS error:', err);
+      showToast('Network error saving LMS module', 'error');
+    } finally {
+      setLmsSaving(false);
+    }
+  };
+
+  const handleDeleteLmsModule = async (id: string) => {
+    try {
+      const res = await fetch(`/api/learning/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to delete LMS module', 'error');
+        return;
+      }
+      if (Array.isArray(data)) {
+        setLearningModules(data);
+      } else {
+        setLearningModules((prev) => prev.filter((m) => m.id !== id));
+      }
+      setConfirmDeleteLmsId(null);
+      showToast('LMS module deleted.');
+    } catch (err) {
+      console.error('Delete LMS error:', err);
+      showToast('Network error deleting LMS module', 'error');
+    }
+  };
+
   const stepTitles = [
     '1. Job Posted',
     '2. Apply & Register',
@@ -1233,18 +1345,29 @@ export default function App() {
   }
 
   // ==================== MAIN APPLICATION VIEW ====================
-  const visibleTabs = getVisibleTabs(currentUser, roles);
-  const currentTab: AppTab = visibleTabs.includes(activeTab) ? activeTab : 'home';
   const userIsSuperAdmin = isSuperAdmin(currentUser);
   const visibleApplications = filterApplicationsForUser(applications, currentUser);
+  const candidateSelectedForLms = isCandidateSelectedForLms(currentUser, applications);
+  const visibleTabs = getVisibleTabs(currentUser, roles, {
+    candidateSelectedForLms,
+    modules: learningModules,
+  });
+  const currentTab: AppTab = visibleTabs.includes(activeTab) ? activeTab : 'home';
   const unreadNotificationCount = getUnreadNotificationCount(notifications, currentUser.id);
+  const canManageLms = hasPermission(currentUser, roles, 'manage_lms');
+  const displayedLearningModules = learningModules.filter((m) => canAccessLearningModule(m, currentUser, roles));
+  const notificationsNewTabHref = `/?tab=notifications${
+    typeof window !== 'undefined' && !localStorage.getItem('ta_session_user_id')
+      ? `&uid=${encodeURIComponent(currentUser.id)}`
+      : ''
+  }`;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans relative">
       {toastMessage && (
         <div
           role="status"
-          className={`fixed top-16 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold flex items-center space-x-2 ${
+          className={`fixed top-22 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold flex items-center space-x-2 ${
             toastMessage.type === 'error'
               ? 'bg-rose-50 text-rose-800 border-rose-200'
               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -1256,47 +1379,47 @@ export default function App() {
       )}
 
       {/* Top Navbar */}
-      <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 px-5 py-2.5 flex items-center justify-between shadow-xs sticky top-0 z-40">
-        <div className="flex items-center space-x-3.5">
+      <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 px-5 py-3.5 min-h-[76px] flex items-center justify-between shadow-xs sticky top-0 z-40">
+        <div className="flex items-center space-x-4">
           <button 
             onClick={() => setSidebarOpen(!sidebarOpen)}
             aria-label="Toggle Sidebar"
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
+            className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
             title="Toggle Sidebar"
           >
             <Menu className="w-5 h-5" />
           </button>
           <button
             type="button"
-            className="flex items-center space-x-3 cursor-pointer text-left"
+            className="flex items-center space-x-3.5 cursor-pointer text-left"
             onClick={() => setActiveTab('home')}
           >
-            <FaysalLogo size="sm" />
-            <span className="text-base sm:text-lg font-bold tracking-tight text-[#262467] dark:text-teal-400 whitespace-nowrap">
+            <FaysalLogo size="md" variant="auto" />
+            <span className="text-base sm:text-lg font-bold tracking-tight text-[#262467] dark:text-teal-300 whitespace-nowrap">
               Talent Acquisition
             </span>
           </button>
         </div>
 
         <div className="flex items-center space-x-2.5 sm:space-x-3 relative">
-          {!userIsSuperAdmin && (
-            <button
-              onClick={() => {
-                setShowProfileMenu(false);
-                openNotificationsModal();
-              }}
-              aria-label="Notifications"
-              className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition-all flex items-center space-x-1.5 whitespace-nowrap"
-            >
-              <Bell className="w-3.5 h-3.5 text-amber-500" />
-              <span className="hidden sm:inline">Notifications</span>
-              {unreadNotificationCount > 0 && (
-                <span className="bg-[#0b7d7c] text-white px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums">
-                  {unreadNotificationCount}
-                </span>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setShowProfileMenu(false);
+              openNotificationsModal();
+            }}
+            aria-label="Notifications"
+            title="Notifications"
+            data-testid="topbar-notifications-button"
+            className="relative bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-all flex items-center justify-center"
+          >
+            <Bell className="w-4 h-4 text-amber-500" />
+            {unreadNotificationCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 bg-[#0b7d7c] text-white min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold tabular-nums flex items-center justify-center shadow-xs">
+                {unreadNotificationCount}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"
@@ -1378,7 +1501,6 @@ export default function App() {
               { id: 'jobs' as AppTab, label: 'Job Openings', icon: Briefcase },
               { id: 'job-management' as AppTab, label: 'Job Management', icon: Sliders },
               { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Applications', icon: FileText },
-              { id: 'notifications' as AppTab, label: 'Notifications', icon: Bell },
               { id: 'profile' as AppTab, label: currentUser.role === 'Candidate' ? 'My Profile & CV' : 'My Profile & Info', icon: UserCheck },
               { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
               { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
@@ -1389,132 +1511,29 @@ export default function App() {
               .filter(item => visibleTabs.includes(item.id) && item.id !== 'profile')
               .map(item => {
                 const Icon = item.icon;
-                const isNotifItem = item.id === 'notifications';
-                const isActive = currentTab === item.id || (isNotifItem && sidebarNotifExpanded);
-                const sidebarPreviewItems = notifications.slice(0, 4);
+                const isActive = currentTab === item.id;
 
                 return (
-                  <div key={item.id} className="space-y-1">
-                    <button
-                      type="button"
-                      aria-expanded={isNotifItem ? sidebarNotifExpanded : undefined}
-                      onClick={() => {
-                        if (isNotifItem) {
-                          if (!sidebarOpen) {
-                            setSidebarOpen(true);
-                            setSidebarNotifExpanded(true);
-                          } else {
-                            setSidebarNotifExpanded((prev) => !prev);
-                          }
-                          return;
-                        }
-                        setActiveTab(item.id);
-                        setSidebarNotifExpanded(false);
-                        setIsCreatingJob(false);
-                        setEditingJob(null);
-                        setSelectedAppDetail(null);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
-                        isActive
-                          ? 'bg-[#0b7d7c]/10 dark:bg-teal-950/50 text-[#0b7d7c] dark:text-teal-300 font-semibold border border-[#0b7d7c]/20 dark:border-teal-800/60'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border border-transparent'
-                      }`}
-                    >
-                      <span className="flex items-center space-x-2.5 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0b7d7c] dark:text-teal-300' : 'text-slate-400 dark:text-slate-500'}`} />
-                        {sidebarOpen && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {sidebarOpen && isNotifItem && unreadNotificationCount > 0 && (
-                        <span className="bg-[#0b7d7c] text-white px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0">
-                          {unreadNotificationCount}
-                        </span>
-                      )}
-                    </button>
-
-                    {/* Sidebar Inline Expandable Notifications Preview (3-4 items + Show more -> full page) */}
-                    {isNotifItem && sidebarOpen && sidebarNotifExpanded && (
-                      <div
-                        data-testid="sidebar-notifications-preview"
-                        className="ml-1.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1.5 shadow-xs"
-                      >
-                        <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-200/80 dark:border-slate-700">
-                          <span className="text-[11px] font-bold text-[#262467] dark:text-slate-100">
-                            Recent ({sidebarPreviewItems.length})
-                          </span>
-                          {unreadNotificationCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => markNotificationAsRead()}
-                              className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
-                            >
-                              Mark all read
-                            </button>
-                          )}
-                        </div>
-
-                        {sidebarPreviewItems.length === 0 ? (
-                          <div className="px-2 py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
-                            No notifications yet.
-                          </div>
-                        ) : (
-                          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
-                            {sidebarPreviewItems.map((n) => (
-                              <div
-                                key={n.id}
-                                className={`p-2 rounded-lg border text-[11px] space-y-1 ${
-                                  n.read
-                                    ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                                    : 'bg-white dark:bg-slate-900 border-[#0b7d7c]/35 text-slate-900 dark:text-slate-100'
-                                }`}
-                              >
-                                <div className="flex items-start justify-between gap-1.5">
-                                  <span className="font-semibold leading-tight flex items-center gap-1 min-w-0">
-                                    {!n.read && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] shrink-0" />
-                                    )}
-                                    <span className="truncate">{n.title}</span>
-                                  </span>
-                                  <button
-                                    type="button"
-                                    aria-label={`Delete notification ${n.title}`}
-                                    onClick={() => deleteNotification(n.id)}
-                                    className="text-slate-400 hover:text-rose-600 shrink-0"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                </div>
-                                <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400 line-clamp-2">
-                                  {n.message}
-                                </p>
-                                {!n.read && (
-                                  <button
-                                    type="button"
-                                    onClick={() => markNotificationAsRead(n.id)}
-                                    className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
-                                  >
-                                    Mark as read
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveTab('notifications');
-                            setSidebarNotifExpanded(false);
-                            setSelectedAppDetail(null);
-                          }}
-                          className="w-full py-1.5 rounded-lg bg-[#262467] hover:bg-[#1b194d] text-white text-[11px] font-semibold transition flex items-center justify-center gap-1"
-                        >
-                          <span>Show more</span>
-                          <ChevronRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setIsCreatingJob(false);
+                      setEditingJob(null);
+                      setSelectedAppDetail(null);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#0b7d7c]/10 dark:bg-teal-950/50 text-[#0b7d7c] dark:text-teal-300 font-semibold border border-[#0b7d7c]/20 dark:border-teal-800/60'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center space-x-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0b7d7c] dark:text-teal-300' : 'text-slate-400 dark:text-slate-500'}`} />
+                      {sidebarOpen && <span className="truncate">{item.label}</span>}
+                    </span>
+                  </button>
                 );
               })}
           </nav>
@@ -1526,7 +1545,6 @@ export default function App() {
                 onClick={() => {
                   setActiveTab('profile');
                   setSelectedAppDetail(null);
-                  setSidebarNotifExpanded(false);
                 }}
                 className="w-full text-left bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1 transition cursor-pointer"
               >
@@ -2241,7 +2259,7 @@ export default function App() {
             })()}
 
             {/* ==================== NOTIFICATIONS FULL PAGE ==================== */}
-            {currentTab === 'notifications' && !userIsSuperAdmin && (() => {
+            {currentTab === 'notifications' && (() => {
               const filteredNotifications =
                 notifPageFilter === 'unread'
                   ? notifications.filter((n) => !n.read)
@@ -2385,46 +2403,150 @@ export default function App() {
             {/* ==================== LEARNING PORTAL ==================== */}
             {currentTab === 'learning' && (
               <div className="space-y-6">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-[#262467] dark:text-white">Pre-Onboarding Learning Portal (LMS)</h2>
-                  <p className="text-slate-600 dark:text-slate-300 text-sm">Mandatory training modules for newly accepted candidates and staff onboarding (Step 11).</p>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-[#262467] dark:text-white">Pre-Onboarding Learning Portal (LMS)</h2>
+                    <p className="text-slate-600 dark:text-slate-300 text-sm">
+                      Training modules, due dates, and role-assigned onboarding curriculum (Step 11).
+                    </p>
+                  </div>
+                  {canManageLms && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingLmsModule(null);
+                        setLmsForm({
+                          title: '',
+                          description: '',
+                          duration: '15 mins',
+                          dueDate: '',
+                          assignedRoles: ['Candidate'],
+                        });
+                        setShowLmsModal(true);
+                      }}
+                      className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow transition-all flex items-center space-x-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Add LMS Module</span>
+                    </button>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {learningModules.map(mod => (
-                    <div key={mod.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
-                      <div>
-                        <div className="flex justify-between items-start mb-3">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium flex items-center space-x-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>{mod.duration}</span>
-                          </span>
-                          {mod.completed ? (
-                            <span className="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs px-2.5 py-0.5 rounded-full flex items-center space-x-1 font-semibold">
-                              <Check className="w-3 h-3" />
-                              <span>Completed</span>
+                {displayedLearningModules.length === 0 ? (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+                    <BookOpen className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                    <div className="text-sm font-bold text-[#262467] dark:text-white">No LMS modules assigned</div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {canManageLms
+                        ? 'Click "Add LMS Module" to create training content and assign it to roles.'
+                        : 'Modules assigned to your role will appear here once added by an administrator.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {displayedLearningModules.map((mod) => (
+                      <div key={mod.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4">
+                        <div className="space-y-3">
+                          <div className="flex justify-between items-start gap-2">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium flex items-center space-x-1">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>{mod.duration}</span>
                             </span>
-                          ) : (
-                            <span className="bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs px-2.5 py-0.5 rounded-full font-semibold">
-                              Pending
-                            </span>
+                            {mod.completed ? (
+                              <span className="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs px-2.5 py-0.5 rounded-full flex items-center space-x-1 font-semibold">
+                                <Check className="w-3 h-3" />
+                                <span>Completed</span>
+                              </span>
+                            ) : (
+                              <span className="bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                                Pending
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-lg font-bold text-[#262467] dark:text-white">{mod.title}</h3>
+                          <p className="text-slate-600 dark:text-slate-300 text-sm leading-relaxed">{mod.description}</p>
+
+                          <div className="space-y-2 pt-1">
+                            {mod.dueDate && (
+                              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-lg">
+                                <Calendar className="w-3.5 h-3.5" />
+                                <span>Due: {formatShortDate(mod.dueDate)}</span>
+                              </div>
+                            )}
+
+                            {Array.isArray(mod.assignedRoles) && mod.assignedRoles.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {mod.assignedRoles.map((roleName) => (
+                                  <span
+                                    key={roleName}
+                                    className="bg-[#262467]/10 dark:bg-indigo-950/60 text-[#262467] dark:text-indigo-200 border border-[#262467]/20 dark:border-indigo-700/50 text-[11px] px-2 py-0.5 rounded-md font-semibold"
+                                  >
+                                    {roleName}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          {canManageLms && (
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingLmsModule(mod);
+                                  setLmsForm({
+                                    title: mod.title,
+                                    description: mod.description,
+                                    duration: mod.duration,
+                                    dueDate: mod.dueDate ? String(mod.dueDate).slice(0, 10) : '',
+                                    assignedRoles: Array.isArray(mod.assignedRoles) ? mod.assignedRoles : ['Candidate'],
+                                  });
+                                  setShowLmsModal(true);
+                                }}
+                                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-[#0b7d7c] dark:hover:text-teal-300 rounded-lg text-xs font-semibold flex items-center gap-1"
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                              </button>
+                              {confirmDeleteLmsId === mod.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteLmsModule(mod.id)}
+                                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold"
+                                >
+                                  Confirm
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteLmsId(mod.id)}
+                                  aria-label={`Delete module ${mod.title}`}
+                                  className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg text-xs font-semibold flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {!mod.completed && (
+                            <button
+                              type="button"
+                              onClick={() => completeLearningModule(mod.id)}
+                              className="w-full bg-[#0b7d7c] hover:bg-[#096463] text-white py-2.5 rounded-xl text-sm font-semibold shadow transition-all"
+                            >
+                              Complete Module
+                            </button>
                           )}
                         </div>
-                        <h3 className="text-lg font-bold text-[#262467] dark:text-white mb-2">{mod.title}</h3>
-                        <p className="text-slate-600 dark:text-slate-300 text-sm mb-6">{mod.description}</p>
                       </div>
-
-                      {!mod.completed && (
-                        <button
-                          onClick={() => completeLearningModule(mod.id)}
-                          className="w-full bg-[#0b7d7c] hover:bg-[#096463] text-white py-2.5 rounded-xl text-sm font-semibold shadow transition-all"
-                        >
-                          Complete Module
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2873,7 +2995,6 @@ export default function App() {
             }`}
             title="Click to open Ask assistant or drag to move"
           >
-            <GripHorizontal className="w-4 h-4 text-teal-300" />
             <MessageSquare className="w-4 h-4" />
             <span className="text-sm font-bold pr-0.5">Ask</span>
           </button>
@@ -2912,7 +3033,6 @@ export default function App() {
               className="bg-[#262467] text-white px-4 py-3 flex justify-between items-center cursor-grab active:cursor-grabbing select-none"
             >
               <div className="flex items-center space-x-2">
-                <GripHorizontal className="w-4 h-4 text-teal-300" />
                 <Sparkles className="w-4 h-4 text-teal-300" />
                 <span className="font-bold text-sm">Ask · Faysal Talent Assistant</span>
               </div>
@@ -2929,9 +3049,9 @@ export default function App() {
             <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex flex-wrap gap-1.5">
               {[
                 'What is my status?',
+                'Mera status kya hai?',
                 'What jobs match my CV?',
-                'How do I take the quiz?',
-                'How do I upload a video?'
+                'How do I take the quiz?'
               ].map((faq, idx) => (
                 <button
                   key={idx}
@@ -2948,12 +3068,18 @@ export default function App() {
 
               {chatMessages.map((m, i) => (
                 <div key={i} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[80%] p-3 rounded-2xl ${
+                  <div className={`max-w-[80%] p-3 rounded-2xl whitespace-pre-line ${
                     m.sender === 'user'
                       ? 'bg-[#0b7d7c] text-white rounded-br-none'
                       : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-sm rounded-bl-none'
                   }`}>
-                    {m.text}
+                    {m.text.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+                      part.startsWith('**') && part.endsWith('**') ? (
+                        <strong key={idx}>{part.slice(2, -2)}</strong>
+                      ) : (
+                        <React.Fragment key={idx}>{part}</React.Fragment>
+                      )
+                    )}
                   </div>
                 </div>
               ))}
@@ -2971,7 +3097,7 @@ export default function App() {
                 type="text"
                 value={chatInput}
                 onChange={e => setChatInput(e.target.value)}
-                placeholder="Ask about status, recommended jobs..."
+                placeholder="Ask in English or Roman Urdu..."
                 className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
               />
               <button type="submit" disabled={chatLoading} aria-label="Send question" className="bg-[#0b7d7c] hover:bg-[#096463] text-white p-2 rounded-xl">
@@ -3020,6 +3146,7 @@ export default function App() {
                   { id: 'issue_offers', label: 'Issue Offer Letters (HR)' },
                   { id: 'manage_users', label: 'Manage Users (Admin)' },
                   { id: 'manage_quizzes', label: 'Manage & Upload Quizzes' },
+                  { id: 'manage_lms', label: 'Manage LMS Modules & Assign Roles' },
                   { id: 'ai_settings', label: 'Configure AI Settings & Keys' },
                   { id: 'override_ats', label: 'Admin Override ATS Scores' }
                 ].map(perm => (
@@ -3697,23 +3824,27 @@ export default function App() {
           onReviseOffer={() => setOfferComposerApp(offerViewerApp)}
           onClose={() => setOfferViewerApp(null)}
           onRespond={async (payload) => {
-            await performWorkflowAction(offerViewerApp.id, 'respond_offer', payload);
-            setOfferViewerApp(null);
+            const updated = await performWorkflowAction(offerViewerApp.id, 'respond_offer', payload, {
+              throwOnError: true,
+            });
+            if (updated) {
+              setOfferViewerApp(null);
+            }
           }}
         />
       )}
 
-      {showAlertsModal && !userIsSuperAdmin && (
+      {showAlertsModal && (
         <div
           data-testid="topbar-notifications-popover"
-          className="fixed top-14 right-5 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl p-4 shadow-2xl space-y-3"
+          className="fixed top-20 right-5 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
             <div className="flex items-center space-x-2">
-              <Bell className="w-4 h-4 text-[#0b7d7c]" />
-              <h3 className="text-sm font-bold text-[#262467]">Notifications</h3>
+              <Bell className="w-4 h-4 text-[#0b7d7c] dark:text-teal-400" />
+              <h3 className="text-sm font-bold text-[#262467] dark:text-white">Notifications</h3>
               {unreadNotificationCount > 0 && (
-                <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums">
+                <span className="bg-[#0b7d7c]/10 dark:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums">
                   {unreadNotificationCount} unread
                 </span>
               )}
@@ -3723,7 +3854,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => markNotificationAsRead()}
-                  className="text-[11px] font-semibold text-[#0b7d7c] hover:underline whitespace-nowrap"
+                  className="text-[11px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline whitespace-nowrap"
                 >
                   Mark all read
                 </button>
@@ -3732,7 +3863,7 @@ export default function App() {
                 type="button"
                 aria-label="Close notifications preview"
                 onClick={() => setShowAlertsModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-0.5 rounded"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3741,8 +3872,8 @@ export default function App() {
 
           <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
             {notifications.length === 0 ? (
-              <div className="text-center py-6 text-slate-500 text-xs">
-                No notifications right now. You will receive updates after applying.
+              <div className="text-center py-6 text-slate-500 dark:text-slate-400 text-xs">
+                No notifications right now. Updates will appear here as workflow events occur.
               </div>
             ) : (
               notifications.slice(0, 4).map((n) => (
@@ -3750,15 +3881,15 @@ export default function App() {
                   key={n.id}
                   className={`p-3 rounded-xl border text-xs space-y-1 transition ${
                     n.type === 'rejected'
-                      ? 'bg-rose-50 border-rose-200 text-rose-900'
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
                       : n.type === 'success'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-900'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
                   } ${n.read ? 'opacity-75' : 'ring-1 ring-[#0b7d7c]/20'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold flex items-center space-x-1.5 min-w-0">
-                      {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] shrink-0" />}
+                      {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] dark:bg-teal-400 shrink-0" />}
                       <span className="truncate">{n.title}</span>
                     </span>
                     <span className="text-[10px] opacity-75 tabular-nums shrink-0">
@@ -3771,7 +3902,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => markNotificationAsRead(n.id)}
-                        className="text-[10px] font-semibold text-[#0b7d7c] hover:underline"
+                        className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
                       >
                         Mark as read
                       </button>
@@ -3779,7 +3910,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => deleteNotification(n.id)}
-                      className="text-[10px] font-semibold text-rose-600 hover:underline"
+                      className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
                     >
                       Delete
                     </button>
@@ -3789,32 +3920,159 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             {notifications.length > 0 ? (
               <button
                 type="button"
                 onClick={clearAllNotifications}
-                className="text-[11px] font-semibold text-rose-600 hover:underline"
+                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
               >
                 Delete all
               </button>
             ) : (
               <span />
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setShowAlertsModal(false);
-                setSidebarNotifExpanded(false);
-                setActiveTab('notifications');
-                setSelectedAppDetail(null);
-              }}
+            <a
+              href={notificationsNewTabHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setShowAlertsModal(false)}
               className="bg-[#262467] hover:bg-[#1b194d] text-white px-4 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1"
             >
-              <span>Show more</span>
+              <span>Show all</span>
               <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            </a>
           </div>
+        </div>
+      )}
+
+      {/* ==================== ADD / EDIT LMS MODULE MODAL ==================== */}
+      {showLmsModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveLmsModule}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-xl font-bold text-[#262467] dark:text-white flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-[#0b7d7c] dark:text-teal-400" />
+                <span>{editingLmsModule ? 'Edit LMS Module' : 'Add New LMS Module'}</span>
+              </h3>
+              <button
+                type="button"
+                aria-label="Close LMS modal"
+                onClick={() => setShowLmsModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="lms-title" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+                Module Title *
+              </label>
+              <input
+                id="lms-title"
+                type="text"
+                required
+                value={lmsForm.title}
+                onChange={(e) => setLmsForm({ ...lmsForm, title: e.target.value })}
+                placeholder="e.g. Islamic Banking & Shariah Compliance"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="lms-desc" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+                Description *
+              </label>
+              <textarea
+                id="lms-desc"
+                rows={3}
+                required
+                value={lmsForm.description}
+                onChange={(e) => setLmsForm({ ...lmsForm, description: e.target.value })}
+                placeholder="Describe the module learning outcomes and requirements..."
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="lms-duration" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+                  Duration *
+                </label>
+                <input
+                  id="lms-duration"
+                  type="text"
+                  required
+                  value={lmsForm.duration}
+                  onChange={(e) => setLmsForm({ ...lmsForm, duration: e.target.value })}
+                  placeholder="e.g. 20 mins"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="lms-due-date" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
+                  Completion Due Date
+                </label>
+                <input
+                  id="lms-due-date"
+                  type="date"
+                  value={lmsForm.dueDate}
+                  onChange={(e) => setLmsForm({ ...lmsForm, dueDate: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">
+                Assign Module to Roles
+              </div>
+              <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                {roles.map((r) => (
+                  <label key={r.id} className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={lmsForm.assignedRoles.includes(r.name)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setLmsForm({ ...lmsForm, assignedRoles: [...lmsForm.assignedRoles, r.name] });
+                        } else {
+                          setLmsForm({
+                            ...lmsForm,
+                            assignedRoles: lmsForm.assignedRoles.filter((roleName) => roleName !== r.name),
+                          });
+                        }
+                      }}
+                      className="text-[#0b7d7c] rounded"
+                    />
+                    <span>{r.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowLmsModal(false)}
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={lmsSaving}
+                className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-6 py-2 rounded-xl text-sm font-semibold shadow disabled:opacity-60"
+              >
+                {lmsSaving ? 'Saving...' : editingLmsModule ? 'Update Module' : 'Create Module'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

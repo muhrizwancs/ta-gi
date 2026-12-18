@@ -269,6 +269,8 @@ public class LearningModuleEntity
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Duration { get; set; } = string.Empty;
+    public string? DueDate { get; set; }
+    public List<string> AssignedRoles { get; set; } = new();
     public bool Completed { get; set; }
 }
 
@@ -298,6 +300,7 @@ public record AddNoteRequest(string? Text, string? ActorName, string? AuthorName
 public record WorkflowActionRequest(string? Action, JsonElement Payload);
 public record UpdateProfileRequest(string? UserId, string? Name, string? Phone, string? Headline, string? Bio);
 public record UploadProfileCvRequest(string? UserId, string? CvFileName, string? CvFileBase64, string? ResumeText);
+public record LearningModuleUpsertRequest(string? Title, string? Description, string? Duration, string? DueDate, List<string>? AssignedRoles, bool? Completed = null);
 
 public class RecommendedRoleDto
 {

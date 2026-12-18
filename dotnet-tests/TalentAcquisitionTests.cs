@@ -125,6 +125,11 @@ public class TalentAcquisitionTests
             Assert.Equal(6, await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Users));
             Assert.Equal(2, await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Jobs));
             Assert.Single(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Applications));
+
+            var modules = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.LearningModules);
+            Assert.Equal(3, modules.Count);
+            Assert.All(modules, m => Assert.NotEmpty(m.AssignedRoles));
+            Assert.All(modules, m => Assert.False(string.IsNullOrWhiteSpace(m.DueDate)));
         }
         finally
         {
@@ -133,5 +138,43 @@ public class TalentAcquisitionTests
                 File.Delete(dbPath);
             }
         }
+    }
+
+    [Fact]
+    public void IsSameOfferCompensation_DetectsSameNumericAmountWithDifferentFormatting()
+    {
+        Assert.True(_atsEvaluator.IsSameOfferCompensation("$140,000 / yr", "140,000"));
+        Assert.True(_atsEvaluator.IsSameOfferCompensation("PKR 140,000", "140000"));
+        Assert.False(_atsEvaluator.IsSameOfferCompensation("$140,000 / yr", "$155,000 / yr"));
+        Assert.False(_atsEvaluator.IsSameOfferCompensation("$140,000 / yr", "$140,000 / month"));
+    }
+
+    [Fact]
+    public void BuildDynamicChatReply_RespondsInRomanUrduWithLiveData()
+    {
+        Assert.True(_atsEvaluator.IsRomanUrdu("Meri application ka status kya hai?"));
+        Assert.False(_atsEvaluator.IsRomanUrdu("What is my application status?"));
+
+        var jobs = new List<JobEntity>
+        {
+            new() { Id = "job-1", Title = "Senior .NET Engineer", Department = "Engineering", WorkMode = "Remote", Location = "Remote", Type = "Full-time", MinAiScore = 70, Status = "Published" }
+        };
+        var apps = new List<ApplicationEntity>
+        {
+            new() { Id = "app-1", JobId = "job-1", CandidateId = "6", CurrentStep = 5, Status = "QuizPassed", AiScore = 88, QuizScore = 95 }
+        };
+        var reply = _atsEvaluator.BuildDynamicChatReply(
+            "Meri application ka status kya hai?",
+            new UserEntity { Id = "6", Name = "Alex Candidate", Role = "Candidate" },
+            apps,
+            jobs,
+            new List<QuizEntity>(),
+            new List<LearningModuleEntity>(),
+            "Gemini"
+        );
+
+        Assert.Contains("Senior .NET Engineer", reply);
+        Assert.Contains("Step 5/13", reply);
+        Assert.Contains("tafseel", reply, StringComparison.OrdinalIgnoreCase);
     }
 }
