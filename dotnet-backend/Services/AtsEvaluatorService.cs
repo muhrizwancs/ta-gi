@@ -253,7 +253,8 @@ public class AtsEvaluatorService
 
         bool HasAny(params string[] terms) => terms.Any(t => lower.Contains(t));
 
-        var asksStatus = HasAny("status", "application", "darkhwast", "marhala", "kahan", "progress", "update", "offer", "interview", "mulaqat", "result", "natija", "kab");
+        var asksInterviewOfferProcess = HasAny("how do interviews", "interviews and offers", "negotiation", "counter-offer", "reschedule");
+        var asksStatus = !asksInterviewOfferProcess && HasAny("status", "application", "darkhwast", "marhala", "kahan", "progress", "update", "offer", "interview", "mulaqat", "result", "natija", "kab");
         var asksJobs = HasAny("recommend", "suggest", "role", "roles", "job", "jobs", "vacancy", "vacancies", "opening", "openings", "naukri", "nokri", "bharti", "match", "salary", "tankhwa", "pay", "location", "jagah", "remote", "hybrid", "onsite", "konsi");
         var asksQuiz = HasAny("quiz", "test", "assessment", "sawal", "imtehan", "exam");
         var asksVideo = HasAny("video", "record", "upload", "clip");
@@ -296,9 +297,16 @@ public class AtsEvaluatorService
                 {
                     sb.Append(". ");
                 }
-                sb.Append("Ask me in English or Roman Urdu about your application status, interviews, offers, recommended roles, quizzes, or LMS access.");
+                sb.Append("Ask me anything about your application status, interviews, offers, recommended roles, quizzes, or LMS access.");
             }
             return sb.ToString();
+        }
+
+        if (asksInterviewOfferProcess)
+        {
+            return romanUrdu
+                ? "Interviews aur Offers Steps 8 se 12 mein chalte hain:\n1. **TA aur Hiring Interviews (Steps 8–9):** Aap ko Onsite office address ya Online meeting link milta hai, aur zaroorat parne par aap reschedule request bhej sakte hain.\n2. **Offer Letter aur Negotiation (Step 12):** HR offer letter issue karta hai — aap Accept, Decline, ya apni expected salary ke saath Counter-Offer submit kar sakte hain."
+                : "Here is how interviews and offers work (Steps 8–12):\n1. **TA & Department Interviews (Steps 8–9):** Interviews are scheduled either Onsite (with office address) or Online (with a meeting link), and you can request a reschedule if needed.\n2. **Offer Letter & Negotiation (Step 12):** Once approved, HR issues your formal offer letter — you can Accept, Decline, or submit a Counter-Offer with revised compensation expectations.";
         }
 
         if (asksStatus)
@@ -468,6 +476,6 @@ public class AtsEvaluatorService
               " Aap pooch sakte hain: \"Mera status kya hai?\", \"Mere liye konsi jobs hain?\", \"Quiz kaise doon?\", ya \"13 steps kya hain?\""
             : $"I can help you using live portal data: there are currently {publishedJobs.Count} published job(s)" +
               (userApps.Count > 0 ? $" and you have {userApps.Count} application(s) (latest: Step {userApps[0].CurrentStep} - {userApps[0].Status})." : ".") +
-              " Ask me about your status, matching jobs, quizzes, video interview, offers, or ask in Roman Urdu!";
+              " Ask me anything about your status, matching jobs, quizzes, video interview, or offers!";
     }
 }

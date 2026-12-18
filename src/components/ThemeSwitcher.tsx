@@ -1,6 +1,5 @@
 import React from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
-import { ThemeMode } from '../utils/theme';
+import { ThemeMode, getSystemPrefersDark, resolveEffectiveTheme } from '../utils/theme';
 
 interface ThemeSwitcherProps {
   themeMode: ThemeMode;
@@ -8,52 +7,55 @@ interface ThemeSwitcherProps {
   variant?: 'header' | 'surface' | 'full';
 }
 
-const OPTIONS: Array<{ id: ThemeMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'system', label: 'System', icon: Monitor },
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-];
-
 export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
   themeMode,
   onChangeTheme,
   variant = 'surface',
 }) => {
-  const wrapperClass =
-    variant === 'header'
-      ? 'inline-flex items-center rounded-lg bg-white/10 p-0.5 border border-white/15'
-      : variant === 'full'
-      ? 'grid grid-cols-3 rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700'
-      : 'inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700';
+  const effectiveTheme = resolveEffectiveTheme(themeMode, getSystemPrefersDark());
+  const isDark = effectiveTheme === 'dark';
+  const nextMode: ThemeMode = isDark ? 'light' : 'dark';
+  const toggleLabel = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+
+  const handleToggle = () => {
+    onChangeTheme(nextMode);
+  };
+
+  if (variant === 'full') {
+    return (
+      <button
+        type="button"
+        onClick={handleToggle}
+        data-testid="theme-toggle-button"
+        aria-label={toggleLabel}
+        title={toggleLabel}
+        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+      >
+        <span className="flex items-center space-x-2">
+          <span aria-hidden="true" className="text-base leading-none">{isDark ? '🌙' : '☀️'}</span>
+          <span>{isDark ? 'Dark Mode' : 'Light Mode'}</span>
+        </span>
+        <span className="text-[11px] font-medium text-[#0b7d7c] dark:text-teal-300">
+          {isDark ? 'Turn Light' : 'Turn Dark'}
+        </span>
+      </button>
+    );
+  }
 
   return (
-    <div role="group" aria-label="Color theme" className={wrapperClass}>
-      {OPTIONS.map((opt) => {
-        const Icon = opt.icon;
-        const active = themeMode === opt.id;
-        const btnClass =
-          variant === 'header'
-            ? active
-              ? 'bg-[#0b7d7c] text-white shadow-xs'
-              : 'text-slate-200 hover:text-white hover:bg-white/10'
-            : active
-            ? 'bg-white dark:bg-slate-950 text-[#262467] dark:text-teal-300 shadow-xs'
-            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
-
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => onChangeTheme(opt.id)}
-            aria-pressed={active}
-            title={`${opt.label} theme`}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap ${btnClass}`}
-          >
-            <Icon className="w-3.5 h-3.5 shrink-0" />
-            <span>{opt.label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      onClick={handleToggle}
+      data-testid="theme-toggle-button"
+      aria-label={toggleLabel}
+      title={toggleLabel}
+      className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border text-lg leading-none transition cursor-pointer ${
+        variant === 'header'
+          ? 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+          : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 shadow-xs'
+      }`}
+    >
+      <span aria-hidden="true">{isDark ? '🌙' : '☀️'}</span>
+    </button>
   );
 };

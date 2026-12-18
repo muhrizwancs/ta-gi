@@ -11,9 +11,114 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var m = localStorage.getItem('ta_theme_mode');
+          var dark = m === 'dark' || ((!m || m === 'system') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      body { margin: 0; }
+      .ta-splash-wrap {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background: #f8fafc;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      .ta-splash-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 24px;
+        padding: 32px;
+        max-width: 400px;
+        width: 100%;
+        box-sizing: border-box;
+        box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+        text-align: center;
+      }
+      .ta-splash-logo-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        margin: 0 auto 18px;
+      }
+      .ta-splash-logo {
+        height: 44px;
+        width: auto;
+        display: block;
+        object-fit: contain;
+        border-radius: 4px;
+        user-select: none;
+      }
+      .ta-splash-title {
+        font-weight: 800;
+        font-size: 17px;
+        line-height: 24px;
+        letter-spacing: -0.02em;
+        color: #262467;
+        margin: 0 0 6px;
+        padding: 0;
+      }
+      .ta-splash-sub {
+        font-size: 12px;
+        line-height: 18px;
+        color: #475569;
+        margin: 0 0 18px;
+        padding: 0;
+      }
+      .ta-splash-dots {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 6px 0;
+      }
+      .ta-splash-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 9999px;
+        display: inline-block;
+        animation: taSplashBounce 1s infinite;
+      }
+      @keyframes taSplashBounce {
+        0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8, 0, 1, 1); }
+        50% { transform: translateY(0); animation-timing-function: cubic-bezier(0, 0, 0.2, 1); }
+      }
+      html.dark .ta-splash-wrap { background: #020617; }
+      html.dark .ta-splash-card { background: #0f172a; border-color: #1e293b; }
+      html.dark .ta-splash-logo-wrap { background: #ffffff; padding: 4px 10px; border-radius: 12px; }
+      html.dark .ta-splash-title { color: #ffffff; }
+      html.dark .ta-splash-sub { color: #cbd5e1; }
+    </style>
   </head>
   <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased min-h-screen">
-    <div id="root"></div>
+    <div id="root">
+      <div class="ta-splash-wrap">
+        <div class="ta-splash-card">
+          <div class="ta-splash-logo-wrap">
+            <img src="/assets/aistudio/faisal-logo__1__24c29f5d.jpg" alt="Faysal Bank" class="ta-splash-logo" />
+          </div>
+          <h1 class="ta-splash-title">Faysal Bank Talent Acquisition</h1>
+          <p class="ta-splash-sub">Loading your recruitment workspace...</p>
+          <div class="ta-splash-dots" role="status" aria-label="Loading workspace">
+            <span class="ta-splash-dot" style="background:#262467;animation-delay:0ms;"></span>
+            <span class="ta-splash-dot" style="background:#0b7d7c;animation-delay:150ms;"></span>
+            <span class="ta-splash-dot" style="background:#262467;animation-delay:300ms;"></span>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

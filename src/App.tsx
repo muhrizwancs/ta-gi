@@ -35,11 +35,12 @@ import { JobManagementView } from './components/JobManagementView';
 import { QuizManagementView } from './components/QuizManagementView';
 import { FaysalLogo } from './components/FaysalLogo';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
-import { ThemeMode, applyThemeToDocument, getStoredThemeMode } from './utils/theme';
+import { THEME_STORAGE_KEY, ThemeMode, applyThemeToDocument, getStoredThemeMode } from './utils/theme';
 
 
 export default function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode());
+  const [homeThemeMode, setHomeThemeMode] = useState<ThemeMode>('system');
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
@@ -47,6 +48,8 @@ export default function App() {
     const uidParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('uid') : null;
     return Boolean(localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id') || uidParam);
   });
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [loadingSlow, setLoadingSlow] = useState<boolean>(false);
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
 
@@ -123,7 +126,7 @@ export default function App() {
   const [notifPageFilter, setNotifPageFilter] = useState<'all' | 'unread'>('all');
   const [notifVisibleCount, setNotifVisibleCount] = useState(4);
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai', text: string }>>([
-    { sender: 'ai', text: 'Hi! I am the Faysal Bank Talent Assistant. Ask me in English or Roman Urdu about your status, jobs, quizzes, interviews, or offers!' }
+    { sender: 'ai', text: 'Hi! I am the Faysal Bank Talent Assistant. Ask me anything about your status, jobs, quizzes, interviews, or offers!' }
   ]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
@@ -169,18 +172,32 @@ export default function App() {
   // Role Edit/Create form
   const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: [] as string[] });
 
+  const activeThemeMode = currentUser ? themeMode : homeThemeMode;
+
+  const handlePortalThemeChange = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch {}
+  };
+
   useEffect(() => {
-    applyThemeToDocument(themeMode);
-    if (themeMode !== 'system' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    applyThemeToDocument(activeThemeMode);
+    if (activeThemeMode !== 'system' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
     }
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => applyThemeToDocument('system');
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, [themeMode]);
+  }, [activeThemeMode]);
 
   useEffect(() => {
+    let active = true;
+    const slowTimer = window.setTimeout(() => {
+      if (active) setLoadingSlow(true);
+    }, 2500);
+
     const restoreSession = async () => {
       const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const uidParam = searchParams?.get('uid');
@@ -210,14 +227,32 @@ export default function App() {
           console.error('Session restore failed:', e);
           await fetchData(null);
         } finally {
-          setSessionChecking(false);
+          window.clearTimeout(slowTimer);
+          if (active) {
+            setSessionChecking(false);
+            setInitialLoading(false);
+            setLoadingSlow(false);
+          }
         }
       } else {
-        await fetchData(null);
-        setSessionChecking(false);
+        try {
+          await fetchData(null);
+        } finally {
+          window.clearTimeout(slowTimer);
+          if (active) {
+            setSessionChecking(false);
+            setInitialLoading(false);
+            setLoadingSlow(false);
+          }
+        }
       }
     };
     restoreSession();
+
+    return () => {
+      active = false;
+      window.clearTimeout(slowTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -579,6 +614,7 @@ export default function App() {
     localStorage.removeItem('ta_active_tab');
     sessionStorage.removeItem('ta_session_user_id');
     setCurrentUser(null);
+    setHomeThemeMode('system');
     setSelectedAppDetail(null);
     setSelectedUserDetail(null);
     setNotifications([]);
@@ -1208,10 +1244,9 @@ export default function App() {
     }
   };
 
-  const sendChatMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim() || chatLoading) return;
-    const userMsg = chatInput;
+  const submitChatMessage = async (rawMessage: string) => {
+    const userMsg = rawMessage.trim();
+    if (!userMsg || chatLoading) return;
     setChatMessages(prev => [...prev, { sender: 'user', text: userMsg }]);
     setChatInput('');
     setChatLoading(true);
@@ -1229,6 +1264,11 @@ export default function App() {
     } finally {
       setChatLoading(false);
     }
+  };
+
+  const sendChatMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitChatMessage(chatInput);
   };
 
   const completeLearningModule = async (id: string) => {
@@ -1317,11 +1357,53 @@ export default function App() {
     '13. Onboard & Employee'
   ];
 
-  // ==================== SESSION RESTORATION LOADING ====================
-  if (sessionChecking) {
+  // ==================== SESSION RESTORATION & INITIAL LOADING PAGE ====================
+  if (sessionChecking || initialLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6 font-sans">
-        <div className="text-sm font-medium text-slate-600 dark:text-slate-300">Restoring your session...</div>
+      <div data-testid="app-loading-page" className="ta-splash-wrap">
+        <div className="ta-splash-card">
+          <div className="ta-splash-logo-wrap">
+            <img
+              src="/assets/aistudio/faisal-logo__1__24c29f5d.jpg"
+              alt="Faysal Bank"
+              className="ta-splash-logo"
+            />
+          </div>
+          <h1 className="ta-splash-title">Faysal Bank Talent Acquisition</h1>
+          <p className="ta-splash-sub">
+            {loadingSlow
+              ? 'Taking a bit longer than usual — preparing your workspace and latest openings...'
+              : 'Loading your recruitment workspace...'}
+          </p>
+
+          <div role="status" aria-label="Loading workspace" className="ta-splash-dots">
+            <span className="ta-splash-dot" style={{ background: '#262467', animationDelay: '0ms' }} />
+            <span className="ta-splash-dot" style={{ background: '#0b7d7c', animationDelay: '150ms' }} />
+            <span className="ta-splash-dot" style={{ background: '#262467', animationDelay: '300ms' }} />
+          </div>
+
+          {loadingSlow && (
+            <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-4 py-2 rounded-xl text-xs font-semibold transition shadow-xs"
+              >
+                Reload Page
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSessionChecking(false);
+                  setInitialLoading(false);
+                }}
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold transition"
+              >
+                Continue
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -1337,8 +1419,8 @@ export default function App() {
         setAuthError={setAuthError}
         authSuccess={authSuccess}
         setAuthSuccess={setAuthSuccess}
-        themeMode={themeMode}
-        onChangeTheme={setThemeMode}
+        themeMode={homeThemeMode}
+        onChangeTheme={setHomeThemeMode}
         initialRememberedEmail={localStorage.getItem('ta_remember_email') || ''}
       />
     );
@@ -1432,8 +1514,7 @@ export default function App() {
             data-testid="topbar-profile-button"
             className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition cursor-pointer whitespace-nowrap"
           >
-            <span className="font-semibold truncate max-w-[140px] text-slate-900 dark:text-slate-100">{currentUser.name}</span>
-            <span className="text-[11px] bg-[#0b7d7c] px-2 py-0.5 rounded text-white font-semibold">{currentUser.role}</span>
+            <span className="font-semibold truncate max-w-[160px] text-slate-900 dark:text-slate-100">{currentUser.name}</span>
             <ChevronDown className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform ${showProfileMenu ? 'rotate-180' : ''}`} />
           </button>
 
@@ -1469,7 +1550,7 @@ export default function App() {
 
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                 <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Appearance / Theme</div>
-                <ThemeSwitcher themeMode={themeMode} onChangeTheme={setThemeMode} variant="full" />
+                <ThemeSwitcher themeMode={themeMode} onChangeTheme={handlePortalThemeChange} variant="full" />
               </div>
 
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -1537,25 +1618,6 @@ export default function App() {
                 );
               })}
           </nav>
-
-          <div className="p-3 border-t border-slate-200 dark:border-slate-800">
-            {sidebarOpen && currentUser && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('profile');
-                  setSelectedAppDetail(null);
-                }}
-                className="w-full text-left bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1 transition cursor-pointer"
-              >
-                <div className="font-bold text-[#262467] dark:text-slate-100 truncate">
-                  {currentUser.name}
-                </div>
-                <div className="text-slate-500 dark:text-slate-400 truncate">{currentUser.email}</div>
-                <div className="text-[#0b7d7c] dark:text-teal-400 font-semibold">Role: {currentUser.role}</div>
-              </button>
-            )}
-          </div>
         </aside>
 
         {/* Content Area */}
@@ -1568,9 +1630,11 @@ export default function App() {
                   <div className="absolute right-0 top-0 w-80 h-80 bg-white/5 rounded-full blur-3xl pointer-events-none"></div>
 
                   <div className="max-w-2xl relative z-10 space-y-3.5">
-                    <FaysalLogo variant="whiteboard" size="md" />
                     <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight">
-                      Faysal Bank Talent Acquisition. Faster, fairer, fully tracked.
+                      <span className="block">Faysal Bank Talent Acquisition</span>
+                      <span className="block text-teal-200 mt-1 text-xl md:text-2xl font-bold">
+                        Faster, fairer, fully tracked.
+                      </span>
                     </h1>
                     <p className="text-slate-100 text-sm leading-relaxed">
                       From job posting to onboarding: smart CV screening, timed online quizzes, video answers, interviews, and offer negotiation in one transparent process.
@@ -3049,15 +3113,16 @@ export default function App() {
             <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex flex-wrap gap-1.5">
               {[
                 'What is my status?',
-                'Mera status kya hai?',
                 'What jobs match my CV?',
-                'How do I take the quiz?'
+                'How do I take the quiz?',
+                'How do interviews and offers work?'
               ].map((faq, idx) => (
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setChatInput(faq)}
-                  className="bg-white dark:bg-slate-900 hover:bg-[#0b7d7c]/10 dark:hover:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/25 dark:border-teal-700/60 px-2 py-1 rounded-lg text-[11px] font-medium transition shadow-xs"
+                  disabled={chatLoading}
+                  onClick={() => void submitChatMessage(faq)}
+                  className="bg-white dark:bg-slate-900 hover:bg-[#0b7d7c]/10 dark:hover:bg-teal-900/40 disabled:opacity-50 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/25 dark:border-teal-700/60 px-2 py-1 rounded-lg text-[11px] font-medium transition shadow-xs cursor-pointer"
                 >
                   {faq}
                 </button>
@@ -3085,8 +3150,15 @@ export default function App() {
               ))}
               {chatLoading && (
                 <div className="flex justify-start">
-                  <div className="bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm animate-pulse">
-                    Thinking...
+                  <div
+                    role="status"
+                    aria-label="Assistant is typing"
+                    data-testid="ask-typing-indicator"
+                    className="bg-white dark:bg-slate-800 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm rounded-bl-none flex items-center space-x-1.5"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[#0b7d7c] dark:bg-teal-400 animate-bounce [animation-delay:0ms]" />
+                    <span className="w-2 h-2 rounded-full bg-[#0b7d7c] dark:bg-teal-400 animate-bounce [animation-delay:150ms]" />
+                    <span className="w-2 h-2 rounded-full bg-[#0b7d7c] dark:bg-teal-400 animate-bounce [animation-delay:300ms]" />
                   </div>
                 </div>
               )}
@@ -3097,7 +3169,7 @@ export default function App() {
                 type="text"
                 value={chatInput}
                 onChange={e => setChatInput(e.target.value)}
-                placeholder="Ask in English or Roman Urdu..."
+                placeholder="Ask anything..."
                 className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
               />
               <button type="submit" disabled={chatLoading} aria-label="Send question" className="bg-[#0b7d7c] hover:bg-[#096463] text-white p-2 rounded-xl">
