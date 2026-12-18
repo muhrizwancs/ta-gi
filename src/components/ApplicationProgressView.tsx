@@ -16,7 +16,7 @@ import {
 import { Application, Job, Quiz, RoleDefinition, User } from '../types';
 import { hasPermission } from '../utils/rbac';
 import { evaluateResumeAgainstJob } from '../utils/ats';
-import { buildApplicationStepProgress, inferInterviewMode, isAtsQualified } from '../utils/workflow';
+import { buildApplicationStepProgress, canCompleteInterview, inferInterviewMode, isAtsQualified } from '../utils/workflow';
 import { formatShortDate, getApplicationStageBadge } from '../utils/datatable';
 import { isPlayableVideoUrl } from '../utils/video';
 
@@ -156,21 +156,21 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
     const resolvedMode = inferInterviewMode(iv);
     const isLink = typeof iv?.location === 'string' && /^https?:\/\//i.test(iv.location.trim());
     return (
-      <div className="space-y-2.5 pt-3 first:pt-0 border-t first:border-t-0 border-slate-100">
+      <div className="space-y-2.5 pt-3 first:pt-0 border-t first:border-t-0 border-slate-100 dark:border-slate-800">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div className="text-sm font-bold text-[#262467]">
-              {heading} · <span className="text-[#0b7d7c]">{resolvedMode}</span>
+            <div className="text-sm font-bold text-[#262467] dark:text-slate-100">
+              {heading} · <span className="text-[#0b7d7c] dark:text-teal-400">{resolvedMode}</span>
             </div>
             {hasDetails ? (
-              <div className="text-xs text-slate-600 mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
+              <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
                 <span>{formatShortDate(iv.date)} {iv.time || ''} ·</span>
                 {isLink ? (
                   <a
                     href={iv.location}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[#0b7d7c] font-semibold hover:underline"
+                    className="inline-flex items-center gap-1 text-[#0b7d7c] dark:text-teal-400 font-semibold hover:underline"
                   >
                     <span>Join Online Meeting</span>
                     <ExternalLink className="w-3 h-3" />
@@ -180,7 +180,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 )}
               </div>
             ) : (
-              <div className="text-xs text-slate-500 mt-0.5">Not scheduled yet.</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Not scheduled yet.</div>
             )}
           </div>
           <span className={`px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${statusBadgeClass}`}>
@@ -238,18 +238,36 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               <button
                 type="button"
                 onClick={() => onOpenScheduleInterview(stage)}
-                className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                className="border border-[#0b7d7c] text-[#0b7d7c] dark:text-teal-300 dark:border-teal-600 hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-semibold"
               >
                 {hasDetails ? 'Update Date / Time / Location' : `Schedule ${stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview`}
               </button>
               {hasDetails && (
-                <button
-                  type="button"
-                  onClick={() => onOpenCompleteInterview(stage)}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
-                >
-                  Complete & Rate Interview
-                </button>
+                canCompleteInterview(iv) ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenCompleteInterview(stage)}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  >
+                    Complete &amp; Rate Interview
+                  </button>
+                ) : (
+                  <div className="inline-flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled
+                      title="Interviewer cannot complete interview until candidate confirms attendance"
+                      className="bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-not-allowed opacity-80"
+                    >
+                      Complete &amp; Rate Interview
+                    </button>
+                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      {iv?.status === 'RescheduleRequested'
+                        ? 'Awaiting updated schedule & candidate confirmation'
+                        : 'Locked until candidate confirms attendance'}
+                    </span>
+                  </div>
+                )
               )}
             </>
           )}
@@ -287,24 +305,24 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   return (
     <div className="space-y-5">
       {/* Top Application Breadcrumb / Summary Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start space-x-3">
           <button
             type="button"
             onClick={onBack}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-lg mt-0.5 shrink-0"
+            className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 p-2 rounded-lg mt-0.5 shrink-0"
             aria-label="Back to Applications"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xl font-bold text-slate-900">{application.candidateName}</h2>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">{application.candidateName}</h2>
               <span className={`px-2.5 py-0.5 rounded text-xs font-semibold ${badgeToneClass}`}>
                 {stageBadge.label}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {application.candidateEmail} · {job?.title || 'Job Opening'} ({job?.department || 'Department'}) · Applied {formatShortDate(application.createdAt)}
             </p>
           </div>
@@ -313,7 +331,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
         <button
           type="button"
           onClick={onBack}
-          className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 self-start md:self-auto"
+          className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 self-start md:self-auto"
         >
           Back to Applications
         </button>
@@ -435,8 +453,8 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           )}
 
           {/* 1. Interviews Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h3 className="text-lg font-bold text-slate-900">Interviews</h3>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Interviews</h3>
 
             {renderInterviewRow(
               'Talent Acquisition interview',
@@ -454,13 +472,13 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           </div>
 
           {/* 2. Resume & AI evaluation Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-lg font-bold text-slate-900">Resume & AI evaluation</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Resume & AI evaluation</h3>
               <a
                 href={`/api/applications/${application.id}/cv`}
                 download
-                className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5"
+                className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Download CV ({application.cvFileName || `${application.candidateName.replace(/\s+/g, '_')}_CV.txt`})</span>
@@ -469,38 +487,38 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
 
             <div>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-normal text-slate-900 tabular-nums">
+                <span className="text-3xl font-normal text-slate-900 dark:text-slate-100 tabular-nums">
                   {Number(application.aiScore).toFixed(2)}%
                 </span>
-                <span className="text-sm text-slate-500 tabular-nums">
+                <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
                   match · required {Number(minRequired).toFixed(2)}%
                 </span>
               </div>
-              <p className="text-xs text-slate-600 mt-1">{application.aiFeedback}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{application.aiFeedback}</p>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1 text-xs">
               <div>
-                <div className="font-semibold text-slate-800">Skills</div>
-                <div className="text-slate-700 tabular-nums mt-0.5">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Skills</div>
+                <div className="text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">
                   {breakdown.skillsPct !== null ? `${breakdown.skillsPct}%` : '—%'}
                 </div>
               </div>
               <div>
-                <div className="font-semibold text-slate-800">Experience</div>
-                <div className="text-slate-700 tabular-nums mt-0.5">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Experience</div>
+                <div className="text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">
                   {breakdown.experiencePct !== null ? `${breakdown.experiencePct}%` : '—%'}
                 </div>
               </div>
               <div>
-                <div className="font-semibold text-slate-800">Education</div>
-                <div className="text-slate-700 tabular-nums mt-0.5">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Education</div>
+                <div className="text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">
                   {breakdown.educationPct !== null ? `${breakdown.educationPct}%` : '—%'}
                 </div>
               </div>
               <div>
-                <div className="font-semibold text-slate-800">Job relevance</div>
-                <div className="text-slate-700 tabular-nums mt-0.5">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Job relevance</div>
+                <div className="text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">
                   {breakdown.relevancePct !== null ? `${breakdown.relevancePct}%` : '—%'}
                 </div>
               </div>
@@ -508,14 +526,14 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 text-xs">
               <div>
-                <div className="font-semibold text-emerald-700">Matched skills</div>
-                <div className="text-slate-700 mt-0.5">
+                <div className="font-semibold text-emerald-700 dark:text-emerald-400">Matched skills</div>
+                <div className="text-slate-700 dark:text-slate-300 mt-0.5">
                   {breakdown.matchedSkills.length > 0 ? breakdown.matchedSkills.join(', ') : '—'}
                 </div>
               </div>
               <div>
-                <div className="font-semibold text-amber-600">Missing or insufficient evidence</div>
-                <div className="text-slate-700 mt-0.5">
+                <div className="font-semibold text-amber-600 dark:text-amber-400">Missing or insufficient evidence</div>
+                <div className="text-slate-700 dark:text-slate-300 mt-0.5">
                   {breakdown.missingSkills.length > 0 ? breakdown.missingSkills.join(', ') : 'None'}
                 </div>
               </div>
@@ -527,7 +545,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   type="button"
                   disabled={recalculating}
                   onClick={handleRecalc}
-                  className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5 disabled:opacity-50"
+                  className="border border-[#0b7d7c] text-[#0b7d7c] dark:text-teal-400 dark:border-teal-500/60 hover:bg-[#0b7d7c]/10 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${recalculating ? 'animate-spin' : ''}`} />
                   <span>{recalculating ? 'Recalculating...' : 'Recalculate ATS score'}</span>
@@ -538,7 +556,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 <button
                   type="button"
                   onClick={onOpenOverride}
-                  className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5"
+                  className="border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center space-x-1.5"
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>Override ATS score</span>
@@ -548,23 +566,23 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               <button
                 type="button"
                 onClick={() => setShowResumeText((prev) => !prev)}
-                className="text-xs text-slate-600 hover:text-slate-900 underline ml-auto"
+                className="text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 underline ml-auto"
               >
                 {showResumeText ? 'Hide CV text' : 'View extracted CV text'}
               </button>
             </div>
 
             {showResumeText && (
-              <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-48 overflow-y-auto whitespace-pre-wrap">
+              <div className="text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3 max-h-48 overflow-y-auto whitespace-pre-wrap">
                 {application.resumeText}
               </div>
             )}
           </div>
 
           {/* 3. Online quiz Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-2">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-slate-900">Online quiz</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Online quiz</h3>
               {isCandidate && readyForQuiz && (
                 <button
                   type="button"
@@ -577,7 +595,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
             </div>
 
             {application.quizScore !== null ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800 dark:text-slate-200">
                 <span>{quiz?.title || 'Assessment'}:</span>
                 <span className="font-medium tabular-nums">{application.quizScore}%</span>
                 <span
@@ -589,33 +607,33 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 >
                   {application.quizScore >= (quiz?.passingScore || 70) ? 'Passed' : 'Failed'}
                 </span>
-                <span className="text-xs text-slate-500 tabular-nums">
+                <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   (pass mark {(quiz?.passingScore || 70).toFixed(2)}%)
                 </span>
               </div>
             ) : !quizAssigned ? (
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <span className="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded font-semibold">
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded font-semibold">
                   Not required
                 </span>
                 <span>No quiz assigned for this role — candidates move directly to Step 6 Video Submission.</span>
               </div>
             ) : (
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 {quiz ? `${quiz.title} (pass mark ${quiz.passingScore.toFixed(2)}%) — Not attempted yet.` : 'Not attempted yet.'}
               </div>
             )}
           </div>
 
           {/* 4. Video Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   Video {application.videoDurationSec ? `(${application.videoDurationSec} s)` : ''}
                 </h3>
                 {application.videoSubmissionMode && (
-                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-700">
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200">
                     {application.videoSubmissionMode === 'upload' ? 'Uploaded File' : 'Live Recording'}
                   </span>
                 )}
@@ -633,7 +651,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   <button
                     type="button"
                     onClick={() => onStartVideo('upload')}
-                    className="bg-white hover:bg-slate-50 text-[#0b7d7c] border border-[#0b7d7c] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                    className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0b7d7c] dark:text-teal-400 border border-[#0b7d7c] dark:border-teal-500 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Upload Video</span>
@@ -642,21 +660,21 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               )}
             </div>
 
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Instruction: Please introduce yourself and tell us why you are a good fit for this role.
             </p>
 
             {application.videoUrl ? (
               <div className="space-y-3">
                 {isPlayableVideoUrl(application.videoUrl) ? (
-                  <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
-                      <span className="flex items-center gap-1.5 text-[#262467]">
+                  <div className="space-y-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span className="flex items-center gap-1.5 text-[#262467] dark:text-indigo-300">
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>1. Play Video in Browser</span>
                       </span>
                       {application.videoSubmissionMode && (
-                        <span className="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px] font-medium text-slate-600 capitalize">
+                        <span className="px-2 py-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-[11px] font-medium text-slate-600 dark:text-slate-300 capitalize">
                           {application.videoSubmissionMode === 'upload' ? 'Uploaded File' : 'Live Recording'}
                         </span>
                       )}
@@ -669,15 +687,15 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                       className="w-full max-h-72 rounded-lg bg-black border border-slate-800 shadow-sm"
                     />
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                      <div className="text-xs text-slate-600 font-medium truncate max-w-[220px]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+                      <div className="text-xs text-slate-600 dark:text-slate-300 font-medium truncate max-w-[220px]">
                         {application.videoFileName || 'candidate_interview.webm'}
                       </div>
                       <div className="flex items-center gap-2">
                         <a
                           href={application.videoUrl}
                           download={application.videoFileName || "candidate_interview.webm"}
-                          className="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                          className="bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>2. Download Video</span>
@@ -687,7 +705,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteVideo(true)}
-                            className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
+                            className="bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Delete Video</span>
@@ -697,14 +715,14 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                     </div>
 
                     {!isCandidate && confirmDeleteVideo && (
-                      <div className="bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900">
+                      <div className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900 dark:text-rose-200">
                         <span>Confirm deleting this candidate video submission?</span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             disabled={deletingVideo}
                             onClick={() => setConfirmDeleteVideo(false)}
-                            className="bg-white border border-slate-300 text-slate-700 px-2.5 py-1 rounded font-semibold"
+                            className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded font-semibold"
                           >
                             Cancel
                           </button>
@@ -738,11 +756,11 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 )}
 
                 {application.videoReview ? (
-                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg px-3.5 py-2.5 text-xs">
-                    <span className="font-semibold text-slate-800">
+                  <div className="bg-emerald-50/80 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
                       {application.videoReview.reviewerName || 'Talent Acquisition'}:{' '}
                     </span>
-                    <span className={application.videoReview.approved !== false ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                    <span className={application.videoReview.approved !== false ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-rose-700 dark:text-rose-300 font-semibold'}>
                       {application.videoReview.approved !== false ? 'Approved' : 'Not Selected'}
                     </span>
                   </div>
@@ -759,7 +777,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                       <button
                         type="button"
                         onClick={() => onTaReview(false, 'Not selected after video review')}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                        className="bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
                       >
                         Reject
                       </button>
@@ -768,14 +786,14 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 )}
               </div>
             ) : (
-              <div className="text-xs text-slate-500">No video submitted yet.</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">No video submitted yet.</div>
             )}
           </div>
 
           {/* 5. Final approval Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-2">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-bold text-slate-900">Final approval:</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Final approval:</div>
               {!isCandidate && canReview && application.currentStep === 9 && !application.forwardToHr && (
                 <button
                   type="button"
@@ -786,7 +804,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 </button>
               )}
             </div>
-            <div className="text-sm text-slate-700">
+            <div className="text-sm text-slate-700 dark:text-slate-300">
               {application.finalApproval
                 ? `Approved by ${application.finalApproval.approvedBy} on ${formatShortDate(application.finalApproval.approvedAt)}`
                 : application.forwardToHr
@@ -796,9 +814,9 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           </div>
 
           {/* 6. Offer letter Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-[#262467]">Offer letter</h3>
+              <h3 className="text-lg font-bold text-[#262467] dark:text-white">Offer letter</h3>
               {!isCandidate && canIssueOffer && application.forwardToHr && !application.offerIssued && (
                 <button
                   type="button"
@@ -821,7 +839,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
 
             {application.offerIssued && application.offerLetter ? (
               <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
+                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800 dark:text-slate-200">
                   <span className="font-semibold">{application.offerLetter.jobTitle}</span>
                   <span>·</span>
                   <span>{application.offerLetter.salary}</span>
@@ -849,21 +867,21 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   </span>
                 </div>
                 {application.offerNegotiation && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 text-xs text-amber-950 space-y-1">
+                  <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-lg px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200 space-y-1">
                     <div className="font-bold flex items-center gap-1.5">
-                      <Handshake className="w-3.5 h-3.5 text-amber-700" />
+                      <Handshake className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                       <span>Candidate Counter-Offer ({application.offerNegotiation.status})</span>
                     </div>
                     <div>
                       Requested Package: <strong>{application.offerNegotiation.requestedSalary}</strong>
                     </div>
                     {application.offerNegotiation.note && (
-                      <div className="text-amber-900">{application.offerNegotiation.note}</div>
+                      <div className="text-amber-900 dark:text-amber-300">{application.offerNegotiation.note}</div>
                     )}
                   </div>
                 )}
                 {application.offerLetter.validUntil && (
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
                     Valid until {formatShortDate(application.offerLetter.validUntil)}
                   </div>
                 )}
@@ -871,7 +889,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   <button
                     type="button"
                     onClick={onOpenOfferViewer}
-                    className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-teal-50 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                    className="border border-[#0b7d7c] text-[#0b7d7c] dark:text-teal-400 dark:border-teal-500/60 hover:bg-teal-50 dark:hover:bg-teal-950/40 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
                   >
                     {isCandidate && !application.offerAccepted && application.status !== 'OfferDeclined'
                       ? 'Review, Negotiate or Respond'
@@ -880,7 +898,7 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 {application.forwardToHr
                   ? 'Candidate is forwarded to HR. Offer letter can now be prepared.'
                   : 'Offer letter will be prepared after Final Approval & HR handoff.'}
@@ -890,9 +908,9 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
 
           {/* 7. Internal notes Card (Admin/Staff ONLY — never shown to Candidate!) */}
           {!isCandidate && (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
-              <div className="text-sm font-bold text-slate-900">
-                Internal notes <span className="font-normal text-slate-500">(never shown to the candidate)</span>
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-3">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Internal notes <span className="font-normal text-slate-500 dark:text-slate-400">(never shown to the candidate)</span>
               </div>
 
               <form onSubmit={handleSaveNote} className="flex gap-2">
@@ -902,12 +920,12 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                   onChange={(e) => setNoteInput(e.target.value)}
                   placeholder="Add a note"
                   aria-label="Add internal note"
-                  className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-[#0b7d7c]"
+                  className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
                 />
                 <button
                   type="submit"
                   disabled={addingNote || !noteInput.trim()}
-                  className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+                  className="border border-[#0b7d7c] text-[#0b7d7c] dark:text-teal-400 dark:border-teal-500/60 hover:bg-[#0b7d7c]/10 px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
                   Add
                 </button>
@@ -916,12 +934,12 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
               {Array.isArray(application.internalNotes) && application.internalNotes.length > 0 && (
                 <div className="space-y-2 pt-1">
                   {application.internalNotes.map((note) => (
-                    <div key={note.id} className="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-xs space-y-0.5">
-                      <div className="flex items-center justify-between text-slate-500">
-                        <span className="font-semibold text-slate-800">{note.authorName}</span>
+                    <div key={note.id} className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2.5 text-xs space-y-0.5">
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{note.authorName}</span>
                         <span>{formatShortDate(note.createdAt)}</span>
                       </div>
-                      <div className="text-slate-700">{note.text}</div>
+                      <div className="text-slate-700 dark:text-slate-300">{note.text}</div>
                     </div>
                   ))}
                 </div>
@@ -933,15 +951,15 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
         {/* RIGHT SIDEBAR: Pipeline (13 Steps) & History */}
         <div className="lg:col-span-4 space-y-5">
           {/* Pipeline Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h3 className="text-lg font-bold text-slate-900">Pipeline</h3>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Pipeline</h3>
             <div className="relative space-y-4">
               {steps.map((s, idx) => {
                 const isLast = idx === steps.length - 1;
                 return (
                   <div key={s.step} className="relative flex items-start space-x-3">
                     {!isLast && (
-                      <div className="absolute left-3.5 top-7 bottom-[-16px] w-px bg-slate-200" aria-hidden="true" />
+                      <div className="absolute left-3.5 top-7 bottom-[-16px] w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
                     )}
                     <div
                       className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold relative z-10 ${stepCircleColor(
@@ -958,8 +976,8 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                       )}
                     </div>
                     <div className="min-w-0 pt-0.5">
-                      <div className="text-xs font-bold text-slate-900 leading-snug">{s.label}</div>
-                      <div className="text-[11px] text-slate-500 leading-snug">{s.actor}</div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">{s.label}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{s.actor}</div>
                     </div>
                   </div>
                 );
@@ -968,9 +986,9 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           </div>
 
           {/* History Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
-            <h3 className="text-lg font-bold text-slate-900">History</h3>
-            <div className="divide-y divide-slate-100">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-3">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">History</h3>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {reversedHistory.map((h, i) => {
                 const d = new Date(h.timestamp);
                 const dateLabel = Number.isNaN(d.getTime())
@@ -983,10 +1001,10 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
                 return (
                   <div key={i} className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">{h.stage || `Step ${h.step}`}</span>
-                      <span className="text-slate-400 tabular-nums shrink-0">{dateLabel}</span>
+                      <span className="font-bold text-slate-900 dark:text-slate-100">{h.stage || `Step ${h.step}`}</span>
+                      <span className="text-slate-400 dark:text-slate-500 tabular-nums shrink-0">{dateLabel}</span>
                     </div>
-                    <div className="text-slate-600 leading-relaxed">
+                    <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
                       {h.actor ? `${h.actor} — ` : ''}
                       {h.title}
                     </div>

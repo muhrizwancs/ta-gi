@@ -4,6 +4,8 @@ import {
   Briefcase,
   CheckCircle2,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   FileCheck2,
   Globe,
   GraduationCap,
@@ -21,15 +23,20 @@ import {
 import { Job } from '../types';
 import { inferWorkMode } from '../utils/workflow';
 import { FaysalLogo } from './FaysalLogo';
+import { ThemeSwitcher } from './ThemeSwitcher';
+import { ThemeMode } from '../utils/theme';
 
 interface LandingPageProps {
   jobs: Job[];
-  onLogin: (email: string, password: string) => Promise<boolean>;
-  onRegister: (name: string, email: string, password: string) => Promise<boolean>;
+  onLogin: (email: string, password: string, rememberMe: boolean) => Promise<boolean>;
+  onRegister: (name: string, email: string, password: string, rememberMe: boolean) => Promise<boolean>;
   authError: string;
   setAuthError: (msg: string) => void;
   authSuccess: string;
   setAuthSuccess: (msg: string) => void;
+  themeMode: ThemeMode;
+  onChangeTheme: (mode: ThemeMode) => void;
+  initialRememberedEmail?: string;
 }
 
 const HIRING_PHASES = [
@@ -138,11 +145,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   setAuthError,
   authSuccess,
   setAuthSuccess,
+  themeMode,
+  onChangeTheme,
+  initialRememberedEmail = '',
 }) => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialRememberedEmail);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [name, setName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [roleFilter, setRoleFilter] = useState<'All' | 'Onsite' | 'Hybrid' | 'Remote'>('All');
@@ -167,6 +179,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setAuthMode(mode);
     setAuthError('');
     setAuthSuccess('');
+    setShowPassword(false);
     setAuthModalOpen(true);
   };
 
@@ -175,9 +188,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setIsSubmitting(true);
     try {
       if (authMode === 'login') {
-        await onLogin(email, password);
+        await onLogin(email, password, rememberMe);
       } else {
-        const ok = await onRegister(name, email, password);
+        const ok = await onRegister(name, email, password, rememberMe);
         if (ok) {
           setName('');
         }
@@ -188,44 +201,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       {/* 3-Zone Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 border-b border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
           {/* Zone 1: Brand */}
           <a href="#overview" className="flex shrink-0 items-center gap-3 whitespace-nowrap">
             <FaysalLogo variant="on-light" size="lg" />
-            <span className="hidden h-5 w-px bg-slate-200 sm:inline-block" />
-            <span className="hidden text-sm font-bold tracking-tight text-[#262467] sm:inline">
+            <span className="hidden h-5 w-px bg-slate-200 dark:bg-slate-700 sm:inline-block" />
+            <span className="hidden text-sm font-bold tracking-tight text-[#262467] dark:text-slate-100 sm:inline">
               Talent Acquisition
             </span>
           </a>
 
           {/* Zone 2: Single-line navigation links */}
-          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
-            <a href="#overview" className="whitespace-nowrap transition hover:text-[#0b7d7c]">
+          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300 md:flex">
+            <a href="#overview" className="whitespace-nowrap transition hover:text-[#0b7d7c] dark:hover:text-teal-300">
               Overview
             </a>
-            <a href="#open-roles" className="whitespace-nowrap transition hover:text-[#0b7d7c]">
+            <a href="#open-roles" className="whitespace-nowrap transition hover:text-[#0b7d7c] dark:hover:text-teal-300">
               Open Roles
             </a>
-            <a href="#hiring-flow" className="whitespace-nowrap transition hover:text-[#0b7d7c]">
+            <a href="#hiring-flow" className="whitespace-nowrap transition hover:text-[#0b7d7c] dark:hover:text-teal-300">
               Hiring Process
             </a>
-            <a href="#capabilities" className="whitespace-nowrap transition hover:text-[#0b7d7c]">
+            <a href="#capabilities" className="whitespace-nowrap transition hover:text-[#0b7d7c] dark:hover:text-teal-300">
               Capabilities
             </a>
-            <a href="#faq" className="whitespace-nowrap transition hover:text-[#0b7d7c]">
+            <a href="#faq" className="whitespace-nowrap transition hover:text-[#0b7d7c] dark:hover:text-teal-300">
               FAQ
             </a>
           </nav>
 
-          {/* Zone 3: Single Primary CTA */}
+          {/* Zone 3: Theme Switcher + Primary CTA */}
           <div className="flex shrink-0 items-center gap-3">
+            <ThemeSwitcher themeMode={themeMode} onChangeTheme={onChangeTheme} />
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#262467] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1b194d] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c] focus:ring-offset-2"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#262467] dark:bg-[#0b7d7c] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1b194d] dark:hover:bg-[#096463] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c] focus:ring-offset-2"
             >
               <Lock className="h-4 w-4 text-[#5eead4]" />
               Sign In
@@ -237,21 +251,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Hero Section */}
       <section
         id="overview"
-        className="relative overflow-hidden border-b border-slate-200/80 bg-white"
+        className="relative overflow-hidden border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900"
       >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(11,125,124,0.10),_transparent_55%),radial-gradient(ellipse_at_bottom_left,_rgba(38,36,103,0.08),_transparent_55%)]"
         />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-14">
+        <div className="relative mx-auto grid w-full max-w-[1440px] items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-14">
           <div className="space-y-6 lg:col-span-7">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0b7d7c]">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0b7d7c] dark:text-teal-400">
               Faysal Bank Islamic Banking &amp; Technology Careers
             </p>
-            <h1 className="text-4xl font-extrabold tracking-tight text-[#262467] sm:text-5xl lg:leading-[1.1]">
+            <h1 className="text-4xl font-extrabold tracking-tight text-[#262467] dark:text-white sm:text-5xl lg:leading-[1.1]">
               End-to-End Talent Acquisition &amp; Digital Hiring Portal
             </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+            <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300 sm:text-lg">
               One unified hiring workspace connecting candidates, Talent Acquisition, Hiring
               Departments, Management, and HR—from automated CV screening and online skill quizzes
               to video reviews, Onsite or Online interviews, and digital offer negotiation.
@@ -267,31 +281,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => openAuthModal('register')}
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-[#262467]/20 bg-white px-5 py-3 text-sm font-semibold text-[#262467] transition hover:border-[#262467]/40 hover:bg-slate-50"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-[#262467]/20 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-3 text-sm font-semibold text-[#262467] dark:text-slate-100 transition hover:border-[#262467]/40 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
-                <UserPlus className="h-4 w-4 text-[#0b7d7c]" />
+                <UserPlus className="h-4 w-4 text-[#0b7d7c] dark:text-teal-400" />
                 Create Candidate Account
               </button>
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-3 text-sm font-semibold text-slate-700 underline-offset-4 transition hover:text-[#262467] hover:underline"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200 underline-offset-4 transition hover:text-[#262467] dark:hover:text-teal-300 hover:underline"
               >
                 Sign In
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-100 pt-5 text-xs font-medium text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-100 dark:border-slate-800 pt-5 text-xs font-medium text-slate-500 dark:text-slate-400">
               <span>13-Stage Auditable Pipeline</span>
-              <span className="text-slate-300">·</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
               <span>Onsite, Hybrid &amp; Remote Roles</span>
-              <span className="text-slate-300">·</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
               <span>Live Ask Talent Assistant</span>
             </div>
           </div>
 
           {/* Framed Interactive Platform Architecture Card */}
           <div className="lg:col-span-5">
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#262467] p-6 text-white shadow-xl">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#262467] p-6 text-white shadow-xl">
               <div className="flex items-center justify-between border-b border-white/15 pb-4">
                 <FaysalLogo variant="whiteboard" size="md" />
                 <span className="font-mono text-xs text-teal-200">HIRING PORTAL v2.5</span>
@@ -334,13 +348,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Open Roles Section */}
-      <section id="open-roles" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <section id="open-roles" className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c]">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c] dark:text-teal-400">
               Current Opportunities
             </p>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] sm:text-3xl">
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] dark:text-white sm:text-3xl">
               Open Positions at Faysal Bank
             </h2>
           </div>
@@ -351,7 +365,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search role, department, city..."
-              className="w-56 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
+              className="w-56 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
             />
             {(['All', 'Onsite', 'Hybrid', 'Remote'] as const).map((mode) => (
               <button
@@ -360,8 +374,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={() => setRoleFilter(mode)}
                 className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                   roleFilter === mode
-                    ? 'bg-[#262467] text-white'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:border-[#0b7d7c] hover:text-[#0b7d7c]'
+                    ? 'bg-[#262467] dark:bg-[#0b7d7c] text-white'
+                    : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#0b7d7c] hover:text-[#0b7d7c] dark:hover:text-teal-300'
                 }`}
               >
                 {mode}
@@ -372,7 +386,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {publishedJobs.length === 0 ? (
-            <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+            <div className="col-span-full rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
               No active openings match your filter right now. Try switching work modes or sign in to
               view your ongoing applications.
             </div>
@@ -382,26 +396,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               return (
                 <article
                   key={job.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-[#0b7d7c]/50 hover:shadow-md"
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm transition hover:border-[#0b7d7c]/50 hover:shadow-md"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
-                      <span className="text-[#0b7d7c]">{job.department}</span>
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      <span className="text-[#0b7d7c] dark:text-teal-400">{job.department}</span>
                       <span className="font-mono">{mode}</span>
                     </div>
-                    <h3 className="mt-2 text-lg font-bold text-[#262467]">{job.title}</h3>
-                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
+                    <h3 className="mt-2 text-lg font-bold text-[#262467] dark:text-slate-100">{job.title}</h3>
+                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                       {job.description}
                     </p>
-                    <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    <div className="mt-4 space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-3 text-xs text-slate-500 dark:text-slate-400">
                       <div className="flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-[#0b7d7c]" />
+                        <MapPin className="h-3.5 w-3.5 text-[#0b7d7c] dark:text-teal-400" />
                         <span>
                           {mode} · {job.location}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Briefcase className="h-3.5 w-3.5 text-[#262467]" />
+                        <Briefcase className="h-3.5 w-3.5 text-[#262467] dark:text-slate-300" />
                         <span>
                           {job.type} · Min ATS {job.minAiScore}%
                           {job.salaryRange ? ` · ${job.salaryRange}` : ''}
@@ -409,8 +423,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                    <span className="text-xs font-medium text-slate-500">
+                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-4">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       {job.quizId ? 'Includes Online Quiz' : 'Direct Video Stage'}
                     </span>
                     <button
@@ -432,17 +446,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* 13-Step Process Blueprint */}
       <section
         id="hiring-flow"
-        className="border-y border-slate-200/80 bg-white py-14"
+        className="border-y border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 py-14"
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c]">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c] dark:text-teal-400">
               Structured Governance
             </p>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] sm:text-3xl">
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] dark:text-white sm:text-3xl">
               Complete 13-Stage Hiring Workflow
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               Every candidate application follows an explicit, role-audited progression with instant
               status updates and notifications.
             </p>
@@ -452,17 +466,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {HIRING_PHASES.map((group) => (
               <div
                 key={group.phase}
-                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6"
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-6"
               >
-                <div className="font-mono text-xs font-semibold text-[#0b7d7c]">
+                <div className="font-mono text-xs font-semibold text-[#0b7d7c] dark:text-teal-400">
                   {group.phase}
                 </div>
-                <h3 className="mt-2 text-lg font-bold text-[#262467]">{group.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{group.summary}</p>
-                <ul className="mt-4 space-y-2 border-t border-slate-200/80 pt-4 text-xs font-medium text-slate-700">
+                <h3 className="mt-2 text-lg font-bold text-[#262467] dark:text-slate-100">{group.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{group.summary}</p>
+                <ul className="mt-4 space-y-2 border-t border-slate-200/80 dark:border-slate-700 pt-4 text-xs font-medium text-slate-700 dark:text-slate-300">
                   {group.steps.map((s) => (
                     <li key={s} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0b7d7c]" />
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0b7d7c] dark:text-teal-400" />
                       <span>{s}</span>
                     </li>
                   ))}
@@ -474,12 +488,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Capabilities Grid */}
-      <section id="capabilities" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <section id="capabilities" className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c]">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c] dark:text-teal-400">
             Platform Architecture
           </p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] sm:text-3xl">
+          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] dark:text-white sm:text-3xl">
             Everything Built Into One Hiring Workspace
           </h2>
         </div>
@@ -490,13 +504,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             return (
               <div
                 key={item.title}
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm"
               >
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b7d7c]/10 text-[#0b7d7c]">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b7d7c]/10 dark:bg-teal-950 text-[#0b7d7c] dark:text-teal-300">
                   <Icon className="h-5 w-5" />
                 </div>
-                <h3 className="mt-4 text-base font-bold text-[#262467]">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description}</p>
+                <h3 className="mt-4 text-base font-bold text-[#262467] dark:text-slate-100">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{item.description}</p>
               </div>
             );
           })}
@@ -504,24 +518,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* FAQ + Bottom CTA */}
-      <section id="faq" className="border-t border-slate-200 bg-white py-14">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section id="faq" className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-14">
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c]">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0b7d7c] dark:text-teal-400">
                 Candidate &amp; Team Guide
               </p>
-              <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467]">
+              <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#262467] dark:text-white">
                 Frequently Asked Questions
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 Sign in with your candidate or internal team credentials to access your role
                 dashboard, notifications, and Ask assistant.
               </p>
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
-                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#262467] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1b194d]"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#262467] dark:bg-[#0b7d7c] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1b194d] dark:hover:bg-[#096463]"
               >
                 Sign In Now
                 <ArrowRight className="h-4 w-4" />
@@ -531,10 +545,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {LANDING_FAQS.map((item) => (
                 <div
                   key={item.q}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5"
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-5"
                 >
-                  <h3 className="text-sm font-bold text-[#262467]">{item.q}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.a}</p>
+                  <h3 className="text-sm font-bold text-[#262467] dark:text-slate-100">{item.q}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{item.a}</p>
                 </div>
               ))}
             </div>
@@ -543,8 +557,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Clean Footer */}
-      <footer className="border-t border-slate-200 bg-[#1b194d] text-slate-200">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-8 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-[#1b194d] text-slate-200">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start justify-between gap-4 px-4 py-8 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <FaysalLogo variant="whiteboard" size="sm" />
             <span className="text-sm font-semibold text-white">
@@ -575,8 +589,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Sign In / Register Modal */}
       {authModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-[#262467] px-6 py-4 text-white">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-[#262467] px-6 py-4 text-white">
               <div className="flex items-center gap-3">
                 <FaysalLogo variant="whiteboard" size="sm" />
                 <div className="text-xs font-semibold text-teal-200">Talent Portal Access</div>
@@ -592,7 +606,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="p-6">
-              <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+              <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => {
@@ -602,8 +616,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   }}
                   className={`rounded-lg py-2 transition ${
                     authMode === 'login'
-                      ? 'bg-white text-[#262467] shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-[#262467] dark:text-teal-300 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Sign In
@@ -617,8 +631,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   }}
                   className={`rounded-lg py-2 transition ${
                     authMode === 'register'
-                      ? 'bg-white text-[#262467] shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-[#262467] dark:text-teal-300 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Create Account
@@ -626,12 +640,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               {authError && (
-                <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                <div className="mb-4 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
                   {authError}
                 </div>
               )}
               {authSuccess && (
-                <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
+                <div className="mb-4 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                   {authSuccess}
                 </div>
               )}
@@ -641,7 +655,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <div>
                     <label
                       htmlFor="register-name"
-                      className="mb-1 block text-xs font-semibold text-slate-700"
+                      className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                     >
                       Full Name
                     </label>
@@ -652,7 +666,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="e.g. Ayesha Siddiqui"
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
                     />
                   </div>
                 )}
@@ -660,7 +674,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div>
                   <label
                     htmlFor="login-email"
-                    className="mb-1 block text-xs font-semibold text-slate-700"
+                    className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                   >
                     Email Address
                   </label>
@@ -673,7 +687,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@company.com"
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
                     />
                   </div>
                 </div>
@@ -681,7 +695,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div>
                   <label
                     htmlFor="login-password"
-                    className="mb-1 block text-xs font-semibold text-slate-700"
+                    className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                   >
                     Password
                   </label>
@@ -689,14 +703,39 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                     <input
                       id="login-password"
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter your password"
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 py-2.5 pl-10 pr-10 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0b7d7c] focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/20"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-2.5 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-0.5">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 select-none">
+                    <input
+                      id="login-remember-me"
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-[#0b7d7c] focus:ring-[#0b7d7c]"
+                    />
+                    <span>Remember me</span>
+                  </label>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    {rememberMe ? 'Stay signed in' : 'This session only'}
+                  </span>
                 </div>
 
                 <button

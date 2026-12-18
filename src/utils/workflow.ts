@@ -119,6 +119,10 @@ export function inferInterviewMode(iv?: { mode?: string; location?: string } | n
   return 'Onsite';
 }
 
+export function canCompleteInterview(iv?: { status?: string } | null): boolean {
+  return iv?.status === 'Confirmed';
+}
+
 export function buildApplicationStepProgress(
   app: Application,
   job?: Job,

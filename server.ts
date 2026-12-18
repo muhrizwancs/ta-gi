@@ -526,6 +526,31 @@ app.patch('/api/users/:id/toggle-block', (req, res) => {
   res.json(sanitizeUser(user));
 });
 
+app.put('/api/users/:id', (req, res) => {
+  db = loadDb();
+  const { id } = req.params;
+  const user = db.users.find(u => u.id === id);
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+  const isProtected = user.email.toLowerCase() === SUPER_ADMIN_EMAIL;
+  if (req.body.name && String(req.body.name).trim()) {
+    user.name = String(req.body.name).trim();
+  }
+  if (req.body.department !== undefined && String(req.body.department).trim()) {
+    user.department = String(req.body.department).trim();
+  }
+  if (req.body.role && !isProtected) {
+    const requestedRole = String(req.body.role).trim();
+    if (requestedRole.toLowerCase() === 'superadmin') {
+      return res.status(403).json({ error: 'Only one Super Admin (muhrizwan@gmail.com) is allowed.' });
+    }
+    user.role = requestedRole;
+  }
+  saveDb(db);
+  res.json(sanitizeUser(user));
+});
+
 // Profile Management Endpoints
 app.get('/api/profile', (req, res) => {
   db = loadDb();
@@ -1555,6 +1580,11 @@ app.post('/api/applications/:id/workflow', (req, res) => {
 
     case 'ta_interview':
     case 'complete_ta_interview':
+      if (appItem.taInterview?.status !== 'Confirmed') {
+        return res.status(400).json({
+          error: 'Cannot complete TA interview until the candidate confirms attendance.',
+        });
+      }
       appItem.currentStep = 8;
       appItem.taInterview = {
         ...(appItem.taInterview || { stage: 'TA' }),
@@ -1591,6 +1621,11 @@ app.post('/api/applications/:id/workflow', (req, res) => {
 
     case 'hiring_interview':
     case 'complete_hiring_interview':
+      if (appItem.hiringInterview?.status !== 'Confirmed') {
+        return res.status(400).json({
+          error: 'Cannot complete Hiring Department interview until the candidate confirms attendance.',
+        });
+      }
       appItem.currentStep = 9;
       appItem.hiringInterview = {
         ...(appItem.hiringInterview || { stage: 'HiringDepartment' }),

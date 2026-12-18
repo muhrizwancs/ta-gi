@@ -121,18 +121,18 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
         <div>
           <div className="flex items-center space-x-2">
-            <span className="bg-[#262467]/10 text-[#262467] text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+            <span className="bg-[#262467]/10 dark:bg-indigo-900/50 text-[#262467] dark:text-indigo-200 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
               Administration
             </span>
           </div>
-          <h2 className="text-2xl font-bold text-[#262467] mt-1 flex items-center gap-2">
-            <Briefcase className="w-6 h-6 text-[#0b7d7c]" />
+          <h2 className="text-2xl font-bold text-[#262467] dark:text-white mt-1 flex items-center gap-2">
+            <Briefcase className="w-6 h-6 text-[#0b7d7c] dark:text-teal-400" />
             <span>Job Management</span>
           </h2>
-          <p className="text-slate-600 text-sm mt-0.5">
+          <p className="text-slate-600 dark:text-slate-300 text-sm mt-0.5">
             Create, edit position requirements, adjust ATS pass scores, and assign or configure assessment quizzes.
           </p>
         </div>
@@ -151,35 +151,35 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
 
       {/* 2. Top Summary Metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase">Total Positions</div>
-          <div className="text-3xl font-extrabold text-slate-900 mt-1">{totalJobs}</div>
-          <div className="text-xs text-slate-500 mt-1">Across all departments</div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Total Positions</div>
+          <div className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">{totalJobs}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Across all departments</div>
         </div>
 
-        <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase">Active Published</div>
-          <div className="text-3xl font-extrabold text-emerald-600 mt-1">{activeJobs}</div>
-          <div className="text-xs text-emerald-700 font-medium mt-1">Accepting applications</div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Active Published</div>
+          <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{activeJobs}</div>
+          <div className="text-xs text-emerald-700 dark:text-emerald-300 font-medium mt-1">Accepting applications</div>
         </div>
 
-        <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase">Quizzes Assigned</div>
-          <div className="text-3xl font-extrabold text-[#262467] mt-1">
-            {jobsWithQuiz} <span className="text-base text-slate-400 font-normal">/ {totalJobs}</span>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Quizzes Assigned</div>
+          <div className="text-3xl font-extrabold text-[#262467] dark:text-white mt-1">
+            {jobsWithQuiz} <span className="text-base text-slate-400 dark:text-slate-500 font-normal">/ {totalJobs}</span>
           </div>
-          <div className="text-xs text-[#262467]/80 font-medium mt-1">With Step 5 assessments</div>
+          <div className="text-xs text-[#262467]/80 dark:text-slate-300 font-medium mt-1">With Step 5 assessments</div>
         </div>
 
-        <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase">Total Applications</div>
-          <div className="text-3xl font-extrabold text-[#0b7d7c] mt-1">{totalApplications}</div>
-          <div className="text-xs text-[#0b7d7c] font-medium mt-1">In hiring funnel</div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Total Applications</div>
+          <div className="text-3xl font-extrabold text-[#0b7d7c] dark:text-teal-400 mt-1">{totalApplications}</div>
+          <div className="text-xs text-[#0b7d7c] dark:text-teal-300 font-medium mt-1">In hiring funnel</div>
         </div>
       </div>
 
       {/* 3. Search and Filtering Controls */}
-      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm space-y-3">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -188,7 +188,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by job title, location, skills, or department..."
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 focus:outline-none focus:border-[#0b7d7c]"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
             />
           </div>
 
@@ -196,7 +196,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
             <select
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
-              className="bg-slate-50 border border-slate-300 text-slate-700 rounded-xl px-3 py-2 text-xs font-medium"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl px-3 py-2 text-xs font-medium"
               aria-label="Filter by department"
             >
               <option value="All">All Departments</option>
@@ -210,7 +210,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="bg-slate-50 border border-slate-300 text-slate-700 rounded-xl px-3 py-2 text-xs font-medium"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl px-3 py-2 text-xs font-medium"
               aria-label="Filter by status"
             >
               <option value="All">All Statuses</option>
@@ -222,7 +222,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
             <select
               value={selectedQuizFilter}
               onChange={(e) => setSelectedQuizFilter(e.target.value as any)}
-              className="bg-slate-50 border border-slate-300 text-slate-700 rounded-xl px-3 py-2 text-xs font-medium"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl px-3 py-2 text-xs font-medium"
               aria-label="Filter by quiz assignment"
             >
               <option value="All">All Quiz Statuses</option>
@@ -235,10 +235,10 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
 
       {/* 4. Jobs List */}
       {filteredJobs.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3">
-          <Briefcase className="w-10 h-10 text-slate-300 mx-auto" />
-          <h3 className="text-base font-bold text-slate-700">No Job Openings Match Your Filters</h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-3">
+          <Briefcase className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
+          <h3 className="text-base font-bold text-slate-700 dark:text-slate-200">No Job Openings Match Your Filters</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
             Try adjusting your search keywords or clear the filters to view all available positions.
           </p>
           <button
@@ -249,7 +249,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
               setSelectedStatus('All');
               setSelectedQuizFilter('All');
             }}
-            className="text-xs text-[#0b7d7c] font-semibold underline"
+            className="text-xs text-[#0b7d7c] dark:text-teal-400 font-semibold underline"
           >
             Reset all filters
           </button>
@@ -264,58 +264,58 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
             return (
               <div
                 key={job.id}
-                className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:border-slate-300 transition space-y-4"
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition space-y-4"
               >
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                   <div className="space-y-2 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-xl font-bold text-[#262467]">{job.title}</h3>
-                      <span className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                      <h3 className="text-xl font-bold text-[#262467] dark:text-white">{job.title}</h3>
+                      <span className="bg-[#262467]/10 dark:bg-indigo-900/50 text-[#262467] dark:text-indigo-200 border border-[#262467]/20 dark:border-indigo-700/50 text-xs px-2.5 py-0.5 rounded-full font-semibold">
                         {job.department}
                       </span>
-                      <span className="bg-slate-100 text-slate-700 border border-slate-200 text-xs px-2 py-0.5 rounded-full font-medium">
+                      <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs px-2 py-0.5 rounded-full font-medium">
                         {job.type}
                       </span>
                       <span
                         className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
                           job.status === 'Published'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                             : job.status === 'Draft'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                         }`}
                       >
                         {job.status}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
                       {job.description}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400 pt-1">
                       <span>
-                        <strong className="text-slate-700">Work Mode:</strong>{' '}
-                        <span className="font-semibold text-[#0b7d7c]">{inferWorkMode(job)}</span>
+                        <strong className="text-slate-700 dark:text-slate-200">Work Mode:</strong>{' '}
+                        <span className="font-semibold text-[#0b7d7c] dark:text-teal-400">{inferWorkMode(job)}</span>
                         {inferWorkMode(job) !== 'Remote' ? ` · ${job.location}` : ''}
                       </span>
                       {job.salaryRange && (
                         <span>
-                          <strong className="text-slate-700">Salary:</strong> {job.salaryRange}
+                          <strong className="text-slate-700 dark:text-slate-200">Salary:</strong> {job.salaryRange}
                         </span>
                       )}
                       {job.closingDate && (
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          <strong className="text-slate-700">Deadline:</strong> {formatShortDate(job.closingDate)}
+                          <strong className="text-slate-700 dark:text-slate-200">Deadline:</strong> {formatShortDate(job.closingDate)}
                         </span>
                       )}
                       <span>
-                        <strong className="text-slate-700">Min ATS Score:</strong>{' '}
-                        <span className="font-semibold text-[#262467]">{job.minAiScore}%</span>
+                        <strong className="text-slate-700 dark:text-slate-200">Min ATS Score:</strong>{' '}
+                        <span className="font-semibold text-[#262467] dark:text-indigo-300">{job.minAiScore}%</span>
                       </span>
-                      <span className="flex items-center gap-1 text-slate-700 font-semibold bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md">
-                        <Users className="w-3.5 h-3.5 text-[#0b7d7c]" />
+                      <span className="flex items-center gap-1 text-slate-700 dark:text-slate-200 font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md">
+                        <Users className="w-3.5 h-3.5 text-[#0b7d7c] dark:text-teal-400" />
                         <span>{jobApps.length} Applicants</span>
                       </span>
                     </div>
@@ -326,7 +326,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                         {job.skills.map((skill) => (
                           <span
                             key={skill}
-                            className="bg-slate-100 text-slate-700 border border-slate-200 text-[11px] px-2.5 py-0.5 rounded-md font-medium"
+                            className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] px-2.5 py-0.5 rounded-md font-medium"
                           >
                             {skill}
                           </span>
@@ -352,7 +352,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onToggleStatus(job, 'Closed')}
-                            className="border border-slate-300 hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium"
+                            className="border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium"
                             title="Close applications for this job"
                           >
                             Close Job
@@ -361,7 +361,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onToggleStatus(job, 'Published')}
-                            className="bg-emerald-50 border border-emerald-300 text-emerald-800 hover:bg-emerald-100 px-3 py-1.5 rounded-lg text-xs font-medium"
+                            className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-3 py-1.5 rounded-lg text-xs font-medium"
                             title="Publish and make active"
                           >
                             Publish
@@ -371,7 +371,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setDeletingJobId(job.id)}
-                          className="border border-rose-200 text-rose-600 hover:bg-rose-50 p-2 rounded-lg text-xs transition"
+                          className="border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 p-2 rounded-lg text-xs transition"
                           title="Delete job opening"
                           aria-label={`Delete ${job.title}`}
                         >
@@ -383,21 +383,21 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                 </div>
 
                 {/* 5. Assigned Quiz Status Banner */}
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="flex items-center space-x-2.5">
-                    <HelpCircle className={`w-4 h-4 ${linkedQuiz ? 'text-[#0b7d7c]' : 'text-slate-400'}`} />
+                    <HelpCircle className={`w-4 h-4 ${linkedQuiz ? 'text-[#0b7d7c] dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`} />
                     <div>
                       {linkedQuiz ? (
                         <span>
-                          <strong className="text-slate-800 font-semibold">Assigned Quiz:</strong>{' '}
-                          <span className="font-bold text-[#262467]">{linkedQuiz.title}</span>{' '}
-                          <span className="text-slate-500">
+                          <strong className="text-slate-800 dark:text-slate-200 font-semibold">Assigned Quiz:</strong>{' '}
+                          <span className="font-bold text-[#262467] dark:text-white">{linkedQuiz.title}</span>{' '}
+                          <span className="text-slate-500 dark:text-slate-400">
                             ({linkedQuiz.questions?.length || 0} questions · Pass: {linkedQuiz.passingScore}%)
                           </span>
                         </span>
                       ) : (
-                        <span className="text-slate-600">
-                          <strong className="text-slate-700">No Quiz Assigned:</strong> Candidates who pass ATS screening advance directly to Step 6 Video Submission.
+                        <span className="text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-700 dark:text-slate-200">No Quiz Assigned:</strong> Candidates who pass ATS screening advance directly to Step 6 Video Submission.
                         </span>
                       )}
                     </div>
@@ -407,7 +407,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onEditJob(job)}
-                      className="text-[#0b7d7c] font-bold hover:underline inline-flex items-center gap-1 self-start sm:self-auto shrink-0"
+                      className="text-[#0b7d7c] dark:text-teal-400 font-bold hover:underline inline-flex items-center gap-1 self-start sm:self-auto shrink-0"
                     >
                       <span>{linkedQuiz ? 'Change / Reassign Quiz' : 'Assign a Quiz'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -417,12 +417,12 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
 
                 {/* Delete Confirmation Box */}
                 {isDeletingCurrent && (
-                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs space-y-3">
-                    <div className="flex items-start gap-2.5 text-rose-800">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl p-4 text-xs space-y-3">
+                    <div className="flex items-start gap-2.5 text-rose-800 dark:text-rose-200">
+                      <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                       <div>
                         <strong>Are you sure you want to delete &ldquo;{job.title}&rdquo;?</strong>
-                        <p className="text-rose-700 mt-0.5">
+                        <p className="text-rose-700 dark:text-rose-300 mt-0.5">
                           This action will remove the job opening from the platform. Existing applications will remain in history.
                         </p>
                       </div>
@@ -432,7 +432,7 @@ export const JobManagementView: React.FC<JobManagementViewProps> = ({
                         type="button"
                         disabled={isDeleting}
                         onClick={() => setDeletingJobId(null)}
-                        className="bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                        className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold"
                       >
                         Cancel
                       </button>

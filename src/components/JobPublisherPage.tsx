@@ -428,23 +428,23 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
       : 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+    <div className="space-y-6 w-full">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
         <div className="flex items-center space-x-3">
           <button
             type="button"
             onClick={onCancel}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-xl transition-colors"
+            className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 p-2 rounded-xl transition-colors"
             aria-label="Back to Jobs"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h2 className="text-2xl font-bold text-[#262467] flex items-center gap-2">
-              {isEditing ? <Edit3 className="w-6 h-6 text-[#0b7d7c]" /> : <Briefcase className="w-6 h-6 text-[#0b7d7c]" />}
+            <h2 className="text-2xl font-bold text-[#262467] dark:text-white flex items-center gap-2">
+              {isEditing ? <Edit3 className="w-6 h-6 text-[#0b7d7c] dark:text-teal-400" /> : <Briefcase className="w-6 h-6 text-[#0b7d7c] dark:text-teal-400" />}
               <span>{isEditing ? `Edit Job Opening: ${initialJob?.title}` : 'Create & Publish Job Opening'}</span>
             </h2>
-            <p className="text-slate-600 text-sm">
+            <p className="text-slate-600 dark:text-slate-300 text-sm">
               {isEditing
                 ? 'Update role details, ATS screening threshold, job status, and assign or configure assessment quizzes.'
                 : 'Define role details, required skills, ATS screening threshold, closing date, and assessment quiz.'}
@@ -454,22 +454,22 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
       </div>
 
       {error && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-medium">
+        <div className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 px-4 py-3 rounded-xl text-sm font-medium">
           {error}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Role Overview & Metadata */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
-          <div className="flex items-center space-x-2 border-b border-slate-100 pb-3">
-            <Briefcase className="w-5 h-5 text-[#0b7d7c]" />
-            <h3 className="text-lg font-bold text-[#262467]">1. Position Details & Schedule</h3>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+          <div className="flex items-center space-x-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <Briefcase className="w-5 h-5 text-[#0b7d7c] dark:text-teal-400" />
+            <h3 className="text-lg font-bold text-[#262467] dark:text-white">1. Position Details & Schedule</h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className={isEditing ? 'md:col-span-1' : 'md:col-span-2'}>
-              <label htmlFor="pub-job-title" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-title" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Job Title *
               </label>
               <input
@@ -479,20 +479,20 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Senior Cloud Backend Engineer"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             {isEditing && (
               <div>
-                <label htmlFor="pub-job-status" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label htmlFor="pub-job-status" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Job Status
                 </label>
                 <select
                   id="pub-job-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-semibold"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-semibold"
                 >
                   <option value="Published">Published (Active)</option>
                   <option value="Draft">Draft</option>
@@ -502,14 +502,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             )}
 
             <div>
-              <label htmlFor="pub-job-dept" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-dept" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Department *
               </label>
               <select
                 id="pub-job-dept"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               >
                 <option value="Engineering">Engineering</option>
                 <option value="Product">Product</option>
@@ -522,14 +522,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             </div>
 
             <div>
-              <label htmlFor="pub-job-type" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-type" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Employment Type
               </label>
               <select
                 id="pub-job-type"
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               >
                 <option value="Full-time">Full-time</option>
                 <option value="Part-time">Part-time</option>
@@ -539,7 +539,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
             </div>
 
             <div>
-              <label htmlFor="pub-job-workmode" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-workmode" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Work Mode *
               </label>
               <select
@@ -552,7 +552,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                     setLocation(nextMode === 'Onsite' ? 'Faysal House HQ, Karachi' : 'Karachi (Hybrid)');
                   }
                 }}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               >
                 <option value="Onsite">Onsite (Office Required)</option>
                 <option value="Hybrid">Hybrid (Office + Remote)</option>
@@ -562,7 +562,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
 
             {workMode !== 'Remote' && (
               <div>
-                <label htmlFor="pub-job-location" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label htmlFor="pub-job-location" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                   {workMode === 'Onsite' ? 'Office Location *' : 'Hybrid Office Location *'}
                 </label>
                 <input
@@ -576,13 +576,13 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                       ? 'e.g. Faysal House, Shahrah-e-Faisal, Karachi'
                       : 'e.g. Karachi Head Office / 3 days onsite'
                   }
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
             )}
 
             <div>
-              <label htmlFor="pub-job-salary" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-salary" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Compensation Range
               </label>
               <input
@@ -591,14 +591,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                 value={salaryRange}
                 onChange={(e) => setSalaryRange(e.target.value)}
                 placeholder="e.g. $120,000 - $150,000 / yr"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label htmlFor="pub-job-deadline" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-deadline" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 <span className="inline-flex items-center space-x-1">
-                  <Calendar className="w-3.5 h-3.5 text-[#0b7d7c]" />
+                  <Calendar className="w-3.5 h-3.5 text-[#0b7d7c] dark:text-teal-400" />
                   <span>Application Closing Date</span>
                 </span>
               </label>
@@ -607,12 +607,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                 type="date"
                 value={closingDate}
                 onChange={(e) => setClosingDate(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label htmlFor="pub-job-minscore" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label htmlFor="pub-job-minscore" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Minimum ATS / AI Passing Score (%)
               </label>
               <input
@@ -622,21 +622,21 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                 max={95}
                 value={minAiScore}
                 onChange={(e) => setMinAiScore(Number(e.target.value))}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
         </div>
 
         {/* Section 2: Description, Requirements & Skills */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
-          <div className="flex items-center space-x-2 border-b border-slate-100 pb-3">
-            <Sparkles className="w-5 h-5 text-purple-600" />
-            <h3 className="text-lg font-bold text-slate-900">2. Description, Requirements & Skills</h3>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+          <div className="flex items-center space-x-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <Sparkles className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">2. Description, Requirements & Skills</h3>
           </div>
 
           <div>
-            <label htmlFor="pub-job-desc" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="pub-job-desc" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Job Description *
             </label>
             <textarea
@@ -646,12 +646,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe day-to-day responsibilities, team structure, and mission..."
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
 
           <div>
-            <label htmlFor="pub-job-req" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="pub-job-req" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Qualifications & Requirements *
             </label>
             <textarea
@@ -661,12 +661,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               value={requirements}
               onChange={(e) => setRequirements(e.target.value)}
               placeholder="List years of experience, degree/certifications, and core qualifications..."
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
 
           <div>
-            <label htmlFor="pub-job-skills" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="pub-job-skills" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Required Skills (comma-separated)
             </label>
             <input
@@ -675,14 +675,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               value={skillsText}
               onChange={(e) => setSkillsText(e.target.value)}
               placeholder="e.g. C#, .NET Core, React, TypeScript, SQL Server, Azure"
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
             />
             {parsedSkills.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-2.5">
                 {parsedSkills.map((skill) => (
                   <span
                     key={skill}
-                    className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 px-3 py-1 rounded-full text-xs font-semibold"
+                    className="bg-[#262467]/10 dark:bg-indigo-900/50 text-[#262467] dark:text-indigo-200 border border-[#262467]/20 dark:border-indigo-700/50 px-3 py-1 rounded-full text-xs font-semibold"
                   >
                     {skill}
                   </span>
@@ -692,8 +692,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
           </div>
         </div>
 
-        {/* Section 3: Assign Quiz (Optional) matching Screenshot 4 */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
+        {/* Section 3: Assign Quiz (Optional) */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
@@ -701,11 +701,11 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               className="flex items-center gap-2.5 text-left"
             >
               {assignSectionOpen ? (
-                <ChevronDown className="w-5 h-5 text-slate-700" />
+                <ChevronDown className="w-5 h-5 text-slate-700 dark:text-slate-300" />
               ) : (
-                <ChevronRight className="w-5 h-5 text-slate-700" />
+                <ChevronRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
               )}
-              <span className="text-lg font-bold text-[#262467]">Assign Quiz (Optional)</span>
+              <span className="text-lg font-bold text-[#262467] dark:text-white">Assign Quiz (Optional)</span>
               <span className="bg-[#262467] text-white text-xs font-bold px-2.5 py-0.5 rounded-md">
                 {selectedCount} selected
               </span>
@@ -715,7 +715,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedQuizId('')}
-                className="text-xs font-semibold text-rose-600 hover:underline"
+                className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
               >
                 Clear quiz assignment
               </button>
@@ -725,14 +725,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
           {assignSectionOpen && (
             <div className="space-y-4">
               {/* Two Tabs: 1. Select Existing Quiz | 2. Create New Quiz */}
-              <div className="flex border-b border-slate-200">
+              <div className="flex border-b border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setAssignTab('existing')}
                   className={`px-4 py-2.5 text-sm font-medium rounded-t-xl border border-b-0 transition -mb-px ${
                     assignTab === 'existing'
-                      ? 'bg-white text-[#262467] border-slate-200 font-semibold'
-                      : 'bg-transparent text-[#0b7d7c] border-transparent hover:text-[#096463]'
+                      ? 'bg-white dark:bg-slate-900 text-[#262467] dark:text-white border-slate-200 dark:border-slate-700 font-semibold'
+                      : 'bg-transparent text-[#0b7d7c] dark:text-teal-400 border-transparent hover:text-[#096463] dark:hover:text-teal-300'
                   }`}
                 >
                   1. Select Existing Quiz
@@ -742,8 +742,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                   onClick={() => setAssignTab('new')}
                   className={`px-4 py-2.5 text-sm font-medium rounded-t-xl border border-b-0 transition -mb-px ${
                     assignTab === 'new'
-                      ? 'bg-white text-[#262467] border-slate-200 font-semibold'
-                      : 'bg-transparent text-[#0b7d7c] border-transparent hover:text-[#096463]'
+                      ? 'bg-white dark:bg-slate-900 text-[#262467] dark:text-white border-slate-200 dark:border-slate-700 font-semibold'
+                      : 'bg-transparent text-[#0b7d7c] dark:text-teal-400 border-transparent hover:text-[#096463] dark:hover:text-teal-300'
                   }`}
                 >
                   2. Create New Quiz
@@ -761,14 +761,14 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                         onChange={(e) => setQuizSearch(e.target.value)}
                         placeholder="Search published quizzes"
                         aria-label="Search published quizzes"
-                        className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/30"
+                        className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/30"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={handleRefreshList}
                       disabled={refreshingQuizzes}
-                      className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 px-4 py-2.5 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 transition"
+                      className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 transition"
                     >
                       <RefreshCw className={`w-4 h-4 ${refreshingQuizzes ? 'animate-spin' : ''}`} />
                       <span>Refresh list</span>
@@ -776,12 +776,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                   </div>
 
                   {filteredQuizzes.length === 0 ? (
-                    <div className="p-6 text-center bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500 space-y-2">
+                    <div className="p-6 text-center bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-500 dark:text-slate-400 space-y-2">
                       <div>No matching quizzes found.</div>
                       <button
                         type="button"
                         onClick={() => setAssignTab('new')}
-                        className="text-[#0b7d7c] font-semibold hover:underline"
+                        className="text-[#0b7d7c] dark:text-teal-400 font-semibold hover:underline"
                       >
                         Switch to &ldquo;2. Create New Quiz&rdquo; to create one now
                       </button>
@@ -800,8 +800,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                             onClick={() => setSelectedQuizId(isSelected ? '' : q.id)}
                             className={`p-3.5 rounded-xl border cursor-pointer transition flex items-center justify-between gap-3 ${
                               isSelected
-                                ? 'border-[#0b7d7c] bg-[#0b7d7c]/10 ring-1 ring-[#0b7d7c]/30'
-                                : 'border-slate-200 bg-white hover:bg-slate-50'
+                                ? 'border-[#0b7d7c] bg-[#0b7d7c]/10 dark:bg-teal-900/30 ring-1 ring-[#0b7d7c]/30'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800'
                             }`}
                           >
                             <div className="flex items-start gap-3">
@@ -809,25 +809,25 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                                 className={`w-5 h-5 rounded-md border mt-0.5 flex items-center justify-center shrink-0 ${
                                   isSelected
                                     ? 'bg-[#0b7d7c] border-[#0b7d7c] text-white'
-                                    : 'bg-white border-slate-300'
+                                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600'
                                 }`}
                               >
                                 {isSelected && <Check className="w-3.5 h-3.5" />}
                               </div>
                               <div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-bold text-sm text-slate-900">{q.title}</span>
+                                  <span className="font-bold text-sm text-slate-900 dark:text-slate-100">{q.title}</span>
                                   <span
                                     className={`text-[11px] px-2 py-0.5 rounded font-semibold ${
                                       q.status === 'Draft'
-                                        ? 'bg-amber-100 text-amber-800'
+                                        ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
                                         : 'bg-emerald-600 text-white'
                                     }`}
                                   >
                                     {q.status === 'Draft' ? 'Draft' : 'Published'}
                                   </span>
                                 </div>
-                                <div className="text-xs text-slate-500 mt-0.5">
+                                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                   {q.questions?.length || 0} questions · {totalMarks} marks ·{' '}
                                   {q.durationMinutes === 0 ? 'No time limit' : `${q.durationMinutes ?? 15} min`} · Pass{' '}
                                   {q.passingScore}%
@@ -836,7 +836,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                               </div>
                             </div>
 
-                            <span className="text-xs font-semibold text-[#0b7d7c] shrink-0">
+                            <span className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-400 shrink-0">
                               {isSelected ? 'Selected' : 'Select'}
                             </span>
                           </div>
@@ -850,17 +850,17 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
               {assignTab === 'new' && (
                 <div className="space-y-5 pt-2">
                   {quizBuilderMsg && (
-                    <div className="bg-[#0b7d7c]/10 border border-[#0b7d7c]/30 text-[#262467] px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+                    <div className="bg-[#0b7d7c]/10 dark:bg-teal-900/30 border border-[#0b7d7c]/30 dark:border-teal-700/60 text-[#262467] dark:text-teal-200 px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       <span>{quizBuilderMsg}</span>
                     </div>
                   )}
 
                   {/* Quiz Metadata inside Job Creator */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+                  <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label htmlFor="inline-quiz-title" className="block text-xs font-bold text-slate-700 mb-1">
+                        <label htmlFor="inline-quiz-title" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                           Quiz title *
                         </label>
                         <input
@@ -869,11 +869,11 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           value={newQuizTitle}
                           onChange={(e) => setNewQuizTitle(e.target.value)}
                           placeholder="e.g. Senior Backend Technical Assessment"
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label htmlFor="inline-quiz-desc" className="block text-xs font-bold text-slate-700 mb-1">
+                        <label htmlFor="inline-quiz-desc" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                           Description
                         </label>
                         <input
@@ -882,13 +882,13 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           value={newQuizDesc}
                           onChange={(e) => setNewQuizDesc(e.target.value)}
                           placeholder="Brief overview shown in Quizzes Management"
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label htmlFor="inline-quiz-inst" className="block text-xs font-bold text-slate-700 mb-1">
+                      <label htmlFor="inline-quiz-inst" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                         Instructions shown to candidates
                       </label>
                       <textarea
@@ -897,13 +897,13 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                         value={newQuizInstructions}
                         onChange={(e) => setNewQuizInstructions(e.target.value)}
                         placeholder="Optional instructions displayed before starting..."
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                           Duration (min, 0 = none)
                         </label>
                         <input
@@ -911,11 +911,11 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           min={0}
                           value={newQuizDuration}
                           onChange={(e) => setNewQuizDuration(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                           Passing score (%)
                         </label>
                         <input
@@ -924,11 +924,11 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           max={100}
                           value={newQuizPassingScore}
                           onChange={(e) => setNewQuizPassingScore(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                           Maximum attempts
                         </label>
                         <input
@@ -936,11 +936,11 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           min={1}
                           value={newQuizMaxAttempts}
                           onChange={(e) => setNewQuizMaxAttempts(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                           Focus-loss threshold
                         </label>
                         <input
@@ -948,12 +948,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           min={0}
                           value={newQuizFocusThreshold}
                           onChange={(e) => setNewQuizFocusThreshold(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                         />
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-5 text-xs text-slate-700 pt-1">
+                    <div className="flex flex-wrap gap-5 text-xs text-slate-700 dark:text-slate-200 pt-1">
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
@@ -987,12 +987,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                   {/* Manual Add a question + Bulk import (CSV / PDF) */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Add a question manually */}
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-                      <h4 className="font-bold text-sm text-slate-900">Add a question</h4>
+                    <div className="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3">
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-white">Add a question</h4>
                       <select
                         value={qType}
                         onChange={(e) => handleQTypeChange(e.target.value as QuizQuestionType)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
                       >
                         <option value="SingleChoice">Multiple choice – one correct answer</option>
                         <option value="MultipleChoice">Multiple choice – multiple answers</option>
@@ -1004,13 +1004,13 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                         value={qText}
                         onChange={(e) => setQText(e.target.value)}
                         placeholder="Question text..."
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
                       />
 
                       <div className="space-y-1.5">
                         {OPTION_LETTERS.slice(0, qType === 'TrueFalse' ? 2 : 4).map((letter, idx) => (
-                          <div key={letter} className="flex items-stretch border border-slate-300 rounded-lg overflow-hidden">
-                            <span className="w-8 flex items-center justify-center bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700">
+                          <div key={letter} className="flex items-stretch border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-900">
+                            <span className="w-8 flex items-center justify-center bg-slate-50 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300">
                               {letter}
                             </span>
                             <input
@@ -1022,9 +1022,9 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                                 setQOptions(next);
                               }}
                               placeholder={`Answer option ${letter}`}
-                              className="flex-1 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none"
+                              className="flex-1 px-2.5 py-1.5 text-xs bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
                             />
-                            <label className="w-9 flex items-center justify-center bg-slate-50 border-l border-slate-200 cursor-pointer">
+                            <label className="w-9 flex items-center justify-center bg-slate-50 dark:bg-slate-800 border-l border-slate-200 dark:border-slate-700 cursor-pointer">
                               <input
                                 type={qType === 'MultipleChoice' ? 'checkbox' : 'radio'}
                                 name="inline_q_correct"
@@ -1044,12 +1044,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           value={qMarks}
                           onChange={(e) => setQMarks(Number(e.target.value))}
                           placeholder="Marks"
-                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs"
+                          className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
                         />
                         <select
                           value={qDifficulty}
                           onChange={(e) => setQDifficulty(e.target.value as QuizDifficulty)}
-                          className="bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs"
+                          className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100"
                         >
                           <option value="Easy">Easy</option>
                           <option value="Medium">Medium</option>
@@ -1060,7 +1060,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                           value={qCategory}
                           onChange={(e) => setQCategory(e.target.value)}
                           placeholder="Category"
-                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs"
+                          className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
                         />
                       </div>
 
@@ -1074,57 +1074,57 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                     </div>
 
                     {/* Bulk import CSV / PDF */}
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
-                      <h4 className="font-bold text-sm text-slate-900">Bulk import</h4>
+                    <div className="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-4">
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-white">Bulk import</h4>
 
                       <div className="space-y-2">
-                        <p className="text-xs text-slate-700">
+                        <p className="text-xs text-slate-700 dark:text-slate-300">
                           CSV file, UTF-8 (
                           <button
                             type="button"
                             onClick={handleDownloadCsvTemplate}
-                            className="text-[#0b7d7c] hover:underline font-medium"
+                            className="text-[#0b7d7c] dark:text-teal-400 hover:underline font-medium"
                           >
                             download template
                           </button>
                           ). Types: SingleChoice, MultipleChoice (A|C), TrueFalse.
                         </p>
-                        <div className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden">
+                        <div className="flex items-stretch border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
                           <input
                             ref={csvInputRef}
                             type="file"
                             accept=".csv,text/csv"
                             onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
-                            className="flex-1 text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:border-0 file:border-r file:border-slate-300 file:bg-slate-50 cursor-pointer"
+                            className="flex-1 text-xs text-slate-600 dark:text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:border-0 file:border-r file:border-slate-300 dark:file:border-slate-700 file:bg-slate-50 dark:file:bg-slate-800 dark:file:text-slate-200 cursor-pointer"
                           />
                           <button
                             type="button"
                             onClick={handleImportInlineCsv}
-                            className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 text-xs font-semibold shrink-0"
+                            className="border-l border-[#0b7d7c] dark:border-teal-600 text-[#0b7d7c] dark:text-teal-400 hover:bg-[#0b7d7c]/10 px-3 py-1.5 text-xs font-semibold shrink-0"
                           >
                             Import CSV
                           </button>
                         </div>
                       </div>
 
-                      <div className="space-y-2 pt-2 border-t border-slate-100">
-                        <p className="text-xs text-slate-700">
+                      <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+                        <p className="text-xs text-slate-700 dark:text-slate-300">
                           Text-based PDF: numbered questions, options A. B. C. D., and &ldquo;Correct Answer: B&rdquo;.
                           Imported as &ldquo;awaiting approval&rdquo;.
                         </p>
-                        <div className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden">
+                        <div className="flex items-stretch border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
                           <input
                             ref={pdfInputRef}
                             type="file"
                             accept=".pdf,application/pdf,.txt"
                             onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-                            className="flex-1 text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:border-0 file:border-r file:border-slate-300 file:bg-slate-50 cursor-pointer"
+                            className="flex-1 text-xs text-slate-600 dark:text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:border-0 file:border-r file:border-slate-300 dark:file:border-slate-700 file:bg-slate-50 dark:file:bg-slate-800 dark:file:text-slate-200 cursor-pointer"
                           />
                           <button
                             type="button"
                             disabled={extractingPdf}
                             onClick={handleExtractInlinePdf}
-                            className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3 py-1.5 text-xs font-semibold shrink-0"
+                            className="border-l border-[#0b7d7c] dark:border-teal-600 text-[#0b7d7c] dark:text-teal-400 hover:bg-[#0b7d7c]/10 px-3 py-1.5 text-xs font-semibold shrink-0"
                           >
                             {extractingPdf ? 'Extracting...' : 'Extract from PDF'}
                           </button>
@@ -1132,8 +1132,8 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                       </div>
 
                       {newQuizQuestions.length > 0 && (
-                        <div className="pt-2 border-t border-slate-100 space-y-2">
-                          <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-700 space-y-2">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                             <span>Draft Questions ({newQuizQuestions.length})</span>
                             {onCreateQuiz && (
                               <button
@@ -1150,12 +1150,12 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                             {newQuizQuestions.map((q, idx) => (
                               <div
                                 key={q.id || idx}
-                                className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                                className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
                               >
-                                <span className="truncate font-medium text-slate-800">
+                                <span className="truncate font-medium text-slate-800 dark:text-slate-200">
                                   {idx + 1}. {q.text}
                                   {q.awaitingApproval && (
-                                    <span className="ml-1.5 text-[10px] text-amber-700 font-bold">(Awaiting approval)</span>
+                                    <span className="ml-1.5 text-[10px] text-amber-700 dark:text-amber-400 font-bold">(Awaiting approval)</span>
                                   )}
                                 </span>
                                 <button
@@ -1163,7 +1163,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
                                   onClick={() =>
                                     setNewQuizQuestions((prev) => prev.filter((_, i) => i !== idx))
                                   }
-                                  className="text-rose-600 hover:text-rose-700 shrink-0"
+                                  className="text-rose-600 dark:text-rose-400 hover:text-rose-700 shrink-0"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1184,7 +1184,7 @@ export const JobPublisherPage: React.FC<JobPublisherPageProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 px-6 py-3 rounded-xl text-sm font-semibold"
+            className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-6 py-3 rounded-xl text-sm font-semibold"
           >
             Cancel
           </button>

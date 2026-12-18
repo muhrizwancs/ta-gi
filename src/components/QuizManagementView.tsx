@@ -376,18 +376,18 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
   const pendingApprovalCount = questions.filter((q) => q.awaitingApproval).length;
   const totalMarksInEditor = questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
 
-  // ==================== METADATA FORM (SCREENSHOTS 2 & 3) ====================
+  // ==================== METADATA FORM ====================
   if (mode === 'metadata') {
     return (
-      <div className="space-y-4 max-w-3xl">
+      <div className="space-y-4 w-full">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-[#262467]">
+          <h2 className="text-xl font-bold text-[#262467] dark:text-white">
             {editingQuizId ? `Edit Quiz Settings — ${title}` : 'Create New Quiz'}
           </h2>
           <button
             type="button"
             onClick={() => setMode('list')}
-            className="text-xs font-semibold text-slate-600 hover:text-[#262467] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#262467] dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Quizzes</span>
@@ -404,14 +404,14 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             setFeedback(null);
             setMode('questions');
           }}
-          className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4"
         >
           {feedback && (
             <div
               className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
                 feedback.type === 'error'
-                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
               }`}
             >
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -420,7 +420,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
           )}
 
           <div>
-            <label htmlFor="quiz-meta-title" className="block text-xs font-semibold text-slate-800 mb-1">
+            <label htmlFor="quiz-meta-title" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
               Quiz title
             </label>
             <input
@@ -430,13 +430,13 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. AI Engineer Quiz"
-              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/25 focus:border-[#0b7d7c]"
+              className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/25 focus:border-[#0b7d7c]"
             />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
-              <label htmlFor="quiz-meta-desc" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-desc" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Description
               </label>
               <textarea
@@ -445,12 +445,12 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="e.g. For AI Engineer Role"
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/25 focus:border-[#0b7d7c]"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/25 focus:border-[#0b7d7c]"
               />
             </div>
 
             <div>
-              <label htmlFor="quiz-meta-inst" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-inst" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Instructions shown to candidates
               </label>
               <textarea
@@ -459,14 +459,14 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder="Read each question carefully before submitting."
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/25 focus:border-[#0b7d7c]"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0b7d7c]/25 focus:border-[#0b7d7c]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label htmlFor="quiz-meta-duration" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-duration" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Duration (min, 0 = none)
               </label>
               <input
@@ -475,12 +475,12 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 min={0}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 tabular-nums"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums"
               />
             </div>
 
             <div>
-              <label htmlFor="quiz-meta-passing" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-passing" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Passing score (%)
               </label>
               <input
@@ -491,12 +491,12 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 step="0.01"
                 value={passingScore}
                 onChange={(e) => setPassingScore(Number(e.target.value))}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 tabular-nums"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums"
               />
             </div>
 
             <div>
-              <label htmlFor="quiz-meta-attempts" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-attempts" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Maximum attempts
               </label>
               <input
@@ -506,12 +506,12 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 max={10}
                 value={maxAttempts}
                 onChange={(e) => setMaxAttempts(Number(e.target.value))}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 tabular-nums"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums"
               />
             </div>
 
             <div>
-              <label htmlFor="quiz-meta-focus" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-focus" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Focus-loss threshold
               </label>
               <input
@@ -521,14 +521,14 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 max={20}
                 value={focusLossThreshold}
                 onChange={(e) => setFocusLossThreshold(Number(e.target.value))}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 tabular-nums"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center pt-0.5">
             <div className="md:col-span-5">
-              <label htmlFor="quiz-meta-available" className="block text-xs font-semibold text-slate-800 mb-1">
+              <label htmlFor="quiz-meta-available" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
                 Available from (Pakistan time, optional)
               </label>
               <input
@@ -536,52 +536,52 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 type="datetime-local"
                 value={availableFrom}
                 onChange={(e) => setAvailableFrom(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div className="md:col-span-7 flex flex-wrap items-center gap-x-5 gap-y-2 md:pt-5">
-              <label className="flex items-center space-x-2 text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap">
+              <label className="flex items-center space-x-2 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap">
                 <input
                   type="checkbox"
                   checked={shuffleQuestions}
                   onChange={(e) => setShuffleQuestions(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#0b7d7c]"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#0b7d7c]"
                 />
                 <span>Shuffle question order</span>
               </label>
 
-              <label className="flex items-center space-x-2 text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap">
+              <label className="flex items-center space-x-2 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap">
                 <input
                   type="checkbox"
                   checked={shuffleOptions}
                   onChange={(e) => setShuffleOptions(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#0b7d7c]"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#0b7d7c]"
                 />
                 <span>Shuffle answer options</span>
               </label>
 
-              <label className="flex items-center space-x-2 text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap">
+              <label className="flex items-center space-x-2 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap">
                 <input
                   type="checkbox"
                   checked={showResultsImmediately}
                   onChange={(e) => setShowResultsImmediately(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#0b7d7c]"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#0b7d7c]"
                 />
                 <span>Show results immediately</span>
               </label>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-            <p className="text-[11px] text-slate-500 max-w-md">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-md">
               Start time is stored as UTC. Published quizzes stay active until manually unpublished or archived.
             </p>
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setMode('list')}
-                className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap"
+                className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-4 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -598,36 +598,36 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
     );
   }
 
-  // ==================== QUESTION BUILDER + BULK IMPORT (SCREENSHOTS 5 & 6) ====================
+  // ==================== QUESTION BUILDER + BULK IMPORT ====================
   if (mode === 'questions') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 w-full">
         {/* Top Quiz Builder Bar */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => setMode('metadata')}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Quiz Settings</span>
               </button>
-              <h2 className="text-xl font-bold text-slate-900">{title || 'Untitled Quiz'}</h2>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">{title || 'Untitled Quiz'}</h2>
               <span
                 className={`text-xs px-2.5 py-0.5 rounded-md font-semibold ${
-                  quizStatus === 'Published' ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'
+                  quizStatus === 'Published' ? 'bg-emerald-600 text-white' : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
                 }`}
               >
                 {quizStatus}
               </span>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {questions.length} question{questions.length === 1 ? '' : 's'} · {totalMarksInEditor} total marks ·{' '}
               {durationMinutes > 0 ? `${durationMinutes} min` : 'No time limit'} · Passing: {passingScore}%
               {pendingApprovalCount > 0 && (
-                <span className="ml-2 text-amber-700 font-semibold">
+                <span className="ml-2 text-amber-700 dark:text-amber-400 font-semibold">
                   ({pendingApprovalCount} awaiting approval)
                 </span>
               )}
@@ -638,7 +638,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             <button
               type="button"
               onClick={() => setMode('list')}
-              className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+              className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold"
             >
               Back to List
             </button>
@@ -646,7 +646,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               type="button"
               disabled={saving}
               onClick={() => handlePersistQuiz('Draft')}
-              className="border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 px-4 py-2 rounded-xl text-xs font-semibold"
+              className="border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold"
             >
               Save as Draft
             </button>
@@ -666,8 +666,8 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
           <div
             className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
               feedback.type === 'error'
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
             }`}
           >
             <div className="flex items-center gap-2">
@@ -683,17 +683,16 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left Column: Add a Question + Bulk Import */}
           <div className="xl:col-span-5 space-y-6">
-            {/* Add a question Card (Screenshot 5 & 6) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   {editingQuestionIdx !== null ? `Edit question #${editingQuestionIdx + 1}` : 'Add a question'}
                 </h3>
                 {editingQuestionIdx !== null && (
                   <button
                     type="button"
                     onClick={() => resetQuestionForm('SingleChoice')}
-                    className="text-xs text-slate-500 hover:text-slate-800 underline"
+                    className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 underline"
                   >
                     Cancel edit
                   </button>
@@ -701,14 +700,14 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="q-builder-type" className="block text-sm font-medium text-slate-800 mb-1">
+                <label htmlFor="q-builder-type" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                   Question type
                 </label>
                 <select
                   id="q-builder-type"
                   value={qType}
                   onChange={(e) => handleQuestionTypeChange(e.target.value as QuizQuestionType)}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
                 >
                   <option value="SingleChoice">Multiple choice – one correct answer</option>
                   <option value="MultipleChoice">Multiple choice – multiple answers</option>
@@ -717,7 +716,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="q-builder-text" className="block text-sm font-medium text-slate-800 mb-1">
+                <label htmlFor="q-builder-text" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                   Question text
                 </label>
                 <textarea
@@ -726,7 +725,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   value={qText}
                   onChange={(e) => setQText(e.target.value)}
                   placeholder="Enter the question prompt..."
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -736,9 +735,9 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   return (
                     <div
                       key={letter}
-                      className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden bg-white focus-within:ring-2 focus-within:ring-[#0b7d7c]/30"
+                      className="flex items-stretch border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-800 focus-within:ring-2 focus-within:ring-[#0b7d7c]/30"
                     >
-                      <span className="w-10 flex items-center justify-center bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 shrink-0">
+                      <span className="w-10 flex items-center justify-center bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">
                         {letter}
                       </span>
                       <input
@@ -751,9 +750,9 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                         }}
                         placeholder={`Answer option ${letter}`}
                         aria-label={`Answer option ${letter}`}
-                        className="flex-1 px-3 py-2 text-sm text-slate-900 focus:outline-none"
+                        className="flex-1 px-3 py-2 text-sm bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
                       />
-                      <label className="w-11 flex items-center justify-center bg-slate-50 border-l border-slate-200 cursor-pointer shrink-0">
+                      <label className="w-11 flex items-center justify-center bg-slate-50 dark:bg-slate-900 border-l border-slate-200 dark:border-slate-700 cursor-pointer shrink-0">
                         <input
                           type={qType === 'MultipleChoice' ? 'checkbox' : 'radio'}
                           name="builder_correct_option"
@@ -766,14 +765,14 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     </div>
                   );
                 })}
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Select the correct answer on the right of the option. Leave unused options empty.
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label htmlFor="q-builder-marks" className="block text-sm font-medium text-slate-800 mb-1">
+                  <label htmlFor="q-builder-marks" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                     Marks
                   </label>
                   <input
@@ -783,18 +782,18 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     max={50}
                     value={qMarks}
                     onChange={(e) => setQMarks(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label htmlFor="q-builder-diff" className="block text-sm font-medium text-slate-800 mb-1">
+                  <label htmlFor="q-builder-diff" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                     Difficulty
                   </label>
                   <select
                     id="q-builder-diff"
                     value={qDifficulty}
                     onChange={(e) => setQDifficulty(e.target.value as QuizDifficulty)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                   >
                     <option value="Easy">Easy</option>
                     <option value="Medium">Medium</option>
@@ -802,7 +801,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="q-builder-cat" className="block text-sm font-medium text-slate-800 mb-1">
+                  <label htmlFor="q-builder-cat" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                     Category
                   </label>
                   <input
@@ -811,13 +810,13 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     value={qCategory}
                     onChange={(e) => setQCategory(e.target.value)}
                     placeholder="Optional"
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="q-builder-exp" className="block text-sm font-medium text-slate-800 mb-1">
+                <label htmlFor="q-builder-exp" className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
                   Explanation (optional)
                 </label>
                 <textarea
@@ -826,7 +825,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   value={qExplanation}
                   onChange={(e) => setQExplanation(e.target.value)}
                   placeholder="Shown in answer review..."
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -838,43 +837,43 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 >
                   {editingQuestionIdx !== null ? 'Update question' : 'Add question'}
                 </button>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   After saving, the form is ready for the next question.
                 </p>
               </div>
             </div>
 
-            {/* Bulk Import Card (Screenshot 6) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
-              <h3 className="text-lg font-bold text-slate-900">Bulk import</h3>
+            {/* Bulk Import Card */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Bulk import</h3>
 
               {/* CSV Bulk Import */}
               <div className="space-y-2.5">
-                <p className="text-xs text-slate-700 leading-relaxed">
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                   CSV file, UTF-8 (
                   <button
                     type="button"
                     onClick={handleDownloadCsvTemplate}
-                    className="text-[#0b7d7c] hover:underline font-medium"
+                    className="text-[#0b7d7c] dark:text-teal-400 hover:underline font-medium"
                   >
                     download template
                   </button>
                   ). Types: SingleChoice, MultipleChoice (answers like A|C), TrueFalse.
                 </p>
-                <div className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden bg-white">
+                <div className="flex items-stretch border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-800">
                   <input
                     ref={csvInputRef}
                     type="file"
                     accept=".csv,text/csv"
                     onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
                     aria-label="Choose CSV file"
-                    className="flex-1 text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:border-0 file:border-r file:border-slate-300 file:bg-slate-50 file:text-slate-700 file:font-medium hover:file:bg-slate-100 cursor-pointer"
+                    className="flex-1 text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:border-0 file:border-r file:border-slate-300 dark:file:border-slate-700 file:bg-slate-50 dark:file:bg-slate-900 file:text-slate-700 dark:file:text-slate-200 file:font-medium hover:file:bg-slate-100 cursor-pointer"
                   />
                   <button
                     type="button"
                     disabled={importingCsv}
                     onClick={handleImportCsv}
-                    className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-4 py-2 text-xs font-semibold shrink-0 transition"
+                    className="border-l border-[#0b7d7c] dark:border-teal-600 text-[#0b7d7c] dark:text-teal-400 hover:bg-[#0b7d7c]/10 px-4 py-2 text-xs font-semibold shrink-0 transition"
                   >
                     {importingCsv ? 'Importing...' : 'Import CSV'}
                   </button>
@@ -882,25 +881,25 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               </div>
 
               {/* PDF Bulk Import */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <p className="text-xs text-slate-700 leading-relaxed">
+              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                   Text-based PDF: numbered questions, options A. B. C. D., and a &ldquo;Correct Answer: B&rdquo; line.
                   Imported as &ldquo;awaiting approval&rdquo;.
                 </p>
-                <div className="flex items-stretch border border-slate-300 rounded-xl overflow-hidden bg-white">
+                <div className="flex items-stretch border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-800">
                   <input
                     ref={pdfInputRef}
                     type="file"
                     accept=".pdf,application/pdf,.txt"
                     onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
                     aria-label="Choose PDF file"
-                    className="flex-1 text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:border-0 file:border-r file:border-slate-300 file:bg-slate-50 file:text-slate-700 file:font-medium hover:file:bg-slate-100 cursor-pointer"
+                    className="flex-1 text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:border-0 file:border-r file:border-slate-300 dark:file:border-slate-700 file:bg-slate-50 dark:file:bg-slate-900 file:text-slate-700 dark:file:text-slate-200 file:font-medium hover:file:bg-slate-100 cursor-pointer"
                   />
                   <button
                     type="button"
                     disabled={extractingPdf}
                     onClick={handleExtractPdf}
-                    className="border-l border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-4 py-2 text-xs font-semibold shrink-0 transition"
+                    className="border-l border-[#0b7d7c] dark:border-teal-600 text-[#0b7d7c] dark:text-teal-400 hover:bg-[#0b7d7c]/10 px-4 py-2 text-xs font-semibold shrink-0 transition"
                   >
                     {extractingPdf ? 'Extracting...' : 'Extract from PDF'}
                   </button>
@@ -910,13 +909,13 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
           </div>
 
           {/* Right Column: Question Bank & Approval Queue */}
-          <div className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   Questions ({questions.length})
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Review added, CSV-imported, and PDF-extracted questions before publishing.
                 </p>
               </div>
@@ -935,10 +934,10 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             </div>
 
             {questions.length === 0 ? (
-              <div className="py-12 text-center space-y-2 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50">
+              <div className="py-12 text-center space-y-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/50">
                 <FileText className="w-8 h-8 text-slate-400 mx-auto" />
-                <div className="text-sm font-semibold text-slate-700">No questions added yet</div>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">No questions added yet</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
                   Use the manual form on the left, import from a CSV template, or extract questions directly from a PDF.
                 </p>
               </div>
@@ -953,35 +952,35 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                       key={q.id || idx}
                       className={`border rounded-xl p-4 space-y-2.5 transition ${
                         q.awaitingApproval
-                          ? 'bg-amber-50/40 border-amber-300'
-                          : 'bg-slate-50/70 border-slate-200'
+                          ? 'bg-amber-50/40 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700'
+                          : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="font-bold text-slate-900 text-xs">#{idx + 1}</span>
-                          <span className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 px-2 py-0.5 rounded font-semibold">
+                          <span className="font-bold text-slate-900 dark:text-white text-xs">#{idx + 1}</span>
+                          <span className="bg-[#262467]/10 dark:bg-indigo-900/50 text-[#262467] dark:text-indigo-200 border border-[#262467]/20 dark:border-indigo-700/50 px-2 py-0.5 rounded font-semibold">
                             {q.type === 'MultipleChoice'
                               ? 'Multiple Choice'
                               : q.type === 'TrueFalse'
                               ? 'True / False'
                               : 'Single Choice'}
                           </span>
-                          <span className="bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded font-medium">
+                          <span className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded font-medium">
                             {q.marks || 1} mark{(q.marks || 1) > 1 ? 's' : ''}
                           </span>
                           {q.difficulty && (
-                            <span className="bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
+                            <span className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded">
                               {q.difficulty}
                             </span>
                           )}
                           {q.category && (
-                            <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 px-2 py-0.5 rounded">
+                            <span className="bg-[#0b7d7c]/10 dark:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-700/50 px-2 py-0.5 rounded">
                               {q.category}
                             </span>
                           )}
                           {q.awaitingApproval && (
-                            <span className="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded font-bold">
+                            <span className="bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 px-2 py-0.5 rounded font-bold">
                               Awaiting approval
                             </span>
                           )}
@@ -1006,21 +1005,21 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleEditExistingQuestion(idx)}
-                            className="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-1 rounded-lg text-[11px] font-semibold"
+                            className="bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-2.5 py-1 rounded-lg text-[11px] font-semibold"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== idx))}
-                            className="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 px-2.5 py-1 rounded-lg text-[11px] font-semibold"
+                            className="bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold"
                           >
                             Remove
                           </button>
                         </div>
                       </div>
 
-                      <div className="text-sm font-semibold text-slate-900">{q.text}</div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{q.text}</div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
                         {q.options.map((opt, oIdx) => {
@@ -1030,20 +1029,20 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                               key={oIdx}
                               className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${
                                 isCorrect
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
-                                  : 'bg-white border-slate-200 text-slate-700'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold'
+                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                               }`}
                             >
                               <span className="font-bold">{OPTION_LETTERS[oIdx] || oIdx + 1}.</span>
                               <span className="flex-1">{opt}</span>
-                              {isCorrect && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                              {isCorrect && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />}
                             </div>
                           );
                         })}
                       </div>
 
                       {q.explanation && (
-                        <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-1.5">
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5">
                           <strong>Explanation:</strong> {q.explanation}
                         </div>
                       )}
@@ -1058,13 +1057,13 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
     );
   }
 
-  // ==================== QUIZZES LIST VIEW (SCREENSHOT 1) ====================
+  // ==================== QUIZZES LIST VIEW ====================
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
+    <div className="space-y-5 w-full">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
         <div>
-          <h2 className="text-2xl font-bold text-[#262467]">Quizzes Management</h2>
-          <p className="text-slate-600 text-sm">
+          <h2 className="text-2xl font-bold text-[#262467] dark:text-white">Quizzes Management</h2>
+          <p className="text-slate-600 dark:text-slate-300 text-sm">
             Create assessments, configure timings and shuffling, and import questions via CSV, PDF, or manual entry.
           </p>
         </div>
@@ -1073,7 +1072,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             <button
               type="button"
               onClick={onRefreshQuizzes}
-              className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Refresh</span>
@@ -1093,11 +1092,11 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
       </div>
 
       {/* Horizontally Scrollable Quizzes Data Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-[960px] w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider">
                 <th className="py-3.5 px-4 min-w-[190px] whitespace-nowrap">Quiz</th>
                 <th className="py-3.5 px-2.5 text-center whitespace-nowrap">Status</th>
                 <th className="py-3.5 px-2.5 text-center whitespace-nowrap">Questions</th>
@@ -1110,10 +1109,10 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 <th className="py-3.5 px-4 text-left whitespace-nowrap">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-sm">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
               {quizzes.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500 text-sm">
+                  <td colSpan={10} className="py-12 text-center text-slate-500 dark:text-slate-400 text-sm">
                     No quizzes created yet. Click &ldquo;Create New Quiz&rdquo; to get started.
                   </td>
                 </tr>
@@ -1137,10 +1136,10 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   const attempts = applicationsCountByQuiz[quiz.id] ?? quiz.attemptsCount ?? 0;
 
                   return (
-                    <tr key={quiz.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={quiz.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60 transition-colors">
                       <td className="py-3.5 px-4 min-w-[190px]">
-                        <div className="font-bold text-[#262467]">{quiz.title}</div>
-                        <div className="text-xs text-slate-500">
+                        <div className="font-bold text-[#262467] dark:text-white">{quiz.title}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
                           {quiz.description || linkedJobs[0]?.title || 'General Assessment'}
                         </div>
                       </td>
@@ -1150,30 +1149,30 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                           className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold ${
                             statusLabel === 'Published'
                               ? 'bg-[#0b7d7c] text-white'
-                              : 'bg-amber-100 text-amber-800 border border-amber-200'
+                              : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                           }`}
                         >
                           {statusLabel}
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
                         {quiz.questions?.length || 0}
                       </td>
 
-                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
                         {totalMarks}
                       </td>
 
-                      <td className="py-3.5 px-2.5 text-center text-slate-700 whitespace-nowrap tabular-nums">
+                      <td className="py-3.5 px-2.5 text-center text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
                         {durationLabel}
                       </td>
 
-                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
                         {quiz.passingScore}%
                       </td>
 
-                      <td className="py-3.5 px-2.5 text-center text-slate-700 tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 text-center text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {attempts}
                       </td>
 
@@ -1181,14 +1180,14 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setLinkedJobsModalQuiz(quiz)}
-                          className="text-[#0b7d7c] hover:underline font-semibold tabular-nums"
+                          className="text-[#0b7d7c] dark:text-teal-400 hover:underline font-semibold tabular-nums"
                           title="View linked jobs"
                         >
                           {linkedJobs.length}
                         </button>
                       </td>
 
-                      <td className="py-3.5 px-2.5 text-center text-slate-600 whitespace-nowrap text-xs tabular-nums">
+                      <td className="py-3.5 px-2.5 text-center text-slate-600 dark:text-slate-400 whitespace-nowrap text-xs tabular-nums">
                         {createdStr}
                       </td>
 
@@ -1206,7 +1205,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setReviewingQuiz(quiz)}
-                            className="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap"
+                            className="bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap"
                           >
                             Review
                           </button>
@@ -1214,7 +1213,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(quiz.id)}
-                              className="bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap"
+                              className="bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap"
                             >
                               Remove
                             </button>
@@ -1234,17 +1233,17 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
       {confirmDeleteId && (() => {
         const target = quizzes.find((q) => q.id === confirmDeleteId);
         return (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-              <h3 className="text-lg font-bold text-slate-900">Remove Quiz?</h3>
-              <p className="text-sm text-slate-600">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Remove Quiz?</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Are you sure you want to remove <strong>{target?.title}</strong>? Any jobs linked to this quiz will be unassigned.
               </p>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteId(null)}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+                  className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold"
                 >
                   Cancel
                 </button>
@@ -1271,26 +1270,26 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
           (j) => findQuizForJob(j, quizzes)?.id === linkedJobsModalQuiz.id
         );
         return (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   Jobs Assigned: {linkedJobsModalQuiz.title}
                 </h3>
-                <button type="button" onClick={() => setLinkedJobsModalQuiz(null)} className="text-slate-400 hover:text-slate-600">
+                <button type="button" onClick={() => setLinkedJobsModalQuiz(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                   <X className="w-5 h-5" />
                 </button>
               </div>
               {matchedJobs.length === 0 ? (
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   No jobs currently have this quiz assigned. You can assign it from Job Management or when creating/editing a job.
                 </p>
               ) : (
                 <div className="space-y-2">
                   {matchedJobs.map((j) => (
-                    <div key={j.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
-                      <div className="font-bold text-slate-900">{j.title}</div>
-                      <div className="text-slate-500">{j.department} · {j.location} · {j.status}</div>
+                    <div key={j.id} className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs">
+                      <div className="font-bold text-slate-900 dark:text-white">{j.title}</div>
+                      <div className="text-slate-500 dark:text-slate-400">{j.department} · {j.location} · {j.status}</div>
                     </div>
                   ))}
                 </div>
@@ -1299,7 +1298,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setLinkedJobsModalQuiz(null)}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+                  className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold"
                 >
                   Close
                 </button>
@@ -1311,51 +1310,51 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
 
       {/* Review Quiz Modal */}
       {reviewingQuiz && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xl font-bold text-slate-900">{reviewingQuiz.title}</h3>
+                  <h3 className="text-xl font-bold text-slate-900 dark:text-white">{reviewingQuiz.title}</h3>
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                      reviewingQuiz.status === 'Draft' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-600 text-white'
+                      reviewingQuiz.status === 'Draft' ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300' : 'bg-emerald-600 text-white'
                     }`}
                   >
                     {reviewingQuiz.status === 'Draft' ? 'Draft' : 'Published'}
                   </span>
                 </div>
                 {reviewingQuiz.description && (
-                  <p className="text-xs text-slate-500 mt-1">{reviewingQuiz.description}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{reviewingQuiz.description}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setReviewingQuiz(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Duration</div>
-                <div className="font-bold text-slate-900 mt-0.5">
+              <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-slate-500 dark:text-slate-400">Duration</div>
+                <div className="font-bold text-slate-900 dark:text-white mt-0.5">
                   {reviewingQuiz.durationMinutes === 0 ? 'No limit' : `${reviewingQuiz.durationMinutes ?? 15} min`}
                 </div>
               </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Passing Score</div>
-                <div className="font-bold text-slate-900 mt-0.5">{reviewingQuiz.passingScore}%</div>
+              <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-slate-500 dark:text-slate-400">Passing Score</div>
+                <div className="font-bold text-slate-900 dark:text-white mt-0.5">{reviewingQuiz.passingScore}%</div>
               </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Max Attempts</div>
-                <div className="font-bold text-slate-900 mt-0.5">{reviewingQuiz.maxAttempts ?? 1}</div>
+              <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-slate-500 dark:text-slate-400">Max Attempts</div>
+                <div className="font-bold text-slate-900 dark:text-white mt-0.5">{reviewingQuiz.maxAttempts ?? 1}</div>
               </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-slate-500">Shuffling</div>
-                <div className="font-bold text-slate-900 mt-0.5">
+              <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-slate-500 dark:text-slate-400">Shuffling</div>
+                <div className="font-bold text-slate-900 dark:text-white mt-0.5">
                   {reviewingQuiz.shuffleQuestions ? 'Q' : ''}{reviewingQuiz.shuffleQuestions && reviewingQuiz.shuffleOptions ? ' + ' : ''}{reviewingQuiz.shuffleOptions ? 'Opts' : ''}
                   {!reviewingQuiz.shuffleQuestions && !reviewingQuiz.shuffleOptions ? 'Off' : ''}
                 </div>
@@ -1363,7 +1362,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <div className="text-xs font-bold text-slate-700 uppercase">
+              <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
                 Questions ({reviewingQuiz.questions?.length || 0})
               </div>
               {(reviewingQuiz.questions || []).map((q, idx) => {
@@ -1371,13 +1370,13 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   q.correctIndices && q.correctIndices.length > 0 ? q.correctIndices : [q.correct]
                 );
                 return (
-                  <div key={q.id || idx} className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs space-y-2">
-                    <div className="font-bold text-slate-900">
-                      {idx + 1}. {q.text} <span className="font-normal text-slate-500">({q.marks || 1} marks)</span>
+                  <div key={q.id || idx} className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 text-xs space-y-2">
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {idx + 1}. {q.text} <span className="font-normal text-slate-500 dark:text-slate-400">({q.marks || 1} marks)</span>
                     </div>
                     <div className="space-y-1 pl-2">
                       {q.options.map((opt, oIdx) => (
-                        <div key={oIdx} className={correctSet.has(oIdx) ? 'text-emerald-700 font-semibold' : 'text-slate-600'}>
+                        <div key={oIdx} className={correctSet.has(oIdx) ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}>
                           {OPTION_LETTERS[oIdx] || oIdx + 1}. {opt} {correctSet.has(oIdx) ? '✓' : ''}
                         </div>
                       ))}
@@ -1387,7 +1386,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               })}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               {canManage && (
                 <button
                   type="button"
@@ -1404,7 +1403,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               <button
                 type="button"
                 onClick={() => setReviewingQuiz(null)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-xs font-semibold"
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold"
               >
                 Close
               </button>

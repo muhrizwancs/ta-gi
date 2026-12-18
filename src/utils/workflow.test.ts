@@ -8,6 +8,7 @@ import {
   isAtsQualified,
   inferWorkMode,
   inferInterviewMode,
+  canCompleteInterview,
 } from './workflow';
 import { getApplicationStageBadge } from './datatable';
 import { Application, Job, Quiz } from '../types';
@@ -192,5 +193,15 @@ test('OfferNegotiating stage badge and Step 12/13 progress reflect candidate neg
   assert.equal(steps[12].state, 'upcoming');
   assert.ok(steps[12].detail.includes('revised HR offer'));
 });
+
+test('canCompleteInterview allows completion only after candidate confirms attendance', () => {
+  assert.equal(canCompleteInterview(null), false);
+  assert.equal(canCompleteInterview(undefined), false);
+  assert.equal(canCompleteInterview({ status: 'Scheduled' }), false);
+  assert.equal(canCompleteInterview({ status: 'RescheduleRequested' }), false);
+  assert.equal(canCompleteInterview({ status: 'Completed' }), false);
+  assert.equal(canCompleteInterview({ status: 'Confirmed' }), true);
+});
+
 
 

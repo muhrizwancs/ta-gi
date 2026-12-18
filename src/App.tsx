@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
-  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, GripHorizontal
+  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, GripHorizontal, ChevronDown 
 } from 'lucide-react';
 import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem, Quiz } from './types';
 import {
@@ -32,13 +32,18 @@ import { CandidateProfileView } from './components/CandidateProfileView';
 import { JobManagementView } from './components/JobManagementView';
 import { QuizManagementView } from './components/QuizManagementView';
 import { FaysalLogo } from './components/FaysalLogo';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
+import { ThemeMode, applyThemeToDocument, getStoredThemeMode } from './utils/theme';
 
 
 export default function App() {
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode());
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null); // null means showing Login/Register
-  const [sessionChecking, setSessionChecking] = useState<boolean>(() => Boolean(localStorage.getItem('ta_session_user_id')));
+  const [sessionChecking, setSessionChecking] = useState<boolean>(() =>
+    Boolean(localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id'))
+  );
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
 
@@ -90,6 +95,10 @@ export default function App() {
   const [offerViewerApp, setOfferViewerApp] = useState<Application | null>(null);
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [showAlertsModal, setShowAlertsModal] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [selectedUserDetail, setSelectedUserDetail] = useState<User | null>(null);
+  const [editUserForm, setEditUserForm] = useState({ name: '', role: '', department: '' });
+  const [savingUserEdit, setSavingUserEdit] = useState(false);
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [editingRole, setEditingRole] = useState<any | null>(null);
   const [showOverrideModal, setShowOverrideModal] = useState(false);
@@ -136,8 +145,19 @@ export default function App() {
   const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: [] as string[] });
 
   useEffect(() => {
+    applyThemeToDocument(themeMode);
+    if (themeMode !== 'system' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyThemeToDocument('system');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [themeMode]);
+
+  useEffect(() => {
     const restoreSession = async () => {
-      const savedUserId = localStorage.getItem('ta_session_user_id');
+      const savedUserId = localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id');
       if (savedUserId) {
         try {
           const res = await fetch(`/api/auth/me?userId=${encodeURIComponent(savedUserId)}`);
@@ -147,6 +167,7 @@ export default function App() {
             await fetchData(data.user);
           } else {
             localStorage.removeItem('ta_session_user_id');
+            sessionStorage.removeItem('ta_session_user_id');
             localStorage.removeItem('ta_active_tab');
             await fetchData(null);
           }
@@ -513,7 +534,22 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  const handleLoginWithCreds = async (email: string, password: string): Promise<boolean> => {
+  const handleSignOut = () => {
+    localStorage.removeItem('ta_session_user_id');
+    localStorage.removeItem('ta_active_tab');
+    sessionStorage.removeItem('ta_session_user_id');
+    setCurrentUser(null);
+    setSelectedAppDetail(null);
+    setSelectedUserDetail(null);
+    setNotifications([]);
+    setShowAlertsModal(false);
+    setShowProfileMenu(false);
+    setSidebarNotifExpanded(false);
+    setAuthError('');
+    setAuthSuccess('');
+  };
+
+  const handleLoginWithCreds = async (email: string, password: string, rememberMe = true): Promise<boolean> => {
     setAuthError('');
     setAuthSuccess('');
     try {
@@ -524,7 +560,15 @@ export default function App() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        localStorage.setItem('ta_session_user_id', data.user.id);
+        if (rememberMe) {
+          localStorage.setItem('ta_session_user_id', data.user.id);
+          localStorage.setItem('ta_remember_email', email.trim());
+          sessionStorage.removeItem('ta_session_user_id');
+        } else {
+          sessionStorage.setItem('ta_session_user_id', data.user.id);
+          localStorage.removeItem('ta_session_user_id');
+          localStorage.removeItem('ta_remember_email');
+        }
         localStorage.setItem('ta_active_tab', 'home');
         setCurrentUser(data.user);
         setActiveTab('home');
@@ -540,7 +584,7 @@ export default function App() {
     }
   };
 
-  const handleRegisterWithCreds = async (name: string, email: string, password: string): Promise<boolean> => {
+  const handleRegisterWithCreds = async (name: string, email: string, password: string, rememberMe = true): Promise<boolean> => {
     setAuthError('');
     setAuthSuccess('');
     try {
@@ -551,7 +595,15 @@ export default function App() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        localStorage.setItem('ta_session_user_id', data.user.id);
+        if (rememberMe) {
+          localStorage.setItem('ta_session_user_id', data.user.id);
+          localStorage.setItem('ta_remember_email', email.trim());
+          sessionStorage.removeItem('ta_session_user_id');
+        } else {
+          sessionStorage.setItem('ta_session_user_id', data.user.id);
+          localStorage.removeItem('ta_session_user_id');
+          localStorage.removeItem('ta_remember_email');
+        }
         localStorage.setItem('ta_active_tab', 'dashboard');
         setCurrentUser(data.user);
         setActiveTab('dashboard');
@@ -732,7 +784,12 @@ export default function App() {
           payload: { ...payload, actorName: payload?.actorName || currentUser?.name || 'System' },
         })
       });
-      const updated: Application = await res.json();
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || 'Workflow action could not be completed', 'error');
+        return null;
+      }
+      const updated: Application = data;
       setApplications(prev => prev.map(a => a.id === updated.id ? updated : a));
       setSelectedAppDetail(prev => (prev?.id === updated.id ? updated : prev));
       fetchNotifications(currentUser);
@@ -740,6 +797,7 @@ export default function App() {
       return updated;
     } catch (e) {
       console.error('Workflow action error:', e);
+      showToast('Network error updating workflow', 'error');
       return null;
     }
   };
@@ -931,12 +989,42 @@ export default function App() {
       const updated = await res.json();
       if (res.ok) {
         setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
+        setSelectedUserDetail(prev => (prev?.id === updated.id ? updated : prev));
         showToast(updated.isBlocked ? 'User blocked' : 'User unblocked');
       } else {
         showToast(updated.error || 'Failed to update user status', 'error');
       }
     } catch (e) {
       console.error('Toggle block error:', e);
+    }
+  };
+
+  const handleUpdateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUserDetail) return;
+    setSavingUserEdit(true);
+    try {
+      const res = await fetch(`/api/users/${encodeURIComponent(selectedUserDetail.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editUserForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to update user', 'error');
+        return;
+      }
+      setUsers(prev => prev.map(u => (u.id === data.id ? data : u)));
+      if (currentUser?.id === data.id) {
+        setCurrentUser(data);
+      }
+      setSelectedUserDetail(null);
+      showToast(`Updated ${data.name}`);
+    } catch (err) {
+      console.error('Update user error:', err);
+      showToast('Network error updating user', 'error');
+    } finally {
+      setSavingUserEdit(false);
     }
   };
 
@@ -1118,8 +1206,8 @@ export default function App() {
   // ==================== SESSION RESTORATION LOADING ====================
   if (sessionChecking) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
-        <div className="text-sm font-medium text-slate-600">Restoring your session...</div>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6 font-sans">
+        <div className="text-sm font-medium text-slate-600 dark:text-slate-300">Restoring your session...</div>
       </div>
     );
   }
@@ -1135,6 +1223,9 @@ export default function App() {
         setAuthError={setAuthError}
         authSuccess={authSuccess}
         setAuthSuccess={setAuthSuccess}
+        themeMode={themeMode}
+        onChangeTheme={setThemeMode}
+        initialRememberedEmail={localStorage.getItem('ta_remember_email') || ''}
       />
     );
   }
@@ -1147,7 +1238,7 @@ export default function App() {
   const unreadNotificationCount = getUnreadNotificationCount(notifications, currentUser.id);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans relative">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans relative">
       {toastMessage && (
         <div
           role="status"
@@ -1185,15 +1276,22 @@ export default function App() {
           </button>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-2.5 sm:space-x-3">
+          <div className="hidden sm:block">
+            <ThemeSwitcher themeMode={themeMode} onChangeTheme={setThemeMode} variant="header" />
+          </div>
+
           {!userIsSuperAdmin && (
             <button
-              onClick={openNotificationsModal}
+              onClick={() => {
+                setShowProfileMenu(false);
+                openNotificationsModal();
+              }}
               aria-label="Notifications"
               className="bg-white/10 hover:bg-white/15 text-white px-3 py-1.5 rounded-lg text-xs font-medium border border-white/15 transition-all flex items-center space-x-1.5 whitespace-nowrap"
             >
               <Bell className="w-3.5 h-3.5 text-amber-300" />
-              <span>Notifications</span>
+              <span className="hidden sm:inline">Notifications</span>
               {unreadNotificationCount > 0 && (
                 <span className="bg-[#0b7d7c] text-white px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums">
                   {unreadNotificationCount}
@@ -1202,27 +1300,20 @@ export default function App() {
             </button>
           )}
 
-          <div className="hidden md:flex items-center space-x-2 text-xs text-slate-100 bg-white/10 px-3 py-1.5 rounded-lg border border-white/15">
-            <span className="font-semibold">{currentUser.name}</span>
-            <span className="text-[11px] bg-[#0b7d7c] px-2 py-0.5 rounded text-white font-semibold">{currentUser.role}</span>
-          </div>
-
           <button
+            type="button"
             onClick={() => {
-              localStorage.removeItem('ta_session_user_id');
-              localStorage.removeItem('ta_active_tab');
-              setCurrentUser(null);
-              setSelectedAppDetail(null);
-              setNotifications([]);
               setShowAlertsModal(false);
-              setSidebarNotifExpanded(false);
-              setAuthError('');
-              setAuthSuccess('');
+              setShowProfileMenu((prev) => !prev);
             }}
-            className="bg-white hover:bg-slate-100 text-[#262467] font-semibold px-3.5 py-1.5 rounded-lg text-xs shadow transition-all flex items-center space-x-1.5 whitespace-nowrap"
+            aria-expanded={showProfileMenu}
+            aria-label="Open Profile Menu"
+            data-testid="topbar-profile-button"
+            className="flex items-center space-x-2 text-xs text-slate-100 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg border border-white/15 transition cursor-pointer whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign out</span>
+            <span className="font-semibold truncate max-w-[140px]">{currentUser.name}</span>
+            <span className="text-[11px] bg-[#0b7d7c] px-2 py-0.5 rounded text-white font-semibold">{currentUser.role}</span>
+            <ChevronDown className={`w-3.5 h-3.5 text-slate-200 transition-transform ${showProfileMenu ? 'rotate-180' : ''}`} />
           </button>
         </div>
       </header>
@@ -1230,7 +1321,7 @@ export default function App() {
       {/* Main Body */}
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'w-60' : 'w-18'} bg-white border-r border-slate-200 transition-all duration-300 flex flex-col z-30 shadow-sm shrink-0`}>
+        <aside className={`${sidebarOpen ? 'w-60' : 'w-18'} bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-300 flex flex-col z-30 shadow-sm shrink-0`}>
           <nav aria-label="Main navigation" className="p-3 space-y-1 flex-1 overflow-y-auto">
             {[
               { id: 'home' as AppTab, label: 'Home', icon: Home },
@@ -1239,7 +1330,7 @@ export default function App() {
               { id: 'job-management' as AppTab, label: 'Job Management', icon: Sliders },
               { id: 'applications' as AppTab, label: currentUser.role === 'Candidate' ? 'My Applications' : 'Applications', icon: FileText },
               { id: 'notifications' as AppTab, label: 'Notifications', icon: Bell },
-              { id: 'profile' as AppTab, label: 'My Profile & CV', icon: UserCheck },
+              { id: 'profile' as AppTab, label: currentUser.role === 'Candidate' ? 'My Profile & CV' : 'My Profile & Info', icon: UserCheck },
               { id: 'quizzes' as AppTab, label: 'Quizzes Management', icon: HelpCircle },
               { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
               { id: 'roles' as AppTab, label: 'Role Management', icon: ShieldCheck },
@@ -1276,12 +1367,12 @@ export default function App() {
                       }}
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
                         isActive
-                          ? 'bg-[#0b7d7c]/10 text-[#0b7d7c] font-semibold border border-[#0b7d7c]/20'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
+                          ? 'bg-[#0b7d7c]/10 dark:bg-teal-950/50 text-[#0b7d7c] dark:text-teal-300 font-semibold border border-[#0b7d7c]/20 dark:border-teal-800/60'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border border-transparent'
                       }`}
                     >
                       <span className="flex items-center space-x-2.5 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0b7d7c]' : 'text-slate-400'}`} />
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0b7d7c] dark:text-teal-300' : 'text-slate-400 dark:text-slate-500'}`} />
                         {sidebarOpen && <span className="truncate">{item.label}</span>}
                       </span>
                       {sidebarOpen && isNotifItem && unreadNotificationCount > 0 && (
@@ -1295,17 +1386,17 @@ export default function App() {
                     {isNotifItem && sidebarOpen && sidebarNotifExpanded && (
                       <div
                         data-testid="sidebar-notifications-preview"
-                        className="ml-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5 shadow-xs"
+                        className="ml-1.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1.5 shadow-xs"
                       >
-                        <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-200/80">
-                          <span className="text-[11px] font-bold text-[#262467]">
+                        <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-200/80 dark:border-slate-700">
+                          <span className="text-[11px] font-bold text-[#262467] dark:text-slate-100">
                             Recent ({sidebarPreviewItems.length})
                           </span>
                           {unreadNotificationCount > 0 && (
                             <button
                               type="button"
                               onClick={() => markNotificationAsRead()}
-                              className="text-[10px] font-semibold text-[#0b7d7c] hover:underline"
+                              className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
                             >
                               Mark all read
                             </button>
@@ -1313,7 +1404,7 @@ export default function App() {
                         </div>
 
                         {sidebarPreviewItems.length === 0 ? (
-                          <div className="px-2 py-3 text-center text-[11px] text-slate-500">
+                          <div className="px-2 py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
                             No notifications yet.
                           </div>
                         ) : (
@@ -1323,8 +1414,8 @@ export default function App() {
                                 key={n.id}
                                 className={`p-2 rounded-lg border text-[11px] space-y-1 ${
                                   n.read
-                                    ? 'bg-white border-slate-200 text-slate-600'
-                                    : 'bg-white border-[#0b7d7c]/35 text-slate-900'
+                                    ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                                    : 'bg-white dark:bg-slate-900 border-[#0b7d7c]/35 text-slate-900 dark:text-slate-100'
                                 }`}
                               >
                                 <div className="flex items-start justify-between gap-1.5">
@@ -1343,14 +1434,14 @@ export default function App() {
                                     <X className="w-3 h-3" />
                                   </button>
                                 </div>
-                                <p className="text-[10px] leading-snug text-slate-500 line-clamp-2">
+                                <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400 line-clamp-2">
                                   {n.message}
                                 </p>
                                 {!n.read && (
                                   <button
                                     type="button"
                                     onClick={() => markNotificationAsRead(n.id)}
-                                    className="text-[10px] font-semibold text-[#0b7d7c] hover:underline"
+                                    className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
                                   >
                                     Mark as read
                                   </button>
@@ -1379,22 +1470,30 @@ export default function App() {
               })}
           </nav>
 
-          <div className="p-3 border-t border-slate-200">
+          <div className="p-3 border-t border-slate-200 dark:border-slate-800">
             {sidebarOpen && currentUser && (
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
-                <div className="font-bold text-[#262467] truncate">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('profile');
+                  setSelectedAppDetail(null);
+                  setSidebarNotifExpanded(false);
+                }}
+                className="w-full text-left bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1 transition cursor-pointer"
+              >
+                <div className="font-bold text-[#262467] dark:text-slate-100 truncate">
                   {currentUser.name}
                 </div>
-                <div className="text-slate-500 truncate">{currentUser.email}</div>
-                <div className="text-[#0b7d7c] font-semibold">Role: {currentUser.role}</div>
-              </div>
+                <div className="text-slate-500 dark:text-slate-400 truncate">{currentUser.email}</div>
+                <div className="text-[#0b7d7c] dark:text-teal-400 font-semibold">Role: {currentUser.role}</div>
+              </button>
             )}
           </div>
         </aside>
 
         {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50 dark:bg-slate-950">
+          <div className="w-full">
             {/* ==================== HOME PAGE ==================== */}
             {currentTab === 'home' && (
               <div className="space-y-5">
@@ -1430,34 +1529,34 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
-                    <div className="w-10 h-10 bg-[#262467]/10 text-[#262467] rounded-xl flex items-center justify-center font-bold text-sm">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-3">
+                    <div className="w-10 h-10 bg-[#262467]/10 dark:bg-indigo-950/60 text-[#262467] dark:text-indigo-300 rounded-xl flex items-center justify-center font-bold text-sm">
                       ATS
                     </div>
-                    <h3 className="text-base font-bold text-slate-900">Smart CV Evaluation</h3>
-                    <p className="text-slate-600 text-sm leading-relaxed">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Smart CV Evaluation</h3>
+                    <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
                       Instant ATS screening, CV-to-job matching, and clear feedback across the 13-step recruitment workflow.
                     </p>
                   </div>
 
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
-                    <div className="w-10 h-10 bg-[#0b7d7c]/10 text-[#0b7d7c] rounded-xl flex items-center justify-center">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-3">
+                    <div className="w-10 h-10 bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 rounded-xl flex items-center justify-center">
                       <Sliders className="w-5 h-5" />
                     </div>
-                    <h3 className="text-base font-bold text-slate-900">Role-Based Workflow</h3>
-                    <p className="text-slate-600 text-sm leading-relaxed">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Role-Based Workflow</h3>
+                    <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
                       Tailored views for candidates, hiring departments, talent acquisition, and HR onboarding & offers.
                     </p>
                   </div>
 
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-3">
-                    <div className="w-10 h-10 bg-emerald-50 text-emerald-700 rounded-xl flex items-center justify-center">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-3">
+                    <div className="w-10 h-10 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center justify-center">
                       <ShieldCheck className="w-5 h-5" />
                     </div>
-                    <h3 className="text-base font-bold text-slate-900">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                       Assigned Role: {currentUser.role}
                     </h3>
-                    <p className="text-slate-600 text-sm leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
                       Signed in as <strong>{currentUser.name}</strong> ({currentUser.email}).
                     </p>
                   </div>
@@ -1468,10 +1567,10 @@ export default function App() {
             {/* ==================== DASHBOARD ==================== */}
             {currentTab === 'dashboard' && (
               <div className="space-y-8">
-                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                <div className="flex justify-between items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
                   <div>
-                    <h2 className="text-2xl font-bold text-[#262467] mb-1">Dashboard & Recruitment Funnel</h2>
-                    <p className="text-slate-600 text-sm">Overview of active vacancies, application metrics, and funnel progression.</p>
+                    <h2 className="text-2xl font-bold text-[#262467] dark:text-slate-100 mb-1">Dashboard & Recruitment Funnel</h2>
+                    <p className="text-slate-600 dark:text-slate-400 text-sm">Overview of active vacancies, application metrics, and funnel progression.</p>
                   </div>
                   <button 
                     onClick={() => setActiveTab('jobs')}
@@ -1483,36 +1582,36 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                    <div className="text-slate-500 text-sm font-medium mb-1">Published Jobs</div>
-                    <div className="text-3xl font-extrabold text-[#262467] tabular-nums">{jobs.length}</div>
-                    <div className="text-xs text-emerald-600 font-medium mt-1">Active openings</div>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Published Jobs</div>
+                    <div className="text-3xl font-extrabold text-[#262467] dark:text-slate-100 tabular-nums">{jobs.length}</div>
+                    <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-1">Active openings</div>
                   </div>
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                    <div className="text-slate-500 text-sm font-medium mb-1">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">
                       {currentUser.role === 'Candidate' ? 'My Applications' : 'Total Applications'}
                     </div>
-                    <div className="text-3xl font-extrabold text-[#262467] tabular-nums">{visibleApplications.length}</div>
-                    <div className="text-xs text-[#0b7d7c] font-medium mt-1">Across 13 steps</div>
+                    <div className="text-3xl font-extrabold text-[#262467] dark:text-slate-100 tabular-nums">{visibleApplications.length}</div>
+                    <div className="text-xs text-[#0b7d7c] dark:text-teal-400 font-medium mt-1">Across 13 steps</div>
                   </div>
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                    <div className="text-slate-500 text-sm font-medium mb-1">AI API Provider</div>
-                    <div className="text-xl font-extrabold text-[#262467] truncate">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">AI API Provider</div>
+                    <div className="text-xl font-extrabold text-[#262467] dark:text-slate-100 truncate">
                       {aiConfig.provider === 'Custom' ? aiConfig.customProviderName : aiConfig.provider}
                     </div>
-                    <div className="text-xs text-[#0b7d7c] font-medium mt-1">Active screening & Ask engine</div>
+                    <div className="text-xs text-[#0b7d7c] dark:text-teal-400 font-medium mt-1">Active screening & Ask engine</div>
                   </div>
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                    <div className="text-slate-500 text-sm font-medium mb-1">Offers Accepted</div>
-                    <div className="text-3xl font-extrabold text-[#262467] tabular-nums">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Offers Accepted</div>
+                    <div className="text-3xl font-extrabold text-[#262467] dark:text-slate-100 tabular-nums">
                       {visibleApplications.filter(a => a.offerAccepted).length}
                     </div>
-                    <div className="text-xs text-emerald-600 font-medium mt-1">Onboarded employees</div>
+                    <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-1">Onboarded employees</div>
                   </div>
                 </div>
 
-                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
-                  <h3 className="text-lg font-bold text-[#262467] flex items-center space-x-2">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-4">
+                  <h3 className="text-lg font-bold text-[#262467] dark:text-slate-100 flex items-center space-x-2">
                     <ShieldCheck className="w-5 h-5 text-[#0b7d7c]" />
                     <span>Recruitment Funnel & 13-Step Process</span>
                   </h3>
@@ -1521,10 +1620,10 @@ export default function App() {
                       const stepNum = idx + 1;
                       const count = visibleApplications.filter(a => a.currentStep >= stepNum).length;
                       return (
-                        <div key={stepNum} className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl flex flex-col justify-between">
-                          <div className="text-xs text-slate-500 font-mono font-bold">Step {stepNum}</div>
-                          <div className="text-xs font-medium text-slate-800 my-2">{title.split('. ')[1]}</div>
-                          <div className="text-xs font-semibold text-[#0b7d7c] bg-[#0b7d7c]/10 px-2 py-0.5 rounded w-fit tabular-nums">
+                        <div key={stepNum} className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl flex flex-col justify-between">
+                          <div className="text-xs text-slate-500 dark:text-slate-400 font-mono font-bold">Step {stepNum}</div>
+                          <div className="text-xs font-medium text-slate-800 dark:text-slate-200 my-2">{title.split('. ')[1]}</div>
+                          <div className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-300 bg-[#0b7d7c]/10 dark:bg-teal-950/60 px-2 py-0.5 rounded w-fit tabular-nums">
                             {count} active
                           </div>
                         </div>
@@ -1558,16 +1657,16 @@ export default function App() {
                 />
               ) : (
                 <div className="space-y-6">
-                  <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                  <div className="flex justify-between items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
                     <div>
-                      <h2 className="text-2xl font-bold text-slate-900">Job Openings</h2>
-                      <p className="text-slate-600 text-sm">Explore open roles or publish new vacancies with skills, deadlines, and quizzes.</p>
+                      <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Job Openings</h2>
+                      <p className="text-slate-600 dark:text-slate-400 text-sm">Explore open roles or publish new vacancies with skills, deadlines, and quizzes.</p>
                     </div>
                     {hasPermission(currentUser, roles, 'manage_jobs') && (
                       <div className="flex items-center space-x-2">
                         <button
                           onClick={() => setActiveTab('job-management')}
-                          className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5"
+                          className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5"
                         >
                           <Sliders className="w-4 h-4" />
                           <span>Manage Jobs</span>
@@ -1587,37 +1686,37 @@ export default function App() {
                     {jobs.map(job => {
                       const linkedQuiz = findQuizForJob(job, quizzes);
                       return (
-                        <div key={job.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                        <div key={job.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
                           <div>
                             <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 text-xs px-2.5 py-0.5 rounded-md font-semibold">
+                                <span className="bg-[#262467]/10 dark:bg-indigo-950/60 text-[#262467] dark:text-indigo-300 border border-[#262467]/20 dark:border-indigo-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
                                   {job.department}
                                 </span>
-                                <span className="bg-slate-100 text-slate-700 border border-slate-200 text-xs px-2.5 py-0.5 rounded-md font-medium">
+                                <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs px-2.5 py-0.5 rounded-md font-medium">
                                   {job.type}
                                 </span>
-                                <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 text-xs px-2.5 py-0.5 rounded-md font-semibold">
+                                <span className="bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
                                   {inferWorkMode(job)}
                                 </span>
                               </div>
-                              <span className="text-xs text-slate-500 font-mono tabular-nums">Min AI Score: {job.minAiScore}%</span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">Min AI Score: {job.minAiScore}%</span>
                             </div>
-                            <h3 className="text-xl font-bold text-slate-900 mb-2">{job.title}</h3>
-                            <p className="text-slate-600 text-sm mb-4 line-clamp-3">{job.description}</p>
-                            <div className="text-xs text-slate-500 space-y-1.5 mb-4">
-                              <div><strong className="text-slate-700">Work Arrangement:</strong> {inferWorkMode(job)}{inferWorkMode(job) !== 'Remote' && job.location ? ` · ${job.location}` : ''}</div>
-                              {job.salaryRange && <div><strong className="text-slate-700">Compensation:</strong> {job.salaryRange}</div>}
-                              {job.closingDate && <div><strong className="text-slate-700">Deadline:</strong> {job.closingDate}</div>}
-                              <div><strong className="text-slate-700">Requirements:</strong> {job.requirements}</div>
+                            <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">{job.title}</h3>
+                            <p className="text-slate-600 dark:text-slate-400 text-sm mb-4 line-clamp-3">{job.description}</p>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1.5 mb-4">
+                              <div><strong className="text-slate-700 dark:text-slate-300">Work Arrangement:</strong> {inferWorkMode(job)}{inferWorkMode(job) !== 'Remote' && job.location ? ` · ${job.location}` : ''}</div>
+                              {job.salaryRange && <div><strong className="text-slate-700 dark:text-slate-300">Compensation:</strong> {job.salaryRange}</div>}
+                              {job.closingDate && <div><strong className="text-slate-700 dark:text-slate-300">Deadline:</strong> {job.closingDate}</div>}
+                              <div><strong className="text-slate-700 dark:text-slate-300">Requirements:</strong> {job.requirements}</div>
                               {linkedQuiz && (
-                                <div><strong className="text-slate-700">Assessment Quiz:</strong> {linkedQuiz.title} ({linkedQuiz.questions.length} Qs)</div>
+                                <div><strong className="text-slate-700 dark:text-slate-300">Assessment Quiz:</strong> {linkedQuiz.title} ({linkedQuiz.questions.length} Qs)</div>
                               )}
                             </div>
                             {Array.isArray(job.skills) && job.skills.length > 0 && (
                               <div className="flex flex-wrap gap-1.5 mb-4">
                                 {job.skills.map(skill => (
-                                  <span key={skill} className="bg-slate-100 text-slate-700 border border-slate-200 text-[11px] px-2.5 py-0.5 rounded-md font-medium">
+                                  <span key={skill} className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] px-2.5 py-0.5 rounded-md font-medium">
                                     {skill}
                                   </span>
                                 ))}
@@ -1625,8 +1724,8 @@ export default function App() {
                             )}
                           </div>
 
-                          <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                            <span className="text-xs text-emerald-600 font-semibold flex items-center space-x-1">
+                          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+                            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
                               <CheckCircle2 className="w-4 h-4" />
                               <span>{job.status}</span>
                             </span>
@@ -1635,7 +1734,7 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => setEditingJob(job)}
-                                  className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                  className="border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
                                 >
                                   <Edit className="w-3.5 h-3.5" />
                                   <span>Edit Job</span>
@@ -1760,8 +1859,8 @@ export default function App() {
                   sortValue: (app) => app.candidateName,
                   render: (app) => (
                     <div>
-                      <div className="font-bold text-slate-900">{app.candidateName}</div>
-                      <div className="text-xs text-slate-500">{app.candidateEmail}</div>
+                      <div className="font-bold text-slate-900 dark:text-slate-100">{app.candidateName}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">{app.candidateEmail}</div>
                     </div>
                   ),
                 },
@@ -1774,8 +1873,8 @@ export default function App() {
                     const job = jobs.find(j => j.id === app.jobId);
                     return (
                       <div>
-                        <div className="font-medium text-slate-900">{job?.title || 'Job Opening'}</div>
-                        <div className="text-xs text-slate-500">{job?.department || '—'}</div>
+                        <div className="font-medium text-slate-900 dark:text-slate-100">{job?.title || 'Job Opening'}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{job?.department || '—'}</div>
                       </div>
                     );
                   },
@@ -1801,7 +1900,7 @@ export default function App() {
                         : badge.tone === 'amber'
                         ? 'bg-amber-600 text-white'
                         : badge.tone === 'blue'
-                        ? 'bg-[#262467] text-white'
+                        ? 'bg-[#262467] dark:bg-indigo-600 text-white'
                         : 'bg-slate-600 text-white';
                     return (
                       <span className={`inline-block px-2.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${tone}`}>
@@ -1816,7 +1915,7 @@ export default function App() {
                   sortable: true,
                   align: 'right',
                   sortValue: (app) => app.aiScore,
-                  render: (app) => <span className="tabular-nums text-slate-900">{app.aiScore}%</span>,
+                  render: (app) => <span className="tabular-nums text-slate-900 dark:text-slate-100">{app.aiScore}%</span>,
                 },
                 {
                   key: 'quiz',
@@ -1825,7 +1924,7 @@ export default function App() {
                   align: 'right',
                   sortValue: (app) => (app.quizScore !== null ? app.quizScore : -1),
                   render: (app) => (
-                    <span className="tabular-nums text-slate-900">
+                    <span className="tabular-nums text-slate-900 dark:text-slate-100">
                       {app.quizScore !== null ? `${app.quizScore}%` : '—'}
                     </span>
                   ),
@@ -1836,7 +1935,7 @@ export default function App() {
                   sortable: true,
                   sortValue: (app) => new Date(app.createdAt).getTime(),
                   render: (app) => (
-                    <span className="tabular-nums text-slate-700 whitespace-nowrap">
+                    <span className="tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                       {formatShortDate(app.createdAt)}
                     </span>
                   ),
@@ -1846,29 +1945,25 @@ export default function App() {
                   label: '',
                   sortable: false,
                   align: 'right',
-                  render: (app) => (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAppDetail(app)}
-                      className="border border-[#0b7d7c] text-[#0b7d7c] hover:bg-[#0b7d7c]/10 px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap"
-                    >
-                      Open
-                    </button>
+                  render: () => (
+                    <span className="inline-flex items-center justify-end text-slate-400 dark:text-slate-500">
+                      <ChevronRight className="w-4 h-4" />
+                    </span>
                   ),
                 },
               ];
 
               return (
                 <div className="space-y-5">
-                  <div className="bg-white border border-slate-200 p-6 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-2xl font-bold text-[#262467]">
+                      <h2 className="text-2xl font-bold text-[#262467] dark:text-white">
                         {currentUser.role === 'Candidate' ? 'My Applications' : 'Applications'}
                       </h2>
-                      <p className="text-slate-600 text-sm">
+                      <p className="text-slate-600 dark:text-slate-300 text-sm">
                         {currentUser.role === 'Candidate'
-                          ? 'Select Open on any application to continue your next hiring step or check progress.'
-                          : 'Search, sort, and open candidate applications to review CVs, manage interviews, and issue offers.'}
+                          ? 'Click any application row to continue your next hiring step or check progress.'
+                          : 'Search, sort, and click any candidate row to review CVs, manage interviews, and issue offers.'}
                       </p>
                     </div>
                     {currentUser.role === 'Candidate' && (
@@ -1892,9 +1987,12 @@ export default function App() {
                       const stage = getApplicationStageBadge(app.status, app.currentStep, hasQuiz).label;
                       return `${app.candidateName} ${app.candidateEmail} ${job?.title || ''} ${job?.department || ''} ${stage}`;
                     }}
+                    onRowClick={(app) => setSelectedAppDetail(app)}
+                    rowAriaLabel={(app) => `Open application for ${app.candidateName}`}
                     defaultSortKey="applied"
                     defaultSortDir="desc"
                     tableLabel="Applications"
+                    tableMinWidthClass="w-full"
                     emptyMessage="No applications found yet."
                   />
                 </div>
@@ -1936,32 +2034,32 @@ export default function App() {
                   : notifications;
 
               return (
-                <div className="space-y-5 max-w-4xl">
-                  <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-5 w-full">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center gap-2.5">
-                        <Bell className="w-5 h-5 text-[#0b7d7c]" />
-                        <h2 className="text-2xl font-bold text-[#262467]">Notifications</h2>
+                        <Bell className="w-5 h-5 text-[#0b7d7c] dark:text-teal-400" />
+                        <h2 className="text-2xl font-bold text-[#262467] dark:text-white">Notifications</h2>
                         {unreadNotificationCount > 0 && (
-                          <span className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
+                          <span className="bg-[#0b7d7c]/10 dark:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-700/50 px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
                             {unreadNotificationCount} unread
                           </span>
                         )}
                       </div>
-                      <p className="text-slate-600 text-sm mt-0.5">
+                      <p className="text-slate-600 dark:text-slate-300 text-sm mt-0.5">
                         Full history of application milestones, quiz alerts, interviews, and offer updates.
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                      <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
                         <button
                           type="button"
                           onClick={() => setNotifPageFilter('all')}
                           className={`px-3 py-1.5 rounded-lg transition ${
                             notifPageFilter === 'all'
-                              ? 'bg-white text-[#262467] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white dark:bg-slate-700 text-[#262467] dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           All ({notifications.length})
@@ -1971,8 +2069,8 @@ export default function App() {
                           onClick={() => setNotifPageFilter('unread')}
                           className={`px-3 py-1.5 rounded-lg transition ${
                             notifPageFilter === 'unread'
-                              ? 'bg-white text-[#262467] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white dark:bg-slate-700 text-[#262467] dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           Unread ({unreadNotificationCount})
@@ -1993,7 +2091,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={clearAllNotifications}
-                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3.5 py-2 rounded-xl text-xs font-semibold transition"
+                          className="bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-3.5 py-2 rounded-xl text-xs font-semibold transition"
                         >
                           Delete all
                         </button>
@@ -2002,12 +2100,12 @@ export default function App() {
                   </div>
 
                   {filteredNotifications.length === 0 ? (
-                    <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2 shadow-sm">
-                      <Bell className="w-8 h-8 text-slate-300 mx-auto" />
-                      <div className="text-sm font-bold text-[#262467]">
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+                      <Bell className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                      <div className="text-sm font-bold text-[#262467] dark:text-white">
                         {notifPageFilter === 'unread' ? 'No unread notifications' : 'No notifications yet'}
                       </div>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         You will see step-by-step updates here as your hiring workflow progresses.
                       </p>
                     </div>
@@ -2016,40 +2114,40 @@ export default function App() {
                       {filteredNotifications.map((n) => (
                         <div
                           key={n.id}
-                          className={`bg-white border rounded-2xl p-5 shadow-sm transition space-y-2 ${
+                          className={`bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-sm transition space-y-2 ${
                             n.type === 'rejected'
-                              ? 'border-rose-200 bg-rose-50/40'
+                              ? 'border-rose-200 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/30'
                               : n.type === 'success'
-                              ? 'border-emerald-200 bg-emerald-50/30'
+                              ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/30 dark:bg-emerald-950/30'
                               : n.read
-                              ? 'border-slate-200 opacity-85'
-                              : 'border-[#0b7d7c]/35 ring-1 ring-[#0b7d7c]/15'
+                              ? 'border-slate-200 dark:border-slate-800 opacity-85'
+                              : 'border-[#0b7d7c]/35 dark:border-teal-600/50 ring-1 ring-[#0b7d7c]/15'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="font-bold text-sm text-[#262467] flex items-center gap-2">
-                              {!n.read && <span className="w-2 h-2 rounded-full bg-[#0b7d7c] shrink-0" />}
+                            <div className="font-bold text-sm text-[#262467] dark:text-white flex items-center gap-2">
+                              {!n.read && <span className="w-2 h-2 rounded-full bg-[#0b7d7c] dark:bg-teal-400 shrink-0" />}
                               {n.type === 'rejected' ? (
-                                <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                                <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                               ) : n.type === 'success' ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                               ) : (
-                                <AlertCircle className="w-4 h-4 text-[#0b7d7c] shrink-0" />
+                                <AlertCircle className="w-4 h-4 text-[#0b7d7c] dark:text-teal-400 shrink-0" />
                               )}
                               <span>{n.title}</span>
                             </div>
-                            <span className="text-xs text-slate-500 tabular-nums">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                               {formatShortDate(n.createdAt)} ·{' '}
                               {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-700 leading-relaxed">{n.message}</p>
+                          <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{n.message}</p>
                           <div className="flex items-center justify-end gap-3 pt-1">
                             {!n.read && (
                               <button
                                 type="button"
                                 onClick={() => markNotificationAsRead(n.id)}
-                                className="text-xs font-semibold text-[#0b7d7c] hover:underline"
+                                className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
                               >
                                 Mark as read
                               </button>
@@ -2057,7 +2155,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => deleteNotification(n.id)}
-                              className="text-xs font-semibold text-rose-600 hover:underline"
+                              className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
                             >
                               Delete
                             </button>
@@ -2073,33 +2171,33 @@ export default function App() {
             {/* ==================== LEARNING PORTAL ==================== */}
             {currentTab === 'learning' && (
               <div className="space-y-6">
-                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-[#262467]">Pre-Onboarding Learning Portal (LMS)</h2>
-                  <p className="text-slate-600 text-sm">Mandatory training modules for newly accepted candidates and staff onboarding (Step 11).</p>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                  <h2 className="text-2xl font-bold text-[#262467] dark:text-white">Pre-Onboarding Learning Portal (LMS)</h2>
+                  <p className="text-slate-600 dark:text-slate-300 text-sm">Mandatory training modules for newly accepted candidates and staff onboarding (Step 11).</p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {learningModules.map(mod => (
-                    <div key={mod.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                    <div key={mod.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
                       <div>
                         <div className="flex justify-between items-start mb-3">
-                          <span className="text-xs text-slate-500 font-mono font-medium flex items-center space-x-1">
+                          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium flex items-center space-x-1">
                             <Clock className="w-3.5 h-3.5" />
                             <span>{mod.duration}</span>
                           </span>
                           {mod.completed ? (
-                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded-full flex items-center space-x-1 font-semibold">
+                            <span className="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs px-2.5 py-0.5 rounded-full flex items-center space-x-1 font-semibold">
                               <Check className="w-3 h-3" />
                               <span>Completed</span>
                             </span>
                           ) : (
-                            <span className="bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                            <span className="bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs px-2.5 py-0.5 rounded-full font-semibold">
                               Pending
                             </span>
                           )}
                         </div>
-                        <h3 className="text-lg font-bold text-[#262467] mb-2">{mod.title}</h3>
-                        <p className="text-slate-600 text-sm mb-6">{mod.description}</p>
+                        <h3 className="text-lg font-bold text-[#262467] dark:text-white mb-2">{mod.title}</h3>
+                        <p className="text-slate-600 dark:text-slate-300 text-sm mb-6">{mod.description}</p>
                       </div>
 
                       {!mod.completed && (
@@ -2125,6 +2223,7 @@ export default function App() {
                 onApplyToJob={(job) => {
                   setSelectedJob(job);
                 }}
+                onSignOut={handleSignOut}
                 appliedJobIds={new Set(visibleApplications.map(a => a.jobId))}
               />
             )}
@@ -2133,10 +2232,10 @@ export default function App() {
 
             {currentTab === 'roles' && (
               <div className="space-y-6">
-                <div className="flex justify-between items-center bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
+                <div className="flex flex-wrap justify-between items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
                   <div>
-                    <h2 className="text-2xl font-bold text-[#262467]">Role Management & Permissions</h2>
-                    <p className="text-slate-600 text-sm">Create roles, edit permissions, and restrict/allow actions granularly.</p>
+                    <h2 className="text-2xl font-bold text-[#262467] dark:text-white">Role Management & Permissions</h2>
+                    <p className="text-slate-600 dark:text-slate-300 text-sm">Create roles, edit permissions, and restrict/allow actions granularly.</p>
                   </div>
                   {hasPermission(currentUser, roles, 'manage_users') && (
                     <button
@@ -2155,11 +2254,11 @@ export default function App() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {roles.map(r => (
-                    <div key={r.id} className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
+                    <div key={r.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-4">
                       <div className="flex justify-between items-start">
                         <div>
-                          <div className="font-bold text-[#262467] text-lg">{r.name}</div>
-                          <div className="text-xs text-slate-600 mt-1">{r.description}</div>
+                          <div className="font-bold text-[#262467] dark:text-white text-lg">{r.name}</div>
+                          <div className="text-xs text-slate-600 dark:text-slate-400 mt-1">{r.description}</div>
                         </div>
                         {hasPermission(currentUser, roles, 'manage_users') && r.name !== 'SuperAdmin' && (
                           <div className="flex space-x-2">
@@ -2169,7 +2268,7 @@ export default function App() {
                                 setRoleForm({ name: r.name, description: r.description, permissions: r.permissions || [] });
                                 setShowRoleModal(true);
                               }}
-                              className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-[#0b7d7c] rounded-xl shadow-sm"
+                              className="p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#0b7d7c] dark:hover:text-teal-400 rounded-xl shadow-sm"
                               title="Edit Role"
                               aria-label={`Edit role ${r.name}`}
                             >
@@ -2185,7 +2284,7 @@ export default function App() {
                             ) : (
                               <button
                                 onClick={() => setConfirmDeleteRoleId(r.id)}
-                                className="p-2 bg-slate-50 border border-slate-200 text-slate-600 hover:text-rose-600 rounded-xl shadow-sm"
+                                className="p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl shadow-sm"
                                 title="Delete Role"
                                 aria-label={`Delete role ${r.name}`}
                               >
@@ -2197,16 +2296,16 @@ export default function App() {
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="text-xs font-bold text-slate-500 uppercase">Assigned Permissions:</div>
+                        <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Assigned Permissions:</div>
                         <div className="flex flex-wrap gap-1.5">
                           {r.permissions && r.permissions.length > 0 ? (
                             r.permissions.map((p: string) => (
-                              <span key={p} className="bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/20 text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                              <span key={p} className="bg-[#0b7d7c]/10 dark:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-700/50 text-xs px-2.5 py-0.5 rounded-full font-semibold">
                                 {p}
                               </span>
                             ))
                           ) : (
-                            <span className="text-xs text-slate-400 italic">No permissions assigned</span>
+                            <span className="text-xs text-slate-400 dark:text-slate-500 italic">No permissions assigned</span>
                           )}
                         </div>
                       </div>
@@ -2225,7 +2324,7 @@ export default function App() {
                   sortable: true,
                   sortValue: (u) => u.name,
                   render: (u) => (
-                    <div className="font-semibold text-slate-900">
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">
                       {u.name}
                     </div>
                   ),
@@ -2235,7 +2334,7 @@ export default function App() {
                   label: 'Email',
                   sortable: true,
                   sortValue: (u) => u.email,
-                  render: (u) => <span className="text-slate-600">{u.email}</span>,
+                  render: (u) => <span className="text-slate-600 dark:text-slate-300">{u.email}</span>,
                 },
                 {
                   key: 'role',
@@ -2243,7 +2342,7 @@ export default function App() {
                   sortable: true,
                   sortValue: (u) => u.role,
                   render: (u) => (
-                    <span className="bg-[#262467]/10 text-[#262467] border border-[#262467]/20 px-2.5 py-0.5 rounded text-xs font-semibold">
+                    <span className="bg-[#262467]/10 dark:bg-indigo-900/50 text-[#262467] dark:text-indigo-200 border border-[#262467]/20 dark:border-indigo-700/50 px-2.5 py-0.5 rounded text-xs font-semibold">
                       {u.role}
                     </span>
                   ),
@@ -2253,7 +2352,7 @@ export default function App() {
                   label: 'Department',
                   sortable: true,
                   sortValue: (u) => u.department,
-                  render: (u) => <span className="text-slate-600">{u.department}</span>,
+                  render: (u) => <span className="text-slate-600 dark:text-slate-300">{u.department}</span>,
                 },
                 {
                   key: 'status',
@@ -2262,12 +2361,12 @@ export default function App() {
                   sortValue: (u) => (u.isBlocked ? 'Blocked' : 'Active'),
                   render: (u) =>
                     u.isBlocked ? (
-                      <span className="text-rose-600 text-xs font-semibold inline-flex items-center space-x-1">
+                      <span className="text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center space-x-1">
                         <Lock className="w-3.5 h-3.5" />
                         <span>Blocked</span>
                       </span>
                     ) : (
-                      <span className="text-emerald-600 text-xs font-semibold inline-flex items-center space-x-1">
+                      <span className="text-emerald-600 dark:text-emerald-400 text-xs font-semibold inline-flex items-center space-x-1">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Active</span>
                       </span>
@@ -2279,39 +2378,56 @@ export default function App() {
                   sortable: false,
                   align: 'left',
                   render: (u) => (
-                    <div className="inline-flex flex-nowrap items-center gap-2 whitespace-nowrap">
+                    <div
+                      className="inline-flex flex-nowrap items-center gap-2 whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {isSuperAdmin(u) ? (
-                        <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-1 rounded-lg text-xs font-semibold">
+                        <span className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold">
                           Super Admin · Protected
                         </span>
                       ) : hasPermission(currentUser, roles, 'manage_users') ? (
                         <>
                           <button
-                            onClick={() => handleToggleBlockUser(u.id)}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleBlockUser(u.id);
+                            }}
                             className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-                              u.isBlocked ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              u.isBlocked
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                             }`}
                           >
                             {u.isBlocked ? 'Unblock' : 'Block'}
                           </button>
                           {confirmDeleteUserId === u.id ? (
                             <button
-                              onClick={() => handleDeleteUser(u.id)}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteUser(u.id);
+                              }}
                               className="bg-rose-600 text-white px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"
                             >
                               Confirm Delete
                             </button>
                           ) : (
                             <button
-                              onClick={() => setConfirmDeleteUserId(u.id)}
-                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteUserId(u.id);
+                              }}
+                              className="bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"
                             >
                               Delete
                             </button>
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-slate-400">—</span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
                       )}
                     </div>
                   ),
@@ -2320,10 +2436,10 @@ export default function App() {
 
               return (
                 <div className="space-y-5">
-                  <div className="flex flex-wrap justify-between items-center gap-4 bg-white border border-slate-200 p-6 rounded-xl shadow-sm">
+                  <div className="flex flex-wrap justify-between items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-xl shadow-sm">
                     <div>
-                      <h2 className="text-2xl font-bold text-[#262467]">User Management</h2>
-                      <p className="text-slate-600 text-sm">Create staff accounts, search and sort users, block/unblock access, or delete users.</p>
+                      <h2 className="text-2xl font-bold text-[#262467] dark:text-white">User Management</h2>
+                      <p className="text-slate-600 dark:text-slate-300 text-sm">Click any user row to view or update details, create staff accounts, block/unblock access, or delete users.</p>
                     </div>
                     {hasPermission(currentUser, roles, 'manage_users') && (
                       <button
@@ -2344,10 +2460,15 @@ export default function App() {
                     columns={userColumns}
                     getRowKey={(u) => u.id}
                     getSearchText={(u) => `${u.name} ${u.email} ${u.role} ${u.department} ${u.isBlocked ? 'blocked' : 'active'}`}
+                    onRowClick={(u) => {
+                      setSelectedUserDetail(u);
+                      setEditUserForm({ name: u.name, role: u.role, department: u.department });
+                    }}
+                    rowAriaLabel={(u) => `Manage user ${u.name}`}
                     defaultSortKey="name"
                     defaultSortDir="asc"
                     tableLabel="Users"
-                    tableMinWidthClass="min-w-[820px]"
+                    tableMinWidthClass="w-full"
                     emptyMessage="No users found."
                   />
                 </div>
@@ -2356,94 +2477,108 @@ export default function App() {
 
             {/* ==================== AI SETTINGS & API ==================== */}
             {currentTab === 'settings' && (
-              <div className="space-y-6 max-w-2xl">
-                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-[#262467]">AI API & Custom Server Integration</h2>
-                  <p className="text-slate-600 text-sm">Configure Gemini, Grok, OpenAI, or any Custom AI provider with your API key for lightning-fast assistant responses.</p>
+              <div className="space-y-6 w-full">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
+                  <h2 className="text-2xl font-bold text-[#262467] dark:text-white">AI API & Custom Server Integration</h2>
+                  <p className="text-slate-600 dark:text-slate-300 text-sm">Configure Gemini, Grok, OpenAI, or any Custom AI provider with your API key for lightning-fast assistant responses.</p>
                 </div>
 
-                <form onSubmit={saveAiSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Select AI Provider</label>
-                    <select 
-                      value={aiConfig.provider}
-                      onChange={e => {
-                        const prov = e.target.value;
-                        let mod = 'gemini-2.5-flash';
-                        if (prov === 'OpenAI') mod = 'gpt-4o';
-                        if (prov === 'Anthropic') mod = 'claude-3-5-sonnet';
-                        if (prov === 'Grok') mod = 'grok-2';
-                        if (prov === 'Custom') mod = 'custom-model';
-                        setAiConfig({ ...aiConfig, provider: prov, model: mod });
-                      }}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
-                    >
-                      <option value="Gemini">Google Gemini</option>
-                      <option value="OpenAI">OpenAI ChatGPT</option>
-                      <option value="Anthropic">Anthropic Claude</option>
-                      <option value="Grok">xAI Grok</option>
-                      <option value="Custom">Custom AI API Server / Other</option>
-                      <option value="Local">Local Keyword Matcher (Offline)</option>
-                    </select>
+                <form onSubmit={saveAiSettings} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-sm w-full">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Select AI Provider</label>
+                      <select
+                        value={aiConfig.provider}
+                        onChange={e => {
+                          const prov = e.target.value;
+                          let mod = 'gemini-2.5-flash';
+                          if (prov === 'OpenAI') mod = 'gpt-4o';
+                          if (prov === 'Anthropic') mod = 'claude-3-5-sonnet';
+                          if (prov === 'Grok') mod = 'grok-2';
+                          if (prov === 'Custom') mod = 'custom-model';
+                          setAiConfig({ ...aiConfig, provider: prov, model: mod });
+                        }}
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
+                      >
+                        <option value="Gemini">Google Gemini</option>
+                        <option value="OpenAI">OpenAI ChatGPT</option>
+                        <option value="Anthropic">Anthropic Claude</option>
+                        <option value="Grok">xAI Grok</option>
+                        <option value="Custom">Custom AI API Server / Other</option>
+                        <option value="Local">Local Keyword Matcher (Offline)</option>
+                      </select>
+                    </div>
+
+                    {aiConfig.provider === 'Custom' ? (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Custom Provider Name</label>
+                        <input
+                          type="text"
+                          value={aiConfig.customProviderName}
+                          onChange={e => setAiConfig({ ...aiConfig, customProviderName: e.target.value })}
+                          placeholder="e.g. DeepSeek, Mistral, Ollama"
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Model Name</label>
+                        <input
+                          type="text"
+                          value={aiConfig.model}
+                          onChange={e => setAiConfig({ ...aiConfig, model: e.target.value })}
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
+                        />
+                      </div>
+                    )}
                   </div>
 
-                  {aiConfig.provider === 'Custom' && (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Custom Provider Name</label>
-                      <input 
-                        type="text"
-                        value={aiConfig.customProviderName}
-                        onChange={e => setAiConfig({ ...aiConfig, customProviderName: e.target.value })}
-                        placeholder="e.g. DeepSeek, Mistral, Ollama"
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
-                      />
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Model Name</label>
-                      <input 
-                        type="text"
-                        value={aiConfig.model}
-                        onChange={e => setAiConfig({ ...aiConfig, model: e.target.value })}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 uppercase mb-2">API Endpoint URL</label>
-                      <input 
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {aiConfig.provider === 'Custom' && (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Model Name</label>
+                        <input
+                          type="text"
+                          value={aiConfig.model}
+                          onChange={e => setAiConfig({ ...aiConfig, model: e.target.value })}
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
+                        />
+                      </div>
+                    )}
+                    <div className={aiConfig.provider === 'Custom' ? '' : ''}>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">API Endpoint URL</label>
+                      <input
                         type="text"
                         value={aiConfig.apiUrl}
                         onChange={e => setAiConfig({ ...aiConfig, apiUrl: e.target.value })}
                         placeholder="https://api.openai.com/v1/chat/completions"
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 font-medium"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
                       />
+                    </div>
+                    <div className={aiConfig.provider === 'Custom' ? 'md:col-span-2' : ''}>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">API Key</label>
+                      <div className="relative">
+                        <input
+                          type={showApiKey ? 'text' : 'password'}
+                          value={aiConfig.apiKey}
+                          onChange={e => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
+                          placeholder="Enter API key..."
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 pr-10 text-sm text-slate-900 dark:text-slate-100 font-medium"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowApiKey(!showApiKey)}
+                          aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                          className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        >
+                          {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Used instantly by the floating Ask assistant widget for ultra-fast replies.</p>
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase mb-2">API Key</label>
-                    <div className="relative">
-                      <input 
-                        type={showApiKey ? 'text' : 'password'}
-                        value={aiConfig.apiKey}
-                        onChange={e => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
-                        placeholder="Enter API key..."
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900 font-medium"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowApiKey(!showApiKey)}
-                        className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
-                      >
-                        {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">Used instantly by the floating AI Assistant chat widget for ultra-fast replies.</p>
-                  </div>
-
-                  <div className="pt-4">
+                  <div className="pt-2 flex justify-end">
                     <button type="submit" className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow">
                       Save AI API Settings
                     </button>
@@ -2529,7 +2664,7 @@ export default function App() {
             <span className="text-sm font-bold pr-0.5">Ask</span>
           </button>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-80 sm:w-96 flex flex-col h-[450px] overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-80 sm:w-96 flex flex-col h-[450px] overflow-hidden">
             <div
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest('button')) return;
@@ -2577,7 +2712,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap gap-1.5">
+            <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex flex-wrap gap-1.5">
               {[
                 'What is my status?',
                 'What jobs match my CV?',
@@ -2588,19 +2723,21 @@ export default function App() {
                   key={idx}
                   type="button"
                   onClick={() => setChatInput(faq)}
-                  className="bg-white hover:bg-[#0b7d7c]/10 text-[#0b7d7c] border border-[#0b7d7c]/25 px-2 py-1 rounded-lg text-[11px] font-medium transition shadow-xs"
+                  className="bg-white dark:bg-slate-900 hover:bg-[#0b7d7c]/10 dark:hover:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/25 dark:border-teal-700/60 px-2 py-1 rounded-lg text-[11px] font-medium transition shadow-xs"
                 >
                   {faq}
                 </button>
               ))}
             </div>
 
-            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
+            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 dark:bg-slate-950 text-xs">
 
               {chatMessages.map((m, i) => (
                 <div key={i} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[80%] p-3 rounded-2xl ${
-                    m.sender === 'user' ? 'bg-[#0b7d7c] text-white rounded-br-none' : 'bg-white text-slate-800 border border-slate-200 shadow-sm rounded-bl-none'
+                    m.sender === 'user'
+                      ? 'bg-[#0b7d7c] text-white rounded-br-none'
+                      : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-sm rounded-bl-none'
                   }`}>
                     {m.text}
                   </div>
@@ -2608,20 +2745,20 @@ export default function App() {
               ))}
               {chatLoading && (
                 <div className="flex justify-start">
-                  <div className="bg-white text-slate-500 p-3 rounded-2xl border border-slate-200 shadow-sm animate-pulse">
+                  <div className="bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm animate-pulse">
                     Thinking...
                   </div>
                 </div>
               )}
             </div>
 
-            <form onSubmit={sendChatMessage} className="p-3 bg-white border-t border-slate-200 flex space-x-2">
+            <form onSubmit={sendChatMessage} className="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 flex space-x-2">
               <input
                 type="text"
                 value={chatInput}
                 onChange={e => setChatInput(e.target.value)}
                 placeholder="Ask about status, recommended jobs..."
-                className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#0b7d7c]"
+                className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b7d7c]"
               />
               <button type="submit" disabled={chatLoading} aria-label="Send question" className="bg-[#0b7d7c] hover:bg-[#096463] text-white p-2 rounded-xl">
                 <Send className="w-4 h-4" />
@@ -2633,36 +2770,36 @@ export default function App() {
 
       {/* ==================== ROLE EDIT / CREATE MODAL ==================== */}
       {showRoleModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveRole} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-xl font-bold text-slate-900">{editingRole ? 'Edit Role & Permissions' : 'Create New Role'}</h3>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveRole} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-xl font-bold text-slate-900 dark:text-white">{editingRole ? 'Edit Role & Permissions' : 'Create New Role'}</h3>
             
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Role Name</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Role Name</label>
               <input
                 type="text"
                 required
                 value={roleForm.name}
                 onChange={e => setRoleForm({ ...roleForm, name: e.target.value })}
                 placeholder="e.g. Senior Recruiter"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Description</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Description</label>
               <input
                 type="text"
                 value={roleForm.description}
                 onChange={e => setRoleForm({ ...roleForm, description: e.target.value })}
                 placeholder="Brief description of responsibilities"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-2">Granular Permissions (Allow / Restrict)</label>
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Granular Permissions (Allow / Restrict)</label>
+              <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-800/80 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
                 {[
                   { id: 'manage_jobs', label: 'Manage Jobs (Create/Edit)' },
                   { id: 'review_applications', label: 'Review Applications & Funnel' },
@@ -2672,7 +2809,7 @@ export default function App() {
                   { id: 'ai_settings', label: 'Configure AI Settings & Keys' },
                   { id: 'override_ats', label: 'Admin Override ATS Scores' }
                 ].map(perm => (
-                  <label key={perm.id} className="flex items-center space-x-2 text-xs text-slate-700 cursor-pointer">
+                  <label key={perm.id} className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={roleForm.permissions.includes(perm.id)}
@@ -2695,7 +2832,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowRoleModal(false)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm"
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm"
               >
                 Cancel
               </button>
@@ -2712,18 +2849,18 @@ export default function App() {
 
       {/* ==================== ADMIN ATS SCORE OVERRIDE MODAL ==================== */}
       {showOverrideModal && overrideApp && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleOverrideScore} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-2 text-amber-600">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleOverrideScore} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center space-x-2 text-amber-600 dark:text-amber-400">
               <ShieldAlert className="w-6 h-6" />
-              <h3 className="text-xl font-bold text-slate-900">Admin Override ATS Score</h3>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Admin Override ATS Score</h3>
             </div>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Override CV ATS scoring for <strong>{overrideApp.candidateName}</strong> (Current Score: {overrideApp.aiScore}%).
             </p>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">New Overridden ATS Score (%)</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">New Overridden ATS Score (%)</label>
               <input
                 type="number"
                 min="0"
@@ -2731,19 +2868,19 @@ export default function App() {
                 required
                 value={overrideScoreVal}
                 onChange={e => setOverrideScoreVal(Number(e.target.value))}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Override Justification / Reason</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Override Justification / Reason</label>
               <textarea
                 rows={3}
                 required
                 value={overrideReason}
                 onChange={e => setOverrideReason(e.target.value)}
                 placeholder="e.g. Manual verification of candidate portfolio and external recommendations."
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
@@ -2751,7 +2888,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowOverrideModal(false)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm"
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm"
               >
                 Cancel
               </button>
@@ -2768,29 +2905,29 @@ export default function App() {
 
       {/* ==================== CREATE USER MODAL ==================== */}
       {showCreateUserModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateUser} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-slate-900">Create New User</h3>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Create New User</h3>
               <button
                 type="button"
                 aria-label="Close Create User Modal"
                 onClick={() => setShowCreateUserModal(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {createUserError && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-semibold flex items-center space-x-2">
+              <div className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 p-3 rounded-xl text-xs font-semibold flex items-center space-x-2">
                 <AlertCircle className="w-4 h-4" />
                 <span>{createUserError}</span>
               </div>
             )}
 
             <div>
-              <label htmlFor="new-user-name" className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
+              <label htmlFor="new-user-name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Full Name</label>
               <input
                 id="new-user-name"
                 type="text"
@@ -2798,12 +2935,12 @@ export default function App() {
                 value={newUserForm.name}
                 onChange={e => setNewUserForm({ ...newUserForm, name: e.target.value })}
                 placeholder="Enter full name"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label htmlFor="new-user-email" className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
+              <label htmlFor="new-user-email" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Email</label>
               <input
                 id="new-user-email"
                 type="email"
@@ -2811,12 +2948,12 @@ export default function App() {
                 value={newUserForm.email}
                 onChange={e => setNewUserForm({ ...newUserForm, email: e.target.value })}
                 placeholder="Enter the email"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label htmlFor="new-user-password" className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+              <label htmlFor="new-user-password" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Password</label>
               <div className="relative">
                 <input
                   id="new-user-password"
@@ -2825,13 +2962,13 @@ export default function App() {
                   value={newUserForm.password}
                   onChange={e => setNewUserForm({ ...newUserForm, password: e.target.value })}
                   placeholder="Enter the password"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pr-10 text-sm text-slate-900"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 pr-10 text-sm text-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="button"
                   aria-label={showNewUserPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowNewUserPassword(!showNewUserPassword)}
-                  className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                 >
                   {showNewUserPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -2839,12 +2976,12 @@ export default function App() {
             </div>
 
             <div>
-              <label htmlFor="new-user-role" className="block text-xs font-bold text-slate-700 uppercase mb-1">Assign Role</label>
+              <label htmlFor="new-user-role" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Assign Role</label>
               <select
                 id="new-user-role"
                 value={newUserForm.role}
                 onChange={e => setNewUserForm({ ...newUserForm, role: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               >
                 {roles
                   .filter(r => r.name !== 'SuperAdmin')
@@ -2855,7 +2992,7 @@ export default function App() {
             </div>
 
             <div>
-              <label htmlFor="new-user-dept" className="block text-xs font-bold text-slate-700 uppercase mb-1">Department</label>
+              <label htmlFor="new-user-dept" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Department</label>
               <input
                 id="new-user-dept"
                 type="text"
@@ -2863,7 +3000,7 @@ export default function App() {
                 value={newUserForm.department}
                 onChange={e => setNewUserForm({ ...newUserForm, department: e.target.value })}
                 placeholder="e.g. Engineering, HR, Talent Acquisition"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
@@ -2871,7 +3008,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowCreateUserModal(false)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm"
+                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm"
               >
                 Cancel
               </button>

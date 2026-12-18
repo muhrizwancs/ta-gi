@@ -3,6 +3,7 @@ import { Calendar, CheckCircle2, FileCheck, Handshake, Star, X } from 'lucide-re
 import { Application, Job, User } from '../types';
 import { formatLongDate } from '../utils/datatable';
 import { buildDefaultOfferLetterBody, inferInterviewMode } from '../utils/workflow';
+import { FaysalLogo } from './FaysalLogo';
 
 export const InterviewScheduleModal: React.FC<{
   app: Application;
@@ -55,26 +56,26 @@ export const InterviewScheduleModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 className="text-lg font-bold text-[#262467] flex items-center space-x-2">
-            <Calendar className="w-5 h-5 text-[#0b7d7c]" />
+    <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 className="text-lg font-bold text-[#262467] dark:text-white flex items-center space-x-2">
+            <Calendar className="w-5 h-5 text-[#0b7d7c] dark:text-teal-400" />
             <span>
               {isUpdate ? 'Update' : 'Schedule'} {stage === 'TA' ? 'TA Interview' : 'Hiring Department Interview'}
             </span>
           </h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="text-xs text-slate-600">
+        <div className="text-xs text-slate-600 dark:text-slate-300">
           Candidate: <strong>{app.candidateName}</strong> ({app.candidateEmail})
         </div>
 
         {existing?.status === 'RescheduleRequested' && (
-          <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs space-y-1">
+          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-xl p-3 text-xs space-y-1">
             <div className="font-bold">Candidate requested a reschedule:</div>
             <div>
               Proposed: <strong>{existing.proposedDate}</strong> at <strong>{existing.proposedTime}</strong>
@@ -84,14 +85,14 @@ export const InterviewScheduleModal: React.FC<{
         )}
 
         <div>
-          <label htmlFor="iv-mode" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="iv-mode" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Interview Mode *
           </label>
           <select
             id="iv-mode"
             value={mode}
             onChange={(e) => handleModeChange(e.target.value as 'Onsite' | 'Online')}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-medium text-slate-900 focus:border-[#0b7d7c] focus:outline-none"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus:border-[#0b7d7c] focus:outline-none"
           >
             <option value="Onsite">Onsite (In-Person Office / Building)</option>
             <option value="Online">Online (Zoom / Microsoft Teams Meeting)</option>
@@ -100,7 +101,7 @@ export const InterviewScheduleModal: React.FC<{
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor="iv-date" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="iv-date" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Interview Date *
             </label>
             <input
@@ -109,11 +110,11 @@ export const InterviewScheduleModal: React.FC<{
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="iv-time" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="iv-time" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Interview Time *
             </label>
             <input
@@ -122,13 +123,13 @@ export const InterviewScheduleModal: React.FC<{
               required
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
 
         <div>
-          <label htmlFor="iv-location" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="iv-location" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             {mode === 'Online' ? 'Online Meeting Link *' : 'Office Location / Building *'}
           </label>
           <input
@@ -142,12 +143,12 @@ export const InterviewScheduleModal: React.FC<{
                 ? 'https://zoom.us/j/123456789 or Microsoft Teams URL'
                 : 'e.g. Faysal House HQ, Shahrah-e-Faisal, Karachi'
             }
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div>
-          <label htmlFor="iv-interviewer" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="iv-interviewer" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Interviewer Name
           </label>
           <input
@@ -155,12 +156,12 @@ export const InterviewScheduleModal: React.FC<{
             type="text"
             value={interviewer}
             onChange={(e) => setInterviewer(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div>
-          <label htmlFor="iv-notes" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="iv-notes" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Agenda / Instructions
           </label>
           <textarea
@@ -169,12 +170,12 @@ export const InterviewScheduleModal: React.FC<{
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Optional instructions or preparation notes..."
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div className="flex justify-end space-x-3 pt-2">
-          <button type="button" onClick={onClose} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">
+          <button type="button" onClick={onClose} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm">
             Cancel
           </button>
           <button
@@ -216,32 +217,32 @@ export const InterviewFeedbackModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+    <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center space-x-2">
             <Star className="w-5 h-5 text-amber-500" />
             <span>Complete {stage === 'TA' ? 'TA' : 'Hiring Dept'} Interview</span>
           </h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="text-xs text-slate-600">
+        <div className="text-xs text-slate-600 dark:text-slate-300">
           Candidate: <strong>{app.candidateName}</strong>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="iv-rating" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="iv-rating" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Rating (1 to 5)
             </label>
             <select
               id="iv-rating"
               value={rating}
               onChange={(e) => setRating(Number(e.target.value))}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             >
               <option value={5}>5 / 5 — Exceptional</option>
               <option value={4}>4 / 5 — Strong</option>
@@ -251,14 +252,14 @@ export const InterviewFeedbackModal: React.FC<{
             </select>
           </div>
           <div>
-            <label htmlFor="iv-decision" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="iv-decision" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Recommendation
             </label>
             <select
               id="iv-decision"
               value={approved ? 'approve' : 'reject'}
               onChange={(e) => setApproved(e.target.value === 'approve')}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             >
               <option value="approve">Recommends / Approve</option>
               <option value="reject">Do Not Advance / Reject</option>
@@ -267,7 +268,7 @@ export const InterviewFeedbackModal: React.FC<{
         </div>
 
         <div>
-          <label htmlFor="iv-feedback-note" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="iv-feedback-note" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Interviewer Evaluation Notes *
           </label>
           <textarea
@@ -277,12 +278,12 @@ export const InterviewFeedbackModal: React.FC<{
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
             placeholder="Summarize technical skills, communication, and overall impression..."
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div className="flex justify-end space-x-3 pt-2">
-          <button type="button" onClick={onClose} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">
+          <button type="button" onClick={onClose} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm">
             Cancel
           </button>
           <button
@@ -329,23 +330,23 @@ export const InterviewNegotiateModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 className="text-lg font-bold text-slate-900">Propose New Interview Time</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+    <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Propose New Interview Time</h3>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-600 dark:text-slate-300">
           Currently scheduled: <strong>{existing?.date}</strong> at <strong>{existing?.time}</strong> ({existing?.location}).
           Suggest a date and time that works for you.
         </p>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="neg-date" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="neg-date" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Preferred Date *
             </label>
             <input
@@ -354,11 +355,11 @@ export const InterviewNegotiateModal: React.FC<{
               required
               value={proposedDate}
               onChange={(e) => setProposedDate(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="neg-time" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="neg-time" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Preferred Time *
             </label>
             <input
@@ -367,13 +368,13 @@ export const InterviewNegotiateModal: React.FC<{
               required
               value={proposedTime}
               onChange={(e) => setProposedTime(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
 
         <div>
-          <label htmlFor="neg-note" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="neg-note" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Availability Note / Reason *
           </label>
           <textarea
@@ -383,12 +384,12 @@ export const InterviewNegotiateModal: React.FC<{
             value={candidateNote}
             onChange={(e) => setCandidateNote(e.target.value)}
             placeholder="e.g. I am not available on that date due to a prior conflict; available anytime after 2 PM on the proposed day."
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div className="flex justify-end space-x-3 pt-2">
-          <button type="button" onClick={onClose} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">
+          <button type="button" onClick={onClose} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm">
             Cancel
           </button>
           <button
@@ -495,27 +496,27 @@ export const OfferLetterComposerModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 className="text-xl font-bold text-[#262467] flex items-center space-x-2">
-            <FileCheck className="w-5 h-5 text-[#0b7d7c]" />
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 className="text-xl font-bold text-[#262467] dark:text-white flex items-center space-x-2">
+            <FileCheck className="w-5 h-5 text-[#0b7d7c] dark:text-teal-400" />
             <span>{app.offerIssued ? 'Revise & Re-issue Formal Offer Letter' : 'Prepare Formal Offer Letter'}</span>
           </h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-2.5 text-xs text-slate-800">
+        <div className="bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 rounded-xl px-4 py-2.5 text-xs text-slate-800 dark:text-slate-200">
           Candidate Loaded: <strong>{app.candidateName}</strong> ({app.candidateEmail})
         </div>
 
         {app.offerNegotiation && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-950 space-y-1">
+          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3 text-xs text-amber-950 dark:text-amber-200 space-y-1">
             <div className="font-bold">Candidate Counter-Offer Request ({app.offerNegotiation.status})</div>
             <div>Proposed Compensation: <strong>{app.offerNegotiation.requestedSalary}</strong></div>
             {app.offerNegotiation.note && <div>Candidate Note: {app.offerNegotiation.note}</div>}
@@ -524,7 +525,7 @@ export const OfferLetterComposerModal: React.FC<{
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor="offer-title" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-title" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Job Title
             </label>
             <input
@@ -536,11 +537,11 @@ export const OfferLetterComposerModal: React.FC<{
                 setJobTitle(e.target.value);
                 regenerateTemplate({ jobTitle: e.target.value });
               }}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-dept" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-dept" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Department
             </label>
             <input
@@ -552,11 +553,11 @@ export const OfferLetterComposerModal: React.FC<{
                 setDepartment(e.target.value);
                 regenerateTemplate({ department: e.target.value });
               }}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-type" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-type" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Employment Type
             </label>
             <input
@@ -565,11 +566,11 @@ export const OfferLetterComposerModal: React.FC<{
               required
               value={employmentType}
               onChange={(e) => setEmploymentType(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-salary" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-salary" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Compensation
             </label>
             <input
@@ -581,11 +582,11 @@ export const OfferLetterComposerModal: React.FC<{
                 setSalary(e.target.value);
                 regenerateTemplate({ salary: e.target.value });
               }}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-start" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-start" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Start Date
             </label>
             <input
@@ -597,11 +598,11 @@ export const OfferLetterComposerModal: React.FC<{
                 setStartDate(e.target.value);
                 regenerateTemplate({ startDate: e.target.value });
               }}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-valid-until" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-valid-until" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Offer Valid Until
             </label>
             <input
@@ -610,11 +611,11 @@ export const OfferLetterComposerModal: React.FC<{
               required
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-loc" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-loc" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Work Location
             </label>
             <input
@@ -626,11 +627,11 @@ export const OfferLetterComposerModal: React.FC<{
                 setLocation(e.target.value);
                 regenerateTemplate({ location: e.target.value });
               }}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor="offer-operator" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+            <label htmlFor="offer-operator" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
               Issuing HR / Operator Name
             </label>
             <input
@@ -642,13 +643,13 @@ export const OfferLetterComposerModal: React.FC<{
                 setOperatorName(e.target.value);
                 regenerateTemplate({ operatorName: e.target.value });
               }}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
 
         <div>
-          <label htmlFor="offer-terms" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="offer-terms" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Additional Terms
           </label>
           <textarea
@@ -656,12 +657,12 @@ export const OfferLetterComposerModal: React.FC<{
             rows={2}
             value={additionalTerms}
             onChange={(e) => setAdditionalTerms(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div>
-          <label htmlFor="offer-body" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+          <label htmlFor="offer-body" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
             Letter Text (Optional Customization)
           </label>
           <textarea
@@ -670,12 +671,12 @@ export const OfferLetterComposerModal: React.FC<{
             required
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-900 leading-relaxed"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 leading-relaxed"
           />
         </div>
 
         <div className="flex justify-end space-x-3 pt-2">
-          <button type="button" onClick={onClose} className="bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm">
+          <button type="button" onClick={onClose} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm">
             Cancel
           </button>
           <button
@@ -735,64 +736,60 @@ export const OfferLetterViewerModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-slate-100">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-3">
-            <img
-              src="/assets/aistudio/image_a45f762b.png"
-              alt="Faysal Bank"
-              className="h-7 w-auto object-contain"
-            />
-            <span className="text-xs font-semibold text-slate-500">{issuedDateStr}</span>
+            <FaysalLogo variant="on-light" size="md" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{issuedDateStr}</span>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {letter ? (
-          <div className="space-y-5 text-slate-900">
+          <div className="space-y-5 text-slate-900 dark:text-slate-100">
             <div>
-              <h3 className="text-2xl font-bold text-[#262467] mb-2">Offer of Employment</h3>
+              <h3 className="text-2xl font-bold text-[#262467] dark:text-white mb-2">Offer of Employment</h3>
               <p className="text-sm">
                 Dear <strong>{letter.candidateName}</strong>,
               </p>
             </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               We are delighted to offer you the position of <strong>{letter.jobTitle}</strong> in the{' '}
               <strong>{letter.department}</strong> department, following your successful interviews.
             </p>
 
-            <div className="grid grid-cols-2 gap-y-3 gap-x-6 py-2 text-sm border-y border-slate-100">
-              <div className="font-semibold text-slate-800">Position</div>
-              <div className="text-slate-700">{letter.jobTitle}</div>
+            <div className="grid grid-cols-2 gap-y-3 gap-x-6 py-2 text-sm border-y border-slate-100 dark:border-slate-800">
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Position</div>
+              <div className="text-slate-700 dark:text-slate-300">{letter.jobTitle}</div>
 
-              <div className="font-semibold text-slate-800">Employment type</div>
-              <div className="text-slate-700">{letter.employmentType || 'Full-time'}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Employment type</div>
+              <div className="text-slate-700 dark:text-slate-300">{letter.employmentType || 'Full-time'}</div>
 
-              <div className="font-semibold text-slate-800">Location</div>
-              <div className="text-slate-700">{letter.location}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Location</div>
+              <div className="text-slate-700 dark:text-slate-300">{letter.location}</div>
 
-              <div className="font-semibold text-slate-800">Start date</div>
-              <div className="text-slate-700">{formatLongDate(letter.startDate)}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Start date</div>
+              <div className="text-slate-700 dark:text-slate-300">{formatLongDate(letter.startDate)}</div>
 
-              <div className="font-semibold text-slate-800">Compensation</div>
-              <div className="text-[#0b7d7c] font-bold">{letter.salary}</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Compensation</div>
+              <div className="text-[#0b7d7c] dark:text-teal-400 font-bold">{letter.salary}</div>
             </div>
 
             {letter.additionalTerms && (
               <div className="space-y-1 text-sm">
-                <div className="font-semibold text-slate-800">Additional terms</div>
-                <p className="text-slate-700 whitespace-pre-wrap">{letter.additionalTerms}</p>
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Additional terms</div>
+                <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">{letter.additionalTerms}</p>
               </div>
             )}
 
             {app.offerNegotiation && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-950 space-y-1">
+              <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-xs text-amber-950 dark:text-amber-200 space-y-1">
                 <div className="font-bold flex items-center gap-1.5">
-                  <Handshake className="w-4 h-4 text-amber-700" />
+                  <Handshake className="w-4 h-4 text-amber-700 dark:text-amber-400" />
                   <span>Counter-Offer Negotiation ({app.offerNegotiation.status})</span>
                 </div>
                 <div>
@@ -802,18 +799,18 @@ export const OfferLetterViewerModal: React.FC<{
               </div>
             )}
 
-            <p className="text-sm text-slate-700">
+            <p className="text-sm text-slate-700 dark:text-slate-300">
               This offer is valid until <strong>{validUntilStr}</strong>. Please confirm your decision through the portal.
             </p>
 
-            <div className="text-sm text-slate-800 space-y-0.5 pt-2">
+            <div className="text-sm text-slate-800 dark:text-slate-200 space-y-0.5 pt-2">
               <div>Sincerely,</div>
               <div className="font-medium">{letter.operatorName}</div>
-              <div className="text-slate-600">Faysal Bank Human Resources</div>
+              <div className="text-slate-600 dark:text-slate-400">Faysal Bank Human Resources</div>
             </div>
           </div>
         ) : (
-          <p className="text-sm text-slate-600">Formal offer letter issued for {app.candidateName}.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300">Formal offer letter issued for {app.candidateName}.</p>
         )}
 
         {isCandidate && negotiating && !app.offerAccepted && app.status !== 'OfferDeclined' && (
@@ -827,13 +824,13 @@ export const OfferLetterViewerModal: React.FC<{
                 note: negotiationNote.trim(),
               });
             }}
-            className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+            className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3"
           >
-            <div className="text-xs font-bold uppercase tracking-wide text-[#262467]">
+            <div className="text-xs font-bold uppercase tracking-wide text-[#262467] dark:text-teal-400">
               Submit Offer Negotiation / Counter-Proposal
             </div>
             <div>
-              <label htmlFor="neg-offer-salary" className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="neg-offer-salary" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Proposed Compensation / Package *
               </label>
               <input
@@ -843,11 +840,11 @@ export const OfferLetterViewerModal: React.FC<{
                 value={requestedSalary}
                 onChange={(e) => setRequestedSalary(e.target.value)}
                 placeholder="e.g. PKR 420,000 / month or $150,000 / yr"
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
             <div>
-              <label htmlFor="neg-offer-note" className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="neg-offer-note" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Expectations & Justification
               </label>
               <textarea
@@ -856,14 +853,14 @@ export const OfferLetterViewerModal: React.FC<{
                 value={negotiationNote}
                 onChange={(e) => setNegotiationNote(e.target.value)}
                 placeholder="Share details on salary, joining bonus, start date, or benefits..."
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNegotiating(false)}
-                className="bg-white border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -878,7 +875,7 @@ export const OfferLetterViewerModal: React.FC<{
           </form>
         )}
 
-        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
           {app.offerAccepted ? (
             <span className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">
               Offer accepted
@@ -895,7 +892,7 @@ export const OfferLetterViewerModal: React.FC<{
                     type="button"
                     disabled={submitting}
                     onClick={() => handleAction({ accepted: false })}
-                    className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-4 py-2 rounded-lg text-xs font-semibold"
+                    className="bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-4 py-2 rounded-lg text-xs font-semibold"
                   >
                     Decline Offer
                   </button>
@@ -903,7 +900,7 @@ export const OfferLetterViewerModal: React.FC<{
                     type="button"
                     disabled={submitting}
                     onClick={() => setNegotiating(true)}
-                    className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Handshake className="w-3.5 h-3.5" />
                     <span>Negotiate Offer</span>
@@ -932,7 +929,7 @@ export const OfferLetterViewerModal: React.FC<{
               )}
             </>
           )}
-          <button type="button" onClick={onClose} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold ml-auto">
+          <button type="button" onClick={onClose} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-lg text-xs font-semibold ml-auto">
             Close
           </button>
         </div>
