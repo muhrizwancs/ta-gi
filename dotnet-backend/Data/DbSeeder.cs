@@ -45,7 +45,6 @@ public static class DbSeeder
         {
             db.AiConfigs.Add(new AiConfigEntity
             {
-                Id = 1,
                 Provider = config["AiConfig:Provider"] ?? "Gemini",
                 CustomProviderName = config["AiConfig:CustomProviderName"] ?? string.Empty,
                 Model = config["AiConfig:Model"] ?? "gemini-2.5-flash",

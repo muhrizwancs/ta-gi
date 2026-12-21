@@ -6,7 +6,7 @@ namespace TalentAcquisition.Api.Models;
 public class AiConfigEntity
 {
     [Key]
-    public int Id { get; set; } = 1;
+    public int Id { get; set; }
     public string Provider { get; set; } = "Gemini";
     public string CustomProviderName { get; set; } = string.Empty;
     public string Model { get; set; } = "gemini-2.5-flash";

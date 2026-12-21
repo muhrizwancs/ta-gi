@@ -228,17 +228,23 @@ app.MapGet("/api/auth/me", async (string? userId, AppDbContext db) =>
 // ==================== AI SETTINGS & CHAT ====================
 app.MapGet("/api/ai-settings", async (AppDbContext db) =>
 {
-    var cfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var cfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     return Results.Ok(cfg);
 });
 
 app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db) =>
 {
-    var cfg = await db.AiConfigs.FirstOrDefaultAsync();
+    var cfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync();
     if (cfg == null)
     {
-        cfg = incoming;
-        cfg.Id = 1;
+        cfg = new AiConfigEntity
+        {
+            Provider = incoming.Provider,
+            CustomProviderName = incoming.CustomProviderName,
+            Model = incoming.Model,
+            ApiUrl = incoming.ApiUrl,
+            ApiKey = incoming.ApiKey
+        };
         db.AiConfigs.Add(cfg);
     }
     else
@@ -255,7 +261,7 @@ app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db)
 
 app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory, AtsEvaluatorService ats) =>
 {
-    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var user = !string.IsNullOrWhiteSpace(req.CandidateId) ? await db.Users.FindAsync(req.CandidateId) : null;
     var userApps = await db.Applications
         .Where(a => a.CandidateId == (req.CandidateId ?? string.Empty))
@@ -558,7 +564,7 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
     var cvText = user.CvText ?? string.Empty;
     var recommendations = new List<RecommendedRoleDto>();
 
-    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
 
     foreach (var job in jobs)
@@ -1018,7 +1024,7 @@ app.MapPost("/api/applications/apply", async (
         return Results.BadRequest(new { error = "Please upload a PDF/DOC/DOCX CV file or enter resume details." });
     }
 
-    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
     var evalResult = ats.EvaluateResumeAgainstJob(combinedResume, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
 
@@ -1208,7 +1214,7 @@ app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAt
         MinAiScore = 70
     };
 
-    var aiCfg = await db.AiConfigs.FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
     var evalResult = ats.EvaluateResumeAgainstJob(appItem.ResumeText, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
     var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
