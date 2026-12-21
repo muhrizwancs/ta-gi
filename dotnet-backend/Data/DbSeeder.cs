@@ -10,6 +10,7 @@ public static class DbSeeder
     public static async Task SeedAsync(AppDbContext db, IConfiguration config)
     {
         await db.Database.EnsureCreatedAsync();
+        await EnsureAiSchemaAsync(db);
 
         // Ensure new Video/OfferNegotiation/WorkMode/User/LearningModules columns exist on SQL Server databases created before this update
         if (db.Database.IsSqlServer())
@@ -28,7 +29,6 @@ public static class DbSeeder
                 IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
                 IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
                 IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'AssignedPermissions') IS NULL ALTER TABLE Users ADD AssignedPermissions nvarchar(max) NOT NULL DEFAULT '[]';
                 IF COL_LENGTH('LearningModules', 'DueDate') IS NULL ALTER TABLE LearningModules ADD DueDate nvarchar(max) NULL;
                 IF COL_LENGTH('LearningModules', 'AssignedRoles') IS NULL ALTER TABLE LearningModules ADD AssignedRoles nvarchar(max) NULL;
                 IF COL_LENGTH('Notifications', 'ActionTab') IS NULL ALTER TABLE Notifications ADD ActionTab nvarchar(max) NULL;
@@ -172,7 +172,7 @@ public static class DbSeeder
                     Id = "r1",
                     Name = "SuperAdmin",
                     Description = "Full system access and settings configuration.",
-                    Permissions = new() { "manage_jobs", "review_applications", "issue_offers", "manage_users", "manage_quizzes", "manage_lms", "ai_settings", "ai_models", "ai_logs", "override_ats" }
+                    Permissions = new() { "manage_jobs", "review_applications", "issue_offers", "manage_users", "manage_quizzes", "manage_lms", "ai_models", "ai_logs", "override_ats" }
                 },
                 new RoleEntity
                 {
@@ -435,6 +435,104 @@ public static class DbSeeder
         finally
         {
             if (shouldClose) await conn.CloseAsync();
+        }
+    }
+
+    public static async Task EnsureAiSchemaAsync(AppDbContext db)
+    {
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+                IF COL_LENGTH('Users', 'AssignedPermissions') IS NULL
+                    ALTER TABLE Users ADD AssignedPermissions nvarchar(max) NOT NULL DEFAULT '[]';
+                IF OBJECT_ID('AiFeatureConfigs', 'U') IS NULL
+                CREATE TABLE AiFeatureConfigs (
+                    FeatureKey nvarchar(100) NOT NULL PRIMARY KEY,
+                    DisplayName nvarchar(max) NOT NULL DEFAULT '',
+                    Description nvarchar(max) NOT NULL DEFAULT '',
+                    Enabled bit NOT NULL DEFAULT 1,
+                    Provider nvarchar(100) NOT NULL DEFAULT 'Gemini',
+                    CustomProviderName nvarchar(max) NOT NULL DEFAULT '',
+                    Model nvarchar(200) NOT NULL DEFAULT 'gemini-2.5-flash',
+                    ApiUrl nvarchar(max) NOT NULL DEFAULT '',
+                    ApiKey nvarchar(max) NOT NULL DEFAULT '',
+                    UseSharedKey bit NOT NULL DEFAULT 1,
+                    FallbackToLocal bit NOT NULL DEFAULT 1,
+                    InputCostPerMillion float NOT NULL DEFAULT 0,
+                    OutputCostPerMillion float NOT NULL DEFAULT 0,
+                    UpdatedAt nvarchar(100) NOT NULL DEFAULT '',
+                    UpdatedBy nvarchar(200) NULL
+                );
+                IF OBJECT_ID('AiUsageLogs', 'U') IS NULL
+                CREATE TABLE AiUsageLogs (
+                    Id nvarchar(100) NOT NULL PRIMARY KEY,
+                    FeatureKey nvarchar(100) NOT NULL DEFAULT '',
+                    FeatureName nvarchar(200) NOT NULL DEFAULT '',
+                    Provider nvarchar(100) NOT NULL DEFAULT '',
+                    Model nvarchar(200) NOT NULL DEFAULT '',
+                    EndpointUsed nvarchar(max) NOT NULL DEFAULT '',
+                    UserId nvarchar(100) NULL,
+                    UserName nvarchar(200) NULL,
+                    UserRole nvarchar(100) NULL,
+                    PromptTokens int NOT NULL DEFAULT 0,
+                    CompletionTokens int NOT NULL DEFAULT 0,
+                    TotalTokens int NOT NULL DEFAULT 0,
+                    EstimatedCostUsd float NOT NULL DEFAULT 0,
+                    LatencyMs bigint NOT NULL DEFAULT 0,
+                    Status nvarchar(50) NOT NULL DEFAULT 'Success',
+                    IsFallback bit NOT NULL DEFAULT 0,
+                    Summary nvarchar(max) NULL,
+                    ErrorMessage nvarchar(max) NULL,
+                    CreatedAt nvarchar(100) NOT NULL DEFAULT ''
+                );
+            ");
+        }
+        else if (db.Database.IsSqlite())
+        {
+            await EnsureSqliteColumnsAsync(db, "Users", new Dictionary<string, string>
+            {
+                ["AssignedPermissions"] = "TEXT NOT NULL DEFAULT '[]'"
+            });
+            await db.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS AiFeatureConfigs (
+                    FeatureKey TEXT NOT NULL PRIMARY KEY,
+                    DisplayName TEXT NOT NULL DEFAULT '',
+                    Description TEXT NOT NULL DEFAULT '',
+                    Enabled INTEGER NOT NULL DEFAULT 1,
+                    Provider TEXT NOT NULL DEFAULT 'Gemini',
+                    CustomProviderName TEXT NOT NULL DEFAULT '',
+                    Model TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
+                    ApiUrl TEXT NOT NULL DEFAULT '',
+                    ApiKey TEXT NOT NULL DEFAULT '',
+                    UseSharedKey INTEGER NOT NULL DEFAULT 1,
+                    FallbackToLocal INTEGER NOT NULL DEFAULT 1,
+                    InputCostPerMillion REAL NOT NULL DEFAULT 0,
+                    OutputCostPerMillion REAL NOT NULL DEFAULT 0,
+                    UpdatedAt TEXT NOT NULL DEFAULT '',
+                    UpdatedBy TEXT NULL
+                );
+                CREATE TABLE IF NOT EXISTS AiUsageLogs (
+                    Id TEXT NOT NULL PRIMARY KEY,
+                    FeatureKey TEXT NOT NULL DEFAULT '',
+                    FeatureName TEXT NOT NULL DEFAULT '',
+                    Provider TEXT NOT NULL DEFAULT '',
+                    Model TEXT NOT NULL DEFAULT '',
+                    EndpointUsed TEXT NOT NULL DEFAULT '',
+                    UserId TEXT NULL,
+                    UserName TEXT NULL,
+                    UserRole TEXT NULL,
+                    PromptTokens INTEGER NOT NULL DEFAULT 0,
+                    CompletionTokens INTEGER NOT NULL DEFAULT 0,
+                    TotalTokens INTEGER NOT NULL DEFAULT 0,
+                    EstimatedCostUsd REAL NOT NULL DEFAULT 0,
+                    LatencyMs INTEGER NOT NULL DEFAULT 0,
+                    Status TEXT NOT NULL DEFAULT 'Success',
+                    IsFallback INTEGER NOT NULL DEFAULT 0,
+                    Summary TEXT NULL,
+                    ErrorMessage TEXT NULL,
+                    CreatedAt TEXT NOT NULL DEFAULT ''
+                );
+            ");
         }
     }
 }

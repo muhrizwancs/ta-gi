@@ -154,8 +154,7 @@ static IQueryable<UserDto> SelectUserDto(IQueryable<UserEntity> query) =>
         CvFileName = u.CvFileName,
         CvText = u.CvText,
         CvUpdatedAt = u.CvUpdatedAt,
-        HasCv = (u.CvFileName != null && u.CvFileName != "") || (u.CvText != null && u.CvText != ""),
-        AssignedPermissions = u.AssignedPermissions
+        HasCv = (u.CvFileName != null && u.CvFileName != "") || (u.CvText != null && u.CvText != "")
     });
 
 static IQueryable<ApplicationEntity> SelectAppMetadata(IQueryable<ApplicationEntity> query) =>
@@ -332,45 +331,53 @@ app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db)
 
 app.MapGet("/api/ai-models", async (HttpRequest httpReq, AppDbContext db) =>
 {
-    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
-    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiModels, db))
+    try
     {
-        return Results.Json(new { error = "You do not have permission to access AI Models." }, statusCode: 403);
+        await DbSeeder.EnsureAiSchemaAsync(db);
+        var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+        if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiModels, db))
+        {
+            return Results.Json(new { error = "You do not have permission to access AI Models." }, statusCode: 403);
+        }
+
+        var legacy = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync();
+        var sharedKeyAvailable = !string.IsNullOrWhiteSpace(legacy?.ApiKey);
+        var features = await db.AiFeatureConfigs.AsNoTracking().ToListAsync();
+        if (features.Count == 0)
+        {
+            var defaults = AiGatewayService.BuildDefaultFeatureConfigs(legacy);
+            db.AiFeatureConfigs.AddRange(defaults);
+            await db.SaveChangesAsync();
+            features = defaults;
+        }
+
+        var orderedKeys = new[]
+        {
+            AiGatewayService.FeatureChatbot,
+            AiGatewayService.FeatureAtsScoring,
+            AiGatewayService.FeatureJobMatching
+        };
+        var ordered = features
+            .Where(f => f.FeatureKey != "interview_assist")
+            .OrderBy(f => {
+                var idx = Array.IndexOf(orderedKeys, f.FeatureKey);
+                return idx >= 0 ? idx : 99;
+            })
+            .Select(f => AiGatewayService.ToDto(f, sharedKeyAvailable))
+            .ToList();
+
+        return Results.Ok(new
+        {
+            sharedKeyAvailable,
+            sharedProvider = legacy?.Provider ?? "Gemini",
+            sharedMaskedKey = AiGatewayService.MaskApiKey(legacy?.ApiKey),
+            features = ordered
+        });
     }
-
-    var legacy = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync();
-    var sharedKeyAvailable = !string.IsNullOrWhiteSpace(legacy?.ApiKey);
-    var features = await db.AiFeatureConfigs.AsNoTracking().ToListAsync();
-    if (features.Count == 0)
+    catch (Exception ex)
     {
-        var defaults = AiGatewayService.BuildDefaultFeatureConfigs(legacy);
-        db.AiFeatureConfigs.AddRange(defaults);
-        await db.SaveChangesAsync();
-        features = defaults;
+        return Results.Json(new { error = $"Failed to load AI models: {ex.Message}" }, statusCode: 500);
     }
-
-    var orderedKeys = new[]
-    {
-        AiGatewayService.FeatureChatbot,
-        AiGatewayService.FeatureAtsScoring,
-        AiGatewayService.FeatureJobMatching
-    };
-    var ordered = features
-        .Where(f => f.FeatureKey != "interview_assist")
-        .OrderBy(f => {
-            var idx = Array.IndexOf(orderedKeys, f.FeatureKey);
-            return idx >= 0 ? idx : 99;
-        })
-        .Select(f => AiGatewayService.ToDto(f, sharedKeyAvailable))
-        .ToList();
-
-    return Results.Ok(new
-    {
-        sharedKeyAvailable,
-        sharedProvider = legacy?.Provider ?? "Gemini",
-        sharedMaskedKey = AiGatewayService.MaskApiKey(legacy?.ApiKey),
-        features = ordered
-    });
 });
 
 app.MapPut("/api/ai-models/{featureKey}", async (string featureKey, SaveAiFeatureConfigRequest req, HttpRequest httpReq, AppDbContext db) =>
@@ -483,13 +490,16 @@ app.MapGet("/api/ai-logs", async (
     HttpRequest httpReq,
     AppDbContext db) =>
 {
-    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
-    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiLogs, db))
+    try
     {
-        return Results.Json(new { error = "You do not have permission to view Model Logs." }, statusCode: 403);
-    }
+        await DbSeeder.EnsureAiSchemaAsync(db);
+        var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+        if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiLogs, db))
+        {
+            return Results.Json(new { error = "You do not have permission to view Model Logs." }, statusCode: 403);
+        }
 
-    var allLogs = await db.AiUsageLogs.AsNoTracking().ToListAsync();
+        var allLogs = await db.AiUsageLogs.AsNoTracking().ToListAsync();
     var filtered = allLogs.AsEnumerable();
 
     if (days.HasValue && days.Value > 0)
@@ -569,25 +579,30 @@ app.MapGet("/api/ai-logs", async (
         .OrderBy(p => p)
         .ToList();
 
-    return Results.Ok(new
-    {
-        summary = new
+        return Results.Ok(new
         {
-            totalRequests,
-            totalPromptTokens,
-            totalCompletionTokens,
-            totalTokens,
-            estimatedCostUsd = totalCost,
-            successCount,
-            fallbackCount,
-            errorCount,
-            avgLatencyMs = avgLatency
-        },
-        byFeature,
-        byModel,
-        providers,
-        logs = sortedAll.Take(take).ToList()
-    });
+            summary = new
+            {
+                totalRequests,
+                totalPromptTokens,
+                totalCompletionTokens,
+                totalTokens,
+                estimatedCostUsd = totalCost,
+                successCount,
+                fallbackCount,
+                errorCount,
+                avgLatencyMs = avgLatency
+            },
+            byFeature,
+            byModel,
+            providers,
+            logs = sortedAll.Take(take).ToList()
+        });
+    }
+    catch (Exception ex)
+    {
+        return Results.Json(new { error = $"Failed to load model logs: {ex.Message}" }, statusCode: 500);
+    }
 });
 
 app.MapDelete("/api/ai-logs", async (HttpRequest httpReq, AppDbContext db) =>

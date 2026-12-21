@@ -16,7 +16,7 @@ const roles: RoleDefinition[] = [
     id: 'r1',
     name: 'SuperAdmin',
     description: 'Full access',
-    permissions: ['manage_jobs', 'review_applications', 'issue_offers', 'manage_users', 'manage_quizzes', 'manage_lms', 'ai_settings', 'ai_models', 'ai_logs', 'override_ats'],
+    permissions: ['manage_jobs', 'review_applications', 'issue_offers', 'manage_users', 'manage_quizzes', 'manage_lms', 'ai_models', 'ai_logs', 'override_ats'],
   },
   {
     id: 'r2',
@@ -121,7 +121,7 @@ test('TA manager sees job-management, quizzes, notifications, and learning tabs'
 
 test('SuperAdmin sees all admin tabs including notifications, learning, job-management, ai-models, and ai-logs', () => {
   const tabs = getVisibleTabs(superAdminUser, roles);
-  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'profile', 'notifications', 'learning', 'job-management', 'quizzes', 'roles', 'admin', 'settings', 'ai-models', 'ai-logs']);
+  assert.deepEqual(tabs, ['home', 'dashboard', 'jobs', 'applications', 'profile', 'notifications', 'learning', 'job-management', 'quizzes', 'roles', 'admin', 'ai-models', 'ai-logs']);
 });
 
 test('ai-models and ai-logs are hidden from non-admins unless assigned via Role Management', () => {

@@ -50,6 +50,28 @@ export default function AiLogsView({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
 
+  const parseErrorResponse = async (res: Response, fallback: string): Promise<string> => {
+    const raw = await res.text().catch(() => '');
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.error) return String(parsed.error);
+      } catch {
+        // non-JSON response body
+      }
+    }
+    if (res.status === 404) {
+      return 'Model Logs endpoint not found (HTTP 404). Please stop, rebuild, and restart the .NET backend server.';
+    }
+    if (res.status === 403) {
+      return 'Access denied (HTTP 403). Enable Model Logs permission in Role Management.';
+    }
+    const snippet = raw.trim().slice(0, 140);
+    return snippet
+      ? `${fallback} (HTTP ${res.status}: ${snippet})`
+      : `${fallback} (HTTP ${res.status}).`;
+  };
+
   const loadLogs = async () => {
     setLoading(true);
     setError(null);
@@ -65,11 +87,11 @@ export default function AiLogsView({
       const res = await fetch(`/api/ai-logs?${params.toString()}`, {
         headers: { 'X-User-Id': currentUser.id },
       });
-      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(json?.error || 'Could not load model usage logs.');
+        setError(await parseErrorResponse(res, 'Could not load model usage logs'));
         return;
       }
+      const json = await res.json();
       setData(json as AiLogsResponse);
     } catch {
       setError('Network error while loading model logs.');
@@ -203,9 +225,18 @@ export default function AiLogsView({
       </div>
 
       {error && (
-        <div className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 text-sm text-rose-700 dark:text-rose-300 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+        <div className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 text-sm text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadLogs}
+            className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium text-xs hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Retry
+          </button>
         </div>
       )}
 

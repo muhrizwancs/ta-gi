@@ -98,16 +98,38 @@ export default function AiModelsView({
     'X-User-Id': currentUser.id,
   };
 
+  const parseErrorResponse = async (res: Response, fallback: string): Promise<string> => {
+    const raw = await res.text().catch(() => '');
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.error) return String(parsed.error);
+      } catch {
+        // non-JSON response body
+      }
+    }
+    if (res.status === 404) {
+      return 'AI Models endpoint not found (HTTP 404). Please stop, rebuild, and restart the .NET backend server.';
+    }
+    if (res.status === 403) {
+      return 'Access denied (HTTP 403). Enable AI Models permission in Role Management.';
+    }
+    const snippet = raw.trim().slice(0, 140);
+    return snippet
+      ? `${fallback} (HTTP ${res.status}: ${snippet})`
+      : `${fallback} (HTTP ${res.status}).`;
+  };
+
   const loadModels = async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/ai-models', { headers: { 'X-User-Id': currentUser.id } });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || 'Could not load AI models configuration.');
+        setError(await parseErrorResponse(res, 'Could not load AI models configuration'));
         return;
       }
+      const data = await res.json();
       setPayload(data as AiModelsPayload);
       const nextDrafts: Record<string, DraftState> = {};
       (data.features || []).forEach((f: AiFeatureConfig) => {

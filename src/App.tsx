@@ -2,7 +2,7 @@ import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
-  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, ChevronDown, Search, Cpu, Activity 
+  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, ChevronDown, Search, Cpu, Activity 
 } from 'lucide-react';
 import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem, Quiz } from './types';
 import {
@@ -73,7 +73,6 @@ export default function App() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [learningModules, setLearningModules] = useState<LearningModule[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
-  const [aiConfig, setAiConfig] = useState({ provider: 'Gemini', customProviderName: '', model: 'gemini-2.5-flash', apiUrl: '', apiKey: '' });
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     const urlTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
     if (urlTab) return urlTab as AppTab;
@@ -150,7 +149,6 @@ export default function App() {
 
   // Password visibility toggle states
   const [showNewUserPassword, setShowNewUserPassword] = useState(false);
-  const [showApiKey, setShowApiKey] = useState(false);
 
   // Notification & confirmation states (avoid window.alert / window.confirm)
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -478,14 +476,13 @@ export default function App() {
 
   const fetchDataByUserId = async (userId: string, role?: string) => {
     const includeUsers = role !== 'Candidate';
-    const [uRes, jRes, aRes, lRes, qRes, rRes, aiRes, nRes] = await Promise.allSettled([
+    const [uRes, jRes, aRes, lRes, qRes, rRes, nRes] = await Promise.allSettled([
       includeUsers ? fetchJsonSafe('/api/users') : Promise.resolve(null),
       fetchJsonSafe('/api/jobs'),
       fetchJsonSafe('/api/applications'),
       fetchJsonSafe('/api/learning'),
       fetchJsonSafe('/api/quizzes'),
       fetchJsonSafe('/api/roles'),
-      fetchJsonSafe('/api/ai-settings'),
       fetchJsonSafe(`/api/notifications?userId=${encodeURIComponent(userId)}`),
     ]);
 
@@ -509,7 +506,6 @@ export default function App() {
     if (lRes.status === 'fulfilled' && Array.isArray(lRes.value)) setLearningModules(lRes.value);
     if (qRes.status === 'fulfilled' && Array.isArray(qRes.value)) setQuizzes(qRes.value);
     if (rRes.status === 'fulfilled' && Array.isArray(rRes.value)) setRoles(rRes.value);
-    if (aiRes.status === 'fulfilled' && aiRes.value && typeof aiRes.value === 'object') setAiConfig(aiRes.value);
     if (nRes.status === 'fulfilled' && Array.isArray(nRes.value)) setNotifications(nRes.value);
     lastSyncRef.current = Date.now();
   };
@@ -1367,23 +1363,6 @@ export default function App() {
     showToast('Quiz removed.');
   };
 
-  const saveAiSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch('/api/ai-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(aiConfig)
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast('AI API settings saved successfully!');
-      }
-    } catch (e) {
-      console.error('Save AI settings error:', e);
-    }
-  };
-
   const submitChatMessage = async (rawMessage: string) => {
     const userMsg = rawMessage.trim();
     if (!userMsg || chatLoading) return;
@@ -1732,7 +1711,6 @@ export default function App() {
               { id: 'admin' as AppTab, label: 'User Management', icon: Users },
               { id: 'ai-models' as AppTab, label: 'AI Models', icon: Cpu },
               { id: 'ai-logs' as AppTab, label: 'Model Logs', icon: Activity },
-              { id: 'settings' as AppTab, label: 'AI API & Custom Servers', icon: Settings },
             ]
               .filter(item => visibleTabs.includes(item.id) && item.id !== 'profile')
               .map(item => {
@@ -1878,11 +1856,11 @@ export default function App() {
                     <div className="text-xs text-[#0b7d7c] dark:text-teal-400 font-medium mt-1">Across 13 steps</div>
                   </div>
                   <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">AI API Provider</div>
+                    <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">AI Configuration</div>
                     <div className="text-xl font-extrabold text-[#262467] dark:text-slate-100 truncate">
-                      {aiConfig.provider === 'Custom' ? aiConfig.customProviderName : aiConfig.provider}
+                      Multi-Model
                     </div>
-                    <div className="text-xs text-[#0b7d7c] dark:text-teal-400 font-medium mt-1">Active screening & Ask engine</div>
+                    <div className="text-xs text-[#0b7d7c] dark:text-teal-400 font-medium mt-1">Per-feature engines active</div>
                   </div>
                   <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
                     <div className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Offers Accepted</div>
@@ -2880,8 +2858,8 @@ export default function App() {
                       <div className="space-y-1.5">
                         <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Assigned Permissions:</div>
                         <div className="flex flex-wrap gap-1.5">
-                          {r.permissions && r.permissions.length > 0 ? (
-                            r.permissions.map((p: string) => (
+                          {r.permissions && r.permissions.filter((p: string) => p !== 'ai_settings').length > 0 ? (
+                            r.permissions.filter((p: string) => p !== 'ai_settings').map((p: string) => (
                               <span key={p} className="bg-[#0b7d7c]/10 dark:bg-teal-900/40 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-700/50 text-xs px-2.5 py-0.5 rounded-full font-semibold">
                                 {p}
                               </span>
@@ -3056,118 +3034,6 @@ export default function App() {
                 </div>
               );
             })()}
-
-            {/* ==================== AI SETTINGS & API ==================== */}
-            {currentTab === 'settings' && (
-              <div className="space-y-6 w-full">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm">
-                  <h2 className="text-2xl font-bold text-[#262467] dark:text-white">AI API & Custom Server Integration</h2>
-                  <p className="text-slate-600 dark:text-slate-300 text-sm">Configure Gemini, Grok, OpenAI, or any Custom AI provider with your API key for lightning-fast assistant responses.</p>
-                </div>
-
-                <form onSubmit={saveAiSettings} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-sm w-full">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Select AI Provider</label>
-                      <select
-                        value={aiConfig.provider}
-                        onChange={e => {
-                          const prov = e.target.value;
-                          let mod = 'gemini-2.5-flash';
-                          if (prov === 'OpenAI') mod = 'gpt-4o';
-                          if (prov === 'Anthropic') mod = 'claude-3-5-sonnet';
-                          if (prov === 'Grok') mod = 'grok-2';
-                          if (prov === 'Custom') mod = 'custom-model';
-                          setAiConfig({ ...aiConfig, provider: prov, model: mod });
-                        }}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
-                      >
-                        <option value="Gemini">Google Gemini</option>
-                        <option value="OpenAI">OpenAI ChatGPT</option>
-                        <option value="Anthropic">Anthropic Claude</option>
-                        <option value="Grok">xAI Grok</option>
-                        <option value="Custom">Custom AI API Server / Other</option>
-                        <option value="Local">Local Keyword Matcher (Offline)</option>
-                      </select>
-                    </div>
-
-                    {aiConfig.provider === 'Custom' ? (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Custom Provider Name</label>
-                        <input
-                          type="text"
-                          value={aiConfig.customProviderName}
-                          onChange={e => setAiConfig({ ...aiConfig, customProviderName: e.target.value })}
-                          placeholder="e.g. DeepSeek, Mistral, Ollama"
-                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Model Name</label>
-                        <input
-                          type="text"
-                          value={aiConfig.model}
-                          onChange={e => setAiConfig({ ...aiConfig, model: e.target.value })}
-                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {aiConfig.provider === 'Custom' && (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">Model Name</label>
-                        <input
-                          type="text"
-                          value={aiConfig.model}
-                          onChange={e => setAiConfig({ ...aiConfig, model: e.target.value })}
-                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
-                        />
-                      </div>
-                    )}
-                    <div className={aiConfig.provider === 'Custom' ? '' : ''}>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">API Endpoint URL</label>
-                      <input
-                        type="text"
-                        value={aiConfig.apiUrl}
-                        onChange={e => setAiConfig({ ...aiConfig, apiUrl: e.target.value })}
-                        placeholder="https://api.openai.com/v1/chat/completions"
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-slate-100 font-medium"
-                      />
-                    </div>
-                    <div className={aiConfig.provider === 'Custom' ? 'md:col-span-2' : ''}>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-2">API Key</label>
-                      <div className="relative">
-                        <input
-                          type={showApiKey ? 'text' : 'password'}
-                          value={aiConfig.apiKey}
-                          onChange={e => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
-                          placeholder="Enter API key..."
-                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 pr-10 text-sm text-slate-900 dark:text-slate-100 font-medium"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowApiKey(!showApiKey)}
-                          aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-                          className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                        >
-                          {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Used instantly by the floating Ask assistant widget for ultra-fast replies.</p>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <button type="submit" className="bg-[#0b7d7c] hover:bg-[#096463] text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow">
-                      Save AI API Settings
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
 
             {currentTab === 'ai-models' && currentUser && (
               <AiModelsView
@@ -3419,7 +3285,6 @@ export default function App() {
                   { id: 'manage_users', label: 'Manage Users (Admin)' },
                   { id: 'manage_quizzes', label: 'Manage & Upload Quizzes' },
                   { id: 'manage_lms', label: 'Manage LMS Modules & Assign Roles' },
-                  { id: 'ai_settings', label: 'Configure AI Settings & Keys' },
                   { id: 'ai_models', label: 'AI Models Page (Per-Feature)' },
                   { id: 'ai_logs', label: 'Model Logs Page (Token Usage)' },
                   { id: 'override_ats', label: 'Admin Override ATS Scores' }

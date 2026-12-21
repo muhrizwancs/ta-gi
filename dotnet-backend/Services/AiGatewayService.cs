@@ -281,8 +281,7 @@ public class AiGatewayService
                 Role = u.Role,
                 Department = u.Department,
                 IsActive = u.IsActive,
-                IsBlocked = u.IsBlocked,
-                AssignedPermissions = u.AssignedPermissions
+                IsBlocked = u.IsBlocked
             })
             .FirstOrDefaultAsync();
     }

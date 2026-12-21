@@ -14,7 +14,6 @@ export type AppTab =
   | 'notifications'
   | 'roles'
   | 'admin'
-  | 'settings'
   | 'ai-models'
   | 'ai-logs';
 
@@ -25,7 +24,6 @@ export const ALL_PERMISSIONS = [
   'manage_users',
   'manage_quizzes',
   'manage_lms',
-  'ai_settings',
   'ai_models',
   'ai_logs',
   'override_ats',
@@ -132,9 +130,6 @@ export function getVisibleTabs(
   }
   if (hasPermission(user, roles, 'manage_users')) {
     tabs.push('roles', 'admin');
-  }
-  if (hasPermission(user, roles, 'ai_settings')) {
-    tabs.push('settings');
   }
   if (hasPermission(user, roles, 'ai_models')) {
     tabs.push('ai-models');
