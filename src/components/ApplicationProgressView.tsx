@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -46,6 +46,8 @@ interface ApplicationProgressViewProps {
   onAddInternalNote: (text: string) => Promise<void>;
   onOpenLms?: () => void;
   onDeleteVideo?: () => Promise<void>;
+  focusSection?: 'interviews' | null;
+  onFocusHandled?: () => void;
 }
 
 export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = ({
@@ -71,6 +73,8 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   onAddInternalNote,
   onOpenLms,
   onDeleteVideo,
+  focusSection,
+  onFocusHandled,
 }) => {
   const [noteInput, setNoteInput] = useState('');
   const [addingNote, setAddingNote] = useState(false);
@@ -80,10 +84,30 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
   const [confirmDeleteVideo, setConfirmDeleteVideo] = useState(false);
   const [deletingVideo, setDeletingVideo] = useState(false);
   const [interviewsExpanded, setInterviewsExpanded] = useState(true);
+  const [highlightInterviews, setHighlightInterviews] = useState(false);
+  const interviewsSectionRef = useRef<HTMLDivElement | null>(null);
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({
     TA: true,
     HiringDepartment: true,
   });
+
+  useEffect(() => {
+    if (focusSection !== 'interviews') return;
+    setInterviewsExpanded(true);
+    setExpandedStages({ TA: true, HiringDepartment: true });
+    setHighlightInterviews(true);
+    const scrollTimer = window.setTimeout(() => {
+      interviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightInterviews(false);
+      onFocusHandled?.();
+    }, 2400);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusSection, application.id]);
 
   const steps = buildApplicationStepProgress(application, job, quiz ?? null);
   const canReview = hasPermission(currentUser, roles, 'review_applications');
@@ -507,7 +531,15 @@ export const ApplicationProgressView: React.FC<ApplicationProgressViewProps> = (
           )}
 
           {/* 1. Interviews Card with Drop-down system */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+          <div
+            id="application-interviews-section"
+            ref={interviewsSectionRef}
+            className={`bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-4 transition-all duration-300 ${
+              highlightInterviews
+                ? 'border-[#0b7d7c] ring-2 ring-[#0b7d7c]/35'
+                : 'border-slate-200 dark:border-slate-800'
+            }`}
+          >
             <button
               type="button"
               onClick={() => setInterviewsExpanded((prev) => !prev)}

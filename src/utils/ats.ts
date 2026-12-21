@@ -134,3 +134,92 @@ export function markUserNotificationsRead(
 ): NotificationItem[] {
   return notifications.map((n) => (n.userId === userId ? { ...n, read: true } : n));
 }
+
+export interface NotificationTarget {
+  tab: 'applications' | 'jobs' | 'learning' | 'dashboard';
+  targetType: 'interview' | 'application' | 'job' | 'offer' | 'learning' | null;
+  targetId: string | null;
+  focusSection: 'interviews' | null;
+  label: string;
+}
+
+function extractQuotedText(text: string): string | null {
+  const match = text.match(/"([^"]+)"/);
+  return match?.[1]?.trim() || null;
+}
+
+export function resolveNotificationTarget(
+  notification: NotificationItem,
+  context: {
+    applications: Array<{ id: string; jobId: string; candidateName?: string }>;
+    jobs: Array<{ id: string; title: string }>;
+  }
+): NotificationTarget {
+  const titleLower = (notification.title || '').toLowerCase();
+  const msgLower = (notification.message || '').toLowerCase();
+  const combined = `${titleLower} ${msgLower}`;
+  const quoted = extractQuotedText(notification.message || '');
+
+  const rawTab = (notification.actionTab || '').toLowerCase();
+  const rawType = (notification.targetType || '').toLowerCase();
+  const rawId = notification.targetId || null;
+
+  // 1. Explicit job target or job-match fallback
+  if (rawTab === 'jobs' || rawType === 'job' || titleLower.includes('new job match') || titleLower.includes('matching job')) {
+    const matchedJob = rawId
+      ? context.jobs.find((j) => j.id === rawId)
+      : quoted
+      ? context.jobs.find((j) => j.title.toLowerCase() === quoted.toLowerCase())
+      : context.jobs.find((j) => combined.includes(j.title.toLowerCase()) && j.title.trim().length >= 3);
+    return {
+      tab: 'jobs',
+      targetType: 'job',
+      targetId: matchedJob?.id || rawId,
+      focusSection: null,
+      label: 'View job opening',
+    };
+  }
+
+  // 2. Learning / LMS target
+  if (rawTab === 'learning' || rawType === 'learning' || titleLower.includes('lms enrolled') || titleLower.includes('learning portal')) {
+    return {
+      tab: 'learning',
+      targetType: 'learning',
+      targetId: rawId,
+      focusSection: null,
+      label: 'Open learning portal',
+    };
+  }
+
+  // 3. Interview / offer / application target
+  const isInterview =
+    rawType === 'interview' ||
+    titleLower.includes('interview') ||
+    titleLower.includes('reschedule') ||
+    msgLower.includes('interview');
+  const isOffer = rawType === 'offer' || titleLower.includes('offer') || titleLower.includes('onboard');
+
+  let matchedAppId: string | null = rawId;
+  if (!matchedAppId) {
+    const matchedJobByQuote = quoted
+      ? context.jobs.find((j) => j.title.toLowerCase() === quoted.toLowerCase())
+      : undefined;
+    if (matchedJobByQuote) {
+      const candidates = context.applications.filter((a) => a.jobId === matchedJobByQuote.id);
+      const byCandidateName = candidates.find(
+        (a) => a.candidateName && msgLower.includes(a.candidateName.toLowerCase())
+      );
+      matchedAppId = byCandidateName?.id || candidates[0]?.id || null;
+    } else if (context.applications.length === 1) {
+      matchedAppId = context.applications[0].id;
+    }
+  }
+
+  return {
+    tab: 'applications',
+    targetType: isInterview ? 'interview' : isOffer ? 'offer' : 'application',
+    targetId: matchedAppId,
+    focusSection: isInterview ? 'interviews' : null,
+    label: isInterview ? 'Open interview' : isOffer ? 'View offer' : 'Open application',
+  };
+}

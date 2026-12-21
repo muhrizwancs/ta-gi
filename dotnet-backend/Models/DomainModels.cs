@@ -285,6 +285,9 @@ public class NotificationEntity
     public string Type { get; set; } = "info";
     public bool Read { get; set; }
     public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+    public string? ActionTab { get; set; }
+    public string? TargetType { get; set; }
+    public string? TargetId { get; set; }
 }
 
 // Request DTOs

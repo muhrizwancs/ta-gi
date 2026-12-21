@@ -676,7 +676,7 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
 // ==================== JOBS ====================
 app.MapGet("/api/jobs", async (AppDbContext db) => Results.Ok(await db.Jobs.AsNoTracking().ToListAsync()));
 
-app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
+app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db, AtsEvaluatorService ats) =>
 {
     if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Description) || string.IsNullOrWhiteSpace(req.Requirements))
     {
@@ -766,6 +766,41 @@ app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
     };
 
     db.Jobs.Add(newJob);
+
+    if (string.Equals(newJob.Status, "Published", StringComparison.OrdinalIgnoreCase))
+    {
+        var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+        var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+        var candidatesWithCv = await db.Users.AsNoTracking()
+            .Where(u => !u.IsBlocked && u.Role == "Candidate" && u.CvText != null && u.CvText != "")
+            .Select(u => new { u.Id, u.CvText })
+            .ToListAsync();
+
+        foreach (var candidate in candidatesWithCv)
+        {
+            var eval = ats.EvaluateResumeAgainstJob(
+                candidate.CvText!,
+                newJob.Title,
+                newJob.Requirements,
+                newJob.Skills,
+                newJob.MinAiScore,
+                providerLabel
+            );
+            if (eval.Passed)
+            {
+                db.Notifications.Add(ats.BuildNotification(
+                    candidate.Id,
+                    $"New Job Match: {newJob.Title}",
+                    $"A new {newJob.WorkMode} opening \"{newJob.Title}\" ({newJob.Department}) matches your saved CV at {eval.Score}% (min {newJob.MinAiScore}%). Click to view details and apply.",
+                    "success",
+                    "jobs",
+                    "job",
+                    newJob.Id
+                ));
+            }
+        }
+    }
+
     await db.SaveChangesAsync();
 
     return Results.Ok(new { job = newJob, createdQuiz });
@@ -1181,7 +1216,10 @@ app.MapPost("/api/applications/apply", async (
         newApp.CandidateId,
         evalResult.Passed ? "ATS Screening Passed!" : "ATS Screening Result: Rejected",
         notifMsg,
-        evalResult.Passed ? "success" : "rejected"
+        evalResult.Passed ? "success" : "rejected",
+        "applications",
+        "application",
+        newApp.Id
     );
 
     db.Applications.Add(newApp);
@@ -1292,7 +1330,10 @@ app.MapPost("/api/applications/{id}/override-score", async (string id, OverrideS
                 ? $"An Admin overrode your ATS score for \"{job?.Title ?? "Job Opening"}\" from {oldScore}% to {req.NewScore}%. You can now proceed to Step 5: Online Quiz."
                 : $"An Admin overrode your ATS score for \"{job?.Title ?? "Job Opening"}\" from {oldScore}% to {req.NewScore}%. No quiz is assigned, so you can proceed directly to Step 6: Video Submission.")
             : $"An Admin updated your ATS score for \"{job?.Title ?? "Job Opening"}\" to {req.NewScore}% ({(string.IsNullOrWhiteSpace(req.Reason) ? "Manual review" : req.Reason)}).",
-        passed ? "success" : "rejected"
+        passed ? "success" : "rejected",
+        "applications",
+        "application",
+        appItem.Id
     ));
 
     AttachAppMetadataModified(db, appItem);
@@ -1446,7 +1487,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                         ? $"{actorName} approved your application for \"{jobTitle}\". No quiz is assigned — proceed directly to Step 6: Video Submission."
                         : $"{actorName} approved your application for \"{jobTitle}\" to proceed to Step 5: Online Quiz.")
                     : $"Your application for \"{jobTitle}\" was not advanced.",
-                proceed ? "success" : "rejected"
+                proceed ? "success" : "rejected",
+                "applications",
+                "application",
+                appItem.Id
             ));
             break;
         }
@@ -1472,7 +1516,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 passed
                     ? $"You scored {score}% on the \"{jobTitle}\" quiz. You can now proceed to Step 6: Video Interview."
                     : $"You scored {score}% on the \"{jobTitle}\" quiz (70% required to pass).",
-                passed ? "success" : "rejected"
+                passed ? "success" : "rejected",
+                "applications",
+                "application",
+                appItem.Id
             ));
             break;
         }
@@ -1517,7 +1564,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 appItem.CandidateId,
                 "Step 6 Video Interview Submitted",
                 $"Your video interview for \"{jobTitle}\" ({modeLabel}) has been submitted and is now awaiting Step 7: TA Review.",
-                "info"
+                "info",
+                "applications",
+                "application",
+                appItem.Id
             ));
             break;
         }
@@ -1566,7 +1616,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 approved
                     ? $"Talent Acquisition approved your application for \"{jobTitle}\". Proceeding to Step 8: TA Interview."
                     : $"Your application for \"{jobTitle}\" was not selected during TA review.",
-                approved ? "success" : "rejected"
+                approved ? "success" : "rejected",
+                "applications",
+                "application",
+                appItem.Id
             ));
             break;
         }
@@ -1597,7 +1650,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 appItem.CandidateId,
                 "Step 8: TA Interview Scheduled",
                 $"Your {mode} TA interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
-                "info"
+                "info",
+                "applications",
+                "interview",
+                appItem.Id
             ));
             break;
         }
@@ -1628,7 +1684,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 appItem.CandidateId,
                 "Step 9: Hiring Department Interview Scheduled",
                 $"Your {mode} Hiring Department interview for \"{jobTitle}\" is scheduled on {date} at {time} ({location}). Confirm attendance or propose another time if you are unavailable.",
-                "info"
+                "info",
+                "applications",
+                "interview",
+                appItem.Id
             ));
             break;
         }
@@ -1638,15 +1697,41 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             var isHiring = GetStr(payload, "stage") == "HiringDepartment";
             var response = GetStr(payload, "response") ?? "confirm";
             var stepNum = isHiring ? 9 : 8;
+            var stageLabel = isHiring ? "Hiring Dept" : "TA";
             var existing = (isHiring ? appItem.HiringInterview : appItem.TaInterview) ?? new InterviewDetails { Stage = isHiring ? "HiringDepartment" : "TA" };
+
+            var candidateUsersForNotify = await db.Users.AsNoTracking()
+                .Where(u => !u.IsBlocked)
+                .Select(u => new { u.Id, u.Role, u.Name, u.IsBlocked })
+                .ToListAsync();
+            var recipientIds = ats.ResolveInterviewRecipientIds(
+                candidateUsersForNotify.Select(u => (u.Id, u.Role, u.Name, u.IsBlocked)),
+                isHiring,
+                existing.Interviewer,
+                appItem.CandidateId
+            );
 
             if (response == "confirm")
             {
+                var candidateNote = GetStr(payload, "candidateNote") ?? "Candidate confirmed availability.";
                 existing.Status = "Confirmed";
-                existing.CandidateNote = GetStr(payload, "candidateNote") ?? "Candidate confirmed availability.";
+                existing.CandidateNote = candidateNote;
                 existing.UpdatedAt = now;
                 appItem.Status = isHiring ? "HiringInterviewConfirmed" : "TaInterviewConfirmed";
-                history.Add(new HistoryItem { Step = stepNum, Title = $"Candidate Confirmed {(isHiring ? "Hiring Dept" : "TA")} Interview ({existing.Date} at {existing.Time})", Timestamp = now });
+                history.Add(new HistoryItem { Step = stepNum, Title = $"Candidate Confirmed {stageLabel} Interview ({existing.Date} at {existing.Time})", Timestamp = now });
+
+                foreach (var staffId in recipientIds)
+                {
+                    db.Notifications.Add(ats.BuildNotification(
+                        staffId,
+                        $"Step {stepNum}: {stageLabel} Interview Confirmed",
+                        $"{appItem.CandidateName} confirmed attendance for the {existing.Mode ?? "scheduled"} interview for \"{jobTitle}\" on {existing.Date} at {existing.Time} ({existing.Location}).",
+                        "success",
+                        "applications",
+                        "interview",
+                        appItem.Id
+                    ));
+                }
             }
             else
             {
@@ -1664,8 +1749,24 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                     appItem.CandidateId,
                     $"Reschedule Request Sent ({(isHiring ? "Step 9" : "Step 8")})",
                     $"Your proposed availability ({proposedDate} {proposedTime}) for \"{jobTitle}\" has been shared with the interview team.",
-                    "info"
+                    "info",
+                    "applications",
+                    "interview",
+                    appItem.Id
                 ));
+
+                foreach (var staffId in recipientIds)
+                {
+                    db.Notifications.Add(ats.BuildNotification(
+                        staffId,
+                        $"Step {stepNum}: {stageLabel} Reschedule Requested",
+                        $"{appItem.CandidateName} requested to reschedule the interview for \"{jobTitle}\". Proposed: {proposedDate} {proposedTime}. {note}".Trim(),
+                        "info",
+                        "applications",
+                        "interview",
+                        appItem.Id
+                    ));
+                }
             }
 
             if (isHiring) appItem.HiringInterview = existing;
@@ -1704,7 +1805,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 appItem.CandidateId,
                 $"Interview Rescheduled ({(isHiring ? "Step 9" : "Step 8")})",
                 $"Your {mode} interview for \"{jobTitle}\" has been updated to {date} at {time} ({location}).",
-                "info"
+                "info",
+                "applications",
+                "interview",
+                appItem.Id
             ));
             break;
         }
@@ -1747,7 +1851,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 recommended
                     ? $"Your TA interview for \"{jobTitle}\" is complete and recommended. Advancing to Step 9: Hiring Department Interview."
                     : $"Your TA interview for \"{jobTitle}\" was not recommended to advance.",
-                recommended ? "success" : "rejected"
+                recommended ? "success" : "rejected",
+                "applications",
+                "interview",
+                appItem.Id
             ));
             break;
         }
@@ -1790,7 +1897,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 approved
                     ? $"Hiring Department approved your interview for \"{jobTitle}\". Advancing to HR & LMS pre-onboarding."
                     : $"Hiring Department did not approve the application for \"{jobTitle}\".",
-                approved ? "success" : "rejected"
+                approved ? "success" : "rejected",
+                "applications",
+                "interview",
+                appItem.Id
             ));
             break;
         }
@@ -1814,7 +1924,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 appItem.CandidateId,
                 "Steps 10-11: Forwarded to HR & LMS Enrolled",
                 $"You are enrolled in the Pre-Onboarding Learning Portal for \"{jobTitle}\". HR will issue your formal offer letter in Step 12.",
-                "success"
+                "success",
+                "learning",
+                "application",
+                appItem.Id
             ));
             break;
         }
@@ -1849,7 +1962,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                 appItem.CandidateId,
                 wasIssuedOrNegotiating ? "Step 12: Revised Offer Letter Issued!" : "Step 12: Formal Offer Letter Issued!",
                 $"You have received a {(wasIssuedOrNegotiating ? "revised " : "")}formal offer letter for \"{appItem.OfferLetter.JobTitle}\" ({appItem.OfferLetter.Salary}). Open your application to review the full letter and accept, negotiate, or decline.",
-                "success"
+                "success",
+                "applications",
+                "offer",
+                appItem.Id
             ));
             break;
         }
@@ -1887,7 +2003,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                     appItem.CandidateId,
                     "Step 12: Counter-Offer Submitted",
                     $"Your negotiation request ({requestedSalary}) for \"{jobTitle}\" has been sent to HR for review.",
-                    "info"
+                    "info",
+                    "applications",
+                    "offer",
+                    appItem.Id
                 ));
                 var hrStaffIds = await db.Users.AsNoTracking()
                     .Where(u => u.Role == "HR" || u.Role == "SuperAdmin")
@@ -1899,7 +2018,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                         staffId,
                         "Offer Negotiation Requested",
                         $"{appItem.CandidateName} proposed {requestedSalary} for \"{jobTitle}\". {note}".Trim(),
-                        "info"
+                        "info",
+                        "applications",
+                        "offer",
+                        appItem.Id
                     ));
                 }
             }
@@ -1916,7 +2038,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                         appItem.CandidateId,
                         "Step 13: Welcome Onboard!",
                         $"Congratulations! You accepted the formal offer for \"{jobTitle}\" and are now onboarded.",
-                        "success"
+                        "success",
+                        "applications",
+                        "offer",
+                        appItem.Id
                     ));
                 }
                 else
@@ -1927,7 +2052,10 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                         appItem.CandidateId,
                         "Step 13: Offer Declined",
                         $"You declined the offer for \"{jobTitle}\".",
-                        "info"
+                        "info",
+                        "applications",
+                        "offer",
+                        appItem.Id
                     ));
                 }
             }

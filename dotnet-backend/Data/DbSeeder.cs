@@ -30,6 +30,9 @@ public static class DbSeeder
                 IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
                 IF COL_LENGTH('LearningModules', 'DueDate') IS NULL ALTER TABLE LearningModules ADD DueDate nvarchar(max) NULL;
                 IF COL_LENGTH('LearningModules', 'AssignedRoles') IS NULL ALTER TABLE LearningModules ADD AssignedRoles nvarchar(max) NULL;
+                IF COL_LENGTH('Notifications', 'ActionTab') IS NULL ALTER TABLE Notifications ADD ActionTab nvarchar(max) NULL;
+                IF COL_LENGTH('Notifications', 'TargetType') IS NULL ALTER TABLE Notifications ADD TargetType nvarchar(max) NULL;
+                IF COL_LENGTH('Notifications', 'TargetId') IS NULL ALTER TABLE Notifications ADD TargetId nvarchar(max) NULL;
             ");
         }
         else if (db.Database.IsSqlite())
@@ -38,6 +41,12 @@ public static class DbSeeder
             {
                 ["DueDate"] = "TEXT NULL",
                 ["AssignedRoles"] = "TEXT NOT NULL DEFAULT '[]'"
+            });
+            await EnsureSqliteColumnsAsync(db, "Notifications", new Dictionary<string, string>
+            {
+                ["ActionTab"] = "TEXT NULL",
+                ["TargetType"] = "TEXT NULL",
+                ["TargetId"] = "TEXT NULL"
             });
         }
 

@@ -223,4 +223,7 @@ export interface NotificationItem {
   type: 'success' | 'rejected' | 'info';
   read: boolean;
   createdAt: string;
+  actionTab?: string | null;
+  targetType?: string | null;
+  targetId?: string | null;
 }

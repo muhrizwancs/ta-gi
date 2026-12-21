@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
@@ -15,9 +15,7 @@ import {
   AppTab,
 } from './utils/rbac';
 import { calculateDetailedQuizScore } from './utils/quizParser';
-import { getUnreadNotificationCount } from './utils/ats';
-import { JobPublisherPage } from './components/JobPublisherPage';
-import { ApplicationProgressView } from './components/ApplicationProgressView';
+import { getUnreadNotificationCount, resolveNotificationTarget } from './utils/ats';
 import { DataTable, DataTableColumn } from './components/DataTable';
 import { formatShortDate, getApplicationStageBadge } from './utils/datatable';
 import { findQuizForJob, inferWorkMode } from './utils/workflow';
@@ -29,12 +27,28 @@ import {
   OfferLetterComposerModal,
   OfferLetterViewerModal,
 } from './components/WorkflowActionModals';
-import { VideoSubmissionModal, VideoSubmitPayload } from './components/VideoSubmissionModal';
-import { CandidateProfileView } from './components/CandidateProfileView';
-import { JobManagementView } from './components/JobManagementView';
-import { QuizManagementView } from './components/QuizManagementView';
+import type { VideoSubmitPayload } from './components/VideoSubmissionModal';
 import { FaysalLogo } from './components/FaysalLogo';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
+
+const JobPublisherPage = React.lazy(() =>
+  import('./components/JobPublisherPage').then((m) => ({ default: m.JobPublisherPage }))
+);
+const ApplicationProgressView = React.lazy(() =>
+  import('./components/ApplicationProgressView').then((m) => ({ default: m.ApplicationProgressView }))
+);
+const VideoSubmissionModal = React.lazy(() =>
+  import('./components/VideoSubmissionModal').then((m) => ({ default: m.VideoSubmissionModal }))
+);
+const CandidateProfileView = React.lazy(() =>
+  import('./components/CandidateProfileView').then((m) => ({ default: m.CandidateProfileView }))
+);
+const JobManagementView = React.lazy(() =>
+  import('./components/JobManagementView').then((m) => ({ default: m.JobManagementView }))
+);
+const QuizManagementView = React.lazy(() =>
+  import('./components/QuizManagementView').then((m) => ({ default: m.QuizManagementView }))
+);
 import { THEME_STORAGE_KEY, ThemeMode, applyThemeToDocument, getStoredThemeMode } from './utils/theme';
 
 
@@ -96,6 +110,7 @@ export default function App() {
   const [activeVideoApp, setActiveVideoApp] = useState<Application | null>(null);
   const [videoModalMode, setVideoModalMode] = useState<'record' | 'upload'>('record');
   const [selectedAppDetail, setSelectedAppDetail] = useState<Application | null>(null);
+  const [pendingAppFocusSection, setPendingAppFocusSection] = useState<'interviews' | null>(null);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
   const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [scheduleModalTarget, setScheduleModalTarget] = useState<{ app: Application; stage: 'TA' | 'HiringDepartment' } | null>(null);
@@ -641,6 +656,54 @@ export default function App() {
       }
     } catch (e) {
       console.error('Clear notifications error:', e);
+    }
+  };
+
+  const handleNotificationClick = (n: NotificationItem) => {
+    if (!currentUser) return;
+    if (!n.read) {
+      void markNotificationAsRead(n.id);
+    }
+    setShowAlertsModal(false);
+
+    const accessibleApps = filterApplicationsForUser(applications, currentUser);
+    const target = resolveNotificationTarget(n, {
+      applications: accessibleApps,
+      jobs,
+    });
+
+    if (target.tab === 'jobs') {
+      setActiveTab('jobs');
+      const matchedJob = target.targetId ? jobs.find((j) => j.id === target.targetId) : undefined;
+      if (matchedJob) {
+        setSelectedJob(matchedJob);
+      } else {
+        showToast('Opened Job Openings — this posting may have been closed or removed.', 'error');
+      }
+      return;
+    }
+
+    if (target.tab === 'learning') {
+      const canSeeLms = getVisibleTabs(currentUser, roles, {
+        candidateSelectedForLms: isCandidateSelectedForLms(currentUser, applications),
+        modules: learningModules,
+      }).includes('learning');
+      if (canSeeLms) {
+        setActiveTab('learning');
+        return;
+      }
+    }
+
+    setActiveTab('applications');
+    const matchedApp = target.targetId
+      ? accessibleApps.find((a) => a.id === target.targetId)
+      : undefined;
+    if (matchedApp) {
+      setSelectedAppDetail(matchedApp);
+      setPendingAppFocusSection(target.focusSection);
+    } else {
+      setSelectedAppDetail(null);
+      setPendingAppFocusSection(null);
     }
   };
 
@@ -1683,6 +1746,13 @@ export default function App() {
 
         {/* Content Area */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50 dark:bg-slate-950">
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-20 text-sm font-medium text-slate-500 dark:text-slate-400">
+                Loading view...
+              </div>
+            }
+          >
           <div className="w-full">
             {/* ==================== HOME PAGE ==================== */}
             {currentTab === 'home' && (
@@ -2204,6 +2274,8 @@ export default function App() {
                     onDeleteVideo={async () => {
                       await performWorkflowAction(selectedAppDetail.id, 'delete_video', {});
                     }}
+                    focusSection={pendingAppFocusSection}
+                    onFocusHandled={() => setPendingAppFocusSection(null)}
                   />
                 );
               }
@@ -2468,57 +2540,85 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {filteredNotifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className={`bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-sm transition space-y-2 ${
-                            n.type === 'rejected'
-                              ? 'border-rose-200 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/30'
-                              : n.type === 'success'
-                              ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/30 dark:bg-emerald-950/30'
-                              : n.read
-                              ? 'border-slate-200 dark:border-slate-800 opacity-85'
-                              : 'border-[#0b7d7c]/35 dark:border-teal-600/50 ring-1 ring-[#0b7d7c]/15'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="font-bold text-sm text-[#262467] dark:text-white flex items-center gap-2">
-                              {!n.read && <span className="w-2 h-2 rounded-full bg-[#0b7d7c] dark:bg-teal-400 shrink-0" />}
-                              {n.type === 'rejected' ? (
-                                <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                              ) : n.type === 'success' ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              ) : (
-                                <AlertCircle className="w-4 h-4 text-[#0b7d7c] dark:text-teal-400 shrink-0" />
-                              )}
-                              <span>{n.title}</span>
+                      {filteredNotifications.map((n) => {
+                        const targetInfo = resolveNotificationTarget(n, {
+                          applications: visibleApplications,
+                          jobs,
+                        });
+                        return (
+                          <div
+                            key={n.id}
+                            role="button"
+                            tabIndex={0}
+                            data-testid="notification-page-item"
+                            onClick={() => handleNotificationClick(n)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleNotificationClick(n);
+                              }
+                            }}
+                            className={`bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-sm transition space-y-2 cursor-pointer hover:shadow-md hover:border-[#0b7d7c] dark:hover:border-teal-500 ${
+                              n.type === 'rejected'
+                                ? 'border-rose-200 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/30'
+                                : n.type === 'success'
+                                ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/30 dark:bg-emerald-950/30'
+                                : n.read
+                                ? 'border-slate-200 dark:border-slate-800 opacity-85'
+                                : 'border-[#0b7d7c]/35 dark:border-teal-600/50 ring-1 ring-[#0b7d7c]/15'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-bold text-sm text-[#262467] dark:text-white flex items-center gap-2">
+                                {!n.read && <span className="w-2 h-2 rounded-full bg-[#0b7d7c] dark:bg-teal-400 shrink-0" />}
+                                {n.type === 'rejected' ? (
+                                  <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                                ) : n.type === 'success' ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                ) : (
+                                  <AlertCircle className="w-4 h-4 text-[#0b7d7c] dark:text-teal-400 shrink-0" />
+                                )}
+                                <span>{n.title}</span>
+                              </div>
+                              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                {formatShortDate(n.createdAt)} ·{' '}
+                                {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
                             </div>
-                            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                              {formatShortDate(n.createdAt)} ·{' '}
-                              {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
+                            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{n.message}</p>
+                            <div className="flex items-center justify-between gap-3 pt-1">
+                              <span className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-400 inline-flex items-center gap-1">
+                                <span>{targetInfo.label}</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </span>
+                              <div className="flex items-center gap-3">
+                                {!n.read && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      markNotificationAsRead(n.id);
+                                    }}
+                                    className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
+                                  >
+                                    Mark as read
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    deleteNotification(n.id);
+                                  }}
+                                  className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                          <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{n.message}</p>
-                          <div className="flex items-center justify-end gap-3 pt-1">
-                            {!n.read && (
-                              <button
-                                type="button"
-                                onClick={() => markNotificationAsRead(n.id)}
-                                className="text-xs font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
-                              >
-                                Mark as read
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => deleteNotification(n.id)}
-                              className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -3048,6 +3148,7 @@ export default function App() {
               </div>
             )}
           </div>
+          </Suspense>
         </main>
       </div>
 
@@ -3872,13 +3973,15 @@ export default function App() {
       })()}
 
       {activeVideoApp && (
-        <VideoSubmissionModal
-          app={activeVideoApp}
-          jobTitle={jobs.find((j) => j.id === activeVideoApp.jobId)?.title}
-          initialMode={videoModalMode}
-          onClose={() => setActiveVideoApp(null)}
-          onSubmit={(payload) => submitVideo(activeVideoApp, payload)}
-        />
+        <Suspense fallback={null}>
+          <VideoSubmissionModal
+            app={activeVideoApp}
+            jobTitle={jobs.find((j) => j.id === activeVideoApp.jobId)?.title}
+            initialMode={videoModalMode}
+            onClose={() => setActiveVideoApp(null)}
+            onSubmit={(payload) => submitVideo(activeVideoApp, payload)}
+          />
+        </Suspense>
       )}
 
       {scheduleModalTarget && (
@@ -4009,47 +4112,75 @@ export default function App() {
                 No notifications right now. Updates will appear here as workflow events occur.
               </div>
             ) : (
-              notifications.slice(0, 4).map((n) => (
-                <div
-                  key={n.id}
-                  className={`p-3 rounded-xl border text-xs space-y-1 transition ${
-                    n.type === 'rejected'
-                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                      : n.type === 'success'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
-                  } ${n.read ? 'opacity-75' : 'ring-1 ring-[#0b7d7c]/20'}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold flex items-center space-x-1.5 min-w-0">
-                      {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] dark:bg-teal-400 shrink-0" />}
-                      <span className="truncate">{n.title}</span>
-                    </span>
-                    <span className="text-[10px] opacity-75 tabular-nums shrink-0">
-                      {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
+              notifications.slice(0, 4).map((n) => {
+                const targetInfo = resolveNotificationTarget(n, {
+                  applications: visibleApplications,
+                  jobs,
+                });
+                return (
+                  <div
+                    key={n.id}
+                    role="button"
+                    tabIndex={0}
+                    data-testid="notification-popover-item"
+                    onClick={() => handleNotificationClick(n)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleNotificationClick(n);
+                      }
+                    }}
+                    className={`p-3 rounded-xl border text-xs space-y-1 transition cursor-pointer hover:border-[#0b7d7c] dark:hover:border-teal-500 hover:shadow-xs ${
+                      n.type === 'rejected'
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                        : n.type === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                    } ${n.read ? 'opacity-75' : 'ring-1 ring-[#0b7d7c]/20'}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold flex items-center space-x-1.5 min-w-0">
+                        {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#0b7d7c] dark:bg-teal-400 shrink-0" />}
+                        <span className="truncate">{n.title}</span>
+                      </span>
+                      <span className="text-[10px] opacity-75 tabular-nums shrink-0">
+                        {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-snug opacity-90 line-clamp-2">{n.message}</p>
+                    <div className="flex items-center justify-between gap-2.5 pt-0.5">
+                      <span className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 inline-flex items-center gap-0.5">
+                        <span>{targetInfo.label}</span>
+                        <ChevronRight className="w-3 h-3" />
+                      </span>
+                      <div className="flex items-center gap-2.5">
+                        {!n.read && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              markNotificationAsRead(n.id);
+                            }}
+                            className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
+                          >
+                            Mark as read
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteNotification(n.id);
+                          }}
+                          className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-[11px] leading-snug opacity-90 line-clamp-2">{n.message}</p>
-                  <div className="flex items-center justify-end gap-2.5 pt-0.5">
-                    {!n.read && (
-                      <button
-                        type="button"
-                        onClick={() => markNotificationAsRead(n.id)}
-                        className="text-[10px] font-semibold text-[#0b7d7c] dark:text-teal-400 hover:underline"
-                      >
-                        Mark as read
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => deleteNotification(n.id)}
-                      className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 

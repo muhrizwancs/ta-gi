@@ -62,26 +62,79 @@ function shutdown(code = 0) {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
+function getLatestMtimeMs(dirPath) {
+  let latest = 0;
+  if (!fs.existsSync(dirPath)) return latest;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    if (entry.name === 'bin' || entry.name === 'obj' || entry.name === 'wwwroot') continue;
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      latest = Math.max(latest, getLatestMtimeMs(full));
+    } else if (/\.(cs|csproj|json)$/i.test(entry.name)) {
+      latest = Math.max(latest, fs.statSync(full).mtimeMs);
+    }
+  }
+  return latest;
+}
+
+function getPrebuiltDllPath() {
+  const candidates = [
+    path.join('dotnet-backend', 'bin', 'Debug', 'net11.0', 'TalentAcquisition.Api.dll'),
+    path.join('dotnet-backend', 'bin', 'Debug', 'net10.0', 'TalentAcquisition.Api.dll'),
+    path.join('dotnet-backend', 'bin', 'Release', 'net11.0', 'TalentAcquisition.Api.dll'),
+    path.join('dotnet-backend', 'bin', 'Release', 'net10.0', 'TalentAcquisition.Api.dll'),
+  ];
+  for (const rel of candidates) {
+    if (fs.existsSync(rel)) return rel;
+  }
+  return null;
+}
+
+function resolveBackendSpawnArgs(dotNetUrl) {
+  const dllPath = getPrebuiltDllPath();
+  if (dllPath) {
+    const dllMtime = fs.statSync(dllPath).mtimeMs;
+    const srcMtime = getLatestMtimeMs('dotnet-backend');
+    if (dllMtime >= srcMtime) {
+      return {
+        args: [dllPath, '--urls', dotNetUrl],
+        mode: 'prebuilt',
+        dllPath,
+      };
+    }
+  }
+  return {
+    args: [
+      'run',
+      '--project',
+      'dotnet-backend/TalentAcquisition.Api.csproj',
+      '--no-launch-profile',
+      '--urls',
+      dotNetUrl,
+    ],
+    mode: 'build-and-run',
+    dllPath: null,
+  };
+}
+
 async function main() {
   const alreadyUp = await isBackendHealthy(DOTNET_URL);
   if (!alreadyUp) {
     const dotnetBin = resolveDotnetBinary();
-    console.log(`[dev] Starting ASP.NET Core .NET backend on ${DOTNET_URL}...`);
-    const dotnetProc = spawn(
-      dotnetBin,
-      [
-        'run',
-        '--project',
-        'dotnet-backend/TalentAcquisition.Api.csproj',
-        '--no-launch-profile',
-        '--urls',
-        DOTNET_URL,
-      ],
-      {
-        stdio: 'inherit',
-        env: { ...process.env },
-      }
-    );
+    const launch = resolveBackendSpawnArgs(DOTNET_URL);
+    if (launch.mode === 'prebuilt') {
+      console.log(`[dev] Starting pre-built ASP.NET Core backend (${launch.dllPath}) on ${DOTNET_URL}...`);
+    } else {
+      console.log(`[dev] Building and starting ASP.NET Core backend on ${DOTNET_URL}...`);
+    }
+    const dotnetEnv = { ...process.env };
+    if (dotnetBin.includes(`${path.sep}tmp${path.sep}dotnet${path.sep}`) && !dotnetEnv.DOTNET_ROOT) {
+      dotnetEnv.DOTNET_ROOT = '/tmp/dotnet';
+    }
+    const dotnetProc = spawn(dotnetBin, launch.args, {
+      stdio: 'inherit',
+      env: dotnetEnv,
+    });
     children.push(dotnetProc);
     dotnetProc.on('exit', (code) => {
       if (code !== null && code !== 0) {

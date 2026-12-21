@@ -177,4 +177,51 @@ public class TalentAcquisitionTests
         Assert.Contains("Step 5/13", reply);
         Assert.Contains("tafseel", reply, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void BuildNotification_StoresOptionalNavigationTargetFields()
+    {
+        var notif = _atsEvaluator.BuildNotification(
+            "user-2",
+            "Step 8: TA Interview Confirmed",
+            "Confirmed attendance",
+            "success",
+            "applications",
+            "interview",
+            "app-42"
+        );
+
+        Assert.Equal("applications", notif.ActionTab);
+        Assert.Equal("interview", notif.TargetType);
+        Assert.Equal("app-42", notif.TargetId);
+    }
+
+    [Fact]
+    public void ResolveInterviewRecipientIds_TargetsStageRoleSuperAdminAndInterviewer()
+    {
+        var users = new List<(string Id, string Role, string Name, bool IsBlocked)>
+        {
+            ("1", "SuperAdmin", "Mohammad Rizwan", false),
+            ("2", "TalentAcquisition", "TA Manager", false),
+            ("4", "HiringDepartment", "Lead Engineer", false),
+            ("5", "HR", "HR Officer", false),
+            ("6", "Candidate", "Alex Candidate", false),
+            ("7", "Management", "Sara Director", false),
+            ("8", "TalentAcquisition", "Blocked TA", true),
+        };
+
+        var taRecipients = _atsEvaluator.ResolveInterviewRecipientIds(users, isHiringStage: false, interviewerName: "Sara Director", excludeCandidateId: "6");
+        Assert.Contains("1", taRecipients);
+        Assert.Contains("2", taRecipients);
+        Assert.Contains("7", taRecipients);
+        Assert.DoesNotContain("4", taRecipients);
+        Assert.DoesNotContain("6", taRecipients);
+        Assert.DoesNotContain("8", taRecipients);
+
+        var hiringRecipients = _atsEvaluator.ResolveInterviewRecipientIds(users, isHiringStage: true, interviewerName: "Lead Engineer", excludeCandidateId: "6");
+        Assert.Contains("1", hiringRecipients);
+        Assert.Contains("4", hiringRecipients);
+        Assert.DoesNotContain("2", hiringRecipients);
+        Assert.DoesNotContain("6", hiringRecipients);
+    }
 }

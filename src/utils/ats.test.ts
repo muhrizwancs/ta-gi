@@ -6,6 +6,7 @@ import {
   filterNotificationsForUser,
   getUnreadNotificationCount,
   markUserNotificationsRead,
+  resolveNotificationTarget,
 } from './ats';
 
 const sampleJob = {
@@ -47,4 +48,64 @@ test('notifications filter, unread count, and mark-read clearing work per user',
   const cleared = markUserNotificationsRead(list, 'u1');
   assert.equal(getUnreadNotificationCount(cleared, 'u1'), 0);
   assert.equal(getUnreadNotificationCount(cleared, 'u2'), 1);
+});
+
+test('resolveNotificationTarget resolves explicit interview and job match notifications', () => {
+  const ctx = {
+    jobs: [{ id: 'job-9', title: 'Cloud Architect' }],
+    applications: [{ id: 'app-9', jobId: 'job-9', candidateName: 'Sara Ali' }],
+  };
+
+  const ivNotif = {
+    ...buildNotification('u2', 'Step 8: TA Interview Confirmed', 'Sara Ali confirmed attendance.', 'success'),
+    actionTab: 'applications',
+    targetType: 'interview',
+    targetId: 'app-9',
+  };
+  const ivTarget = resolveNotificationTarget(ivNotif, ctx);
+  assert.equal(ivTarget.tab, 'applications');
+  assert.equal(ivTarget.targetType, 'interview');
+  assert.equal(ivTarget.targetId, 'app-9');
+  assert.equal(ivTarget.focusSection, 'interviews');
+
+  const jobNotif = {
+    ...buildNotification('u6', 'New Job Match: Cloud Architect', 'Matches your CV at 86%', 'success'),
+    actionTab: 'jobs',
+    targetType: 'job',
+    targetId: 'job-9',
+  };
+  const jobTarget = resolveNotificationTarget(jobNotif, ctx);
+  assert.equal(jobTarget.tab, 'jobs');
+  assert.equal(jobTarget.targetType, 'job');
+  assert.equal(jobTarget.targetId, 'job-9');
+  assert.equal(jobTarget.focusSection, null);
+});
+
+test('resolveNotificationTarget infers legacy interview, job, and LMS notifications safely', () => {
+  const ctx = {
+    jobs: [{ id: 'job-1', title: 'Senior .NET Engineer' }],
+    applications: [
+      { id: 'app-1', jobId: 'job-1', candidateName: 'Alex Candidate' },
+      { id: 'app-2', jobId: 'job-1', candidateName: 'Sara Ali' },
+    ],
+  };
+
+  const legacyIv = buildNotification(
+    'u2',
+    'Step 8: TA Interview Scheduled',
+    'Sara Ali interview for "Senior .NET Engineer" is scheduled.',
+    'info'
+  );
+  const ivTarget = resolveNotificationTarget(legacyIv, ctx);
+  assert.equal(ivTarget.tab, 'applications');
+  assert.equal(ivTarget.focusSection, 'interviews');
+  assert.equal(ivTarget.targetId, 'app-2');
+
+  const legacyLms = buildNotification('u6', 'Steps 10-11: Forwarded to HR & LMS Enrolled', 'Enrolled now', 'success');
+  assert.equal(resolveNotificationTarget(legacyLms, ctx).tab, 'learning');
+
+  const legacyJob = buildNotification('u6', 'New Job Match: Senior .NET Engineer', 'Opening "Senior .NET Engineer" fits you.', 'success');
+  const jobTarget = resolveNotificationTarget(legacyJob, ctx);
+  assert.equal(jobTarget.tab, 'jobs');
+  assert.equal(jobTarget.targetId, 'job-1');
 });

@@ -138,7 +138,14 @@ public class AtsEvaluatorService
         );
     }
 
-    public NotificationEntity BuildNotification(string userId, string title, string message, string type)
+    public NotificationEntity BuildNotification(
+        string userId,
+        string title,
+        string message,
+        string type,
+        string? actionTab = null,
+        string? targetType = null,
+        string? targetId = null)
     {
         return new NotificationEntity
         {
@@ -148,8 +155,33 @@ public class AtsEvaluatorService
             Message = message,
             Type = type,
             Read = false,
-            CreatedAt = DateTime.UtcNow.ToString("O")
+            CreatedAt = DateTime.UtcNow.ToString("O"),
+            ActionTab = actionTab,
+            TargetType = targetType,
+            TargetId = targetId
         };
+    }
+
+    public List<string> ResolveInterviewRecipientIds(
+        IEnumerable<(string Id, string Role, string Name, bool IsBlocked)> users,
+        bool isHiringStage,
+        string? interviewerName,
+        string? excludeCandidateId)
+    {
+        var primaryRole = isHiringStage ? "HiringDepartment" : "TalentAcquisition";
+        var normalizedInterviewer = (interviewerName ?? string.Empty).Trim();
+
+        return users
+            .Where(u => !u.IsBlocked && u.Id != excludeCandidateId)
+            .Where(u =>
+                string.Equals(u.Role, primaryRole, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(u.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(normalizedInterviewer) &&
+                 (string.Equals(u.Name.Trim(), normalizedInterviewer, StringComparison.OrdinalIgnoreCase) ||
+                  normalizedInterviewer.Contains(u.Name.Trim(), StringComparison.OrdinalIgnoreCase) && u.Name.Trim().Length >= 3)))
+            .Select(u => u.Id)
+            .Distinct()
+            .ToList();
     }
 
     public bool IsSameOfferCompensation(string? offeredSalary, string? proposedSalary)
