@@ -137,6 +137,75 @@ static int? GetInt(JsonElement el, string prop)
     return d.HasValue ? (int)Math.Round(d.Value) : null;
 }
 
+static IQueryable<UserDto> SelectUserDto(IQueryable<UserEntity> query) =>
+    query.Select(u => new UserDto
+    {
+        Id = u.Id,
+        Name = u.Name,
+        Email = u.Email,
+        Role = u.Role,
+        Department = u.Department,
+        IsActive = u.IsActive,
+        IsBlocked = u.IsBlocked,
+        Phone = u.Phone,
+        Headline = u.Headline,
+        Bio = u.Bio,
+        CvFileName = u.CvFileName,
+        CvText = u.CvText,
+        CvUpdatedAt = u.CvUpdatedAt,
+        HasCv = (u.CvFileName != null && u.CvFileName != "") || (u.CvText != null && u.CvText != "")
+    });
+
+static IQueryable<ApplicationEntity> SelectAppMetadata(IQueryable<ApplicationEntity> query) =>
+    query.Select(a => new ApplicationEntity
+    {
+        Id = a.Id,
+        JobId = a.JobId,
+        CandidateId = a.CandidateId,
+        CandidateName = a.CandidateName,
+        CandidateEmail = a.CandidateEmail,
+        CurrentStep = a.CurrentStep,
+        Status = a.Status,
+        ResumeText = a.ResumeText,
+        CvFileName = a.CvFileName,
+        AiScore = a.AiScore,
+        AiFeedback = a.AiFeedback,
+        AiBreakdown = a.AiBreakdown,
+        QuizScore = a.QuizScore,
+        VideoUrl = a.VideoUrl,
+        VideoDurationSec = a.VideoDurationSec,
+        VideoFileName = a.VideoFileName,
+        VideoMimeType = a.VideoMimeType,
+        VideoSubmissionMode = a.VideoSubmissionMode,
+        VideoReview = a.VideoReview,
+        TaInterview = a.TaInterview,
+        HiringInterview = a.HiringInterview,
+        FinalApproval = a.FinalApproval,
+        ForwardToHr = a.ForwardToHr,
+        LmsEnrolled = a.LmsEnrolled,
+        OfferIssued = a.OfferIssued,
+        OfferAccepted = a.OfferAccepted,
+        OfferLetter = a.OfferLetter,
+        OfferNegotiation = a.OfferNegotiation,
+        InternalNotes = a.InternalNotes,
+        History = a.History,
+        CreatedAt = a.CreatedAt
+    });
+
+static void AttachAppMetadataModified(AppDbContext db, ApplicationEntity appItem, bool videoDataChanged = false)
+{
+    var entry = db.Applications.Attach(appItem);
+    entry.State = EntityState.Unchanged;
+    foreach (var prop in entry.Properties)
+    {
+        if (prop.Metadata.IsPrimaryKey()) continue;
+        var name = prop.Metadata.Name;
+        if (name == nameof(ApplicationEntity.CvFileBase64)) continue;
+        if (name == nameof(ApplicationEntity.VideoDataBase64) && !videoDataChanged) continue;
+        prop.IsModified = true;
+    }
+}
+
 // ==================== HEALTH ====================
 app.MapGet("/api/health", () => Results.Ok(new
 {
@@ -213,7 +282,7 @@ app.MapGet("/api/auth/me", async (string? userId, AppDbContext db) =>
     {
         return Results.Json(new { error = "Not authenticated" }, statusCode: 401);
     }
-    var user = await db.Users.FindAsync(cleanId);
+    var user = await SelectUserDto(db.Users.AsNoTracking().Where(u => u.Id == cleanId)).FirstOrDefaultAsync();
     if (user == null)
     {
         return Results.Json(new { error = "Session user not found" }, statusCode: 401);
@@ -222,13 +291,13 @@ app.MapGet("/api/auth/me", async (string? userId, AppDbContext db) =>
     {
         return Results.Json(new { error = "Your account has been blocked by the Super Admin." }, statusCode: 403);
     }
-    return Results.Ok(new { success = true, user = user.ToSafeDto() });
+    return Results.Ok(new { success = true, user });
 });
 
 // ==================== AI SETTINGS & CHAT ====================
 app.MapGet("/api/ai-settings", async (AppDbContext db) =>
 {
-    var cfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var cfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     return Results.Ok(cfg);
 });
 
@@ -261,14 +330,27 @@ app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db)
 
 app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory, AtsEvaluatorService ats) =>
 {
-    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
-    var user = !string.IsNullOrWhiteSpace(req.CandidateId) ? await db.Users.FindAsync(req.CandidateId) : null;
-    var userApps = await db.Applications
-        .Where(a => a.CandidateId == (req.CandidateId ?? string.Empty))
+    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var user = !string.IsNullOrWhiteSpace(req.CandidateId)
+        ? await db.Users.AsNoTracking()
+            .Where(u => u.Id == req.CandidateId)
+            .Select(u => new UserEntity
+            {
+                Id = u.Id,
+                Name = u.Name,
+                Email = u.Email,
+                Role = u.Role,
+                Department = u.Department,
+                CvText = u.CvText
+            })
+            .FirstOrDefaultAsync()
+        : null;
+    var userApps = await SelectAppMetadata(db.Applications.AsNoTracking()
+        .Where(a => a.CandidateId == (req.CandidateId ?? string.Empty)))
         .ToListAsync();
-    var publishedJobs = await db.Jobs.Where(j => j.Status == "Published").ToListAsync();
-    var quizzes = await db.Quizzes.ToListAsync();
-    var learningModules = await db.LearningModules.ToListAsync();
+    var publishedJobs = await db.Jobs.AsNoTracking().Where(j => j.Status == "Published").ToListAsync();
+    var quizzes = await db.Quizzes.AsNoTracking().ToListAsync();
+    var learningModules = await db.LearningModules.AsNoTracking().ToListAsync();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
 
     if (!string.IsNullOrWhiteSpace(aiCfg.ApiKey) && aiCfg.Provider != "Local")
@@ -352,7 +434,7 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
 });
 
 // ==================== ROLES ====================
-app.MapGet("/api/roles", async (AppDbContext db) => Results.Ok(await db.Roles.ToListAsync()));
+app.MapGet("/api/roles", async (AppDbContext db) => Results.Ok(await db.Roles.AsNoTracking().ToListAsync()));
 
 app.MapPost("/api/roles", async (RoleEntity req, AppDbContext db) =>
 {
@@ -408,8 +490,8 @@ app.MapDelete("/api/roles/{id}", async (string id, AppDbContext db) =>
 // ==================== USERS ====================
 app.MapGet("/api/users", async (AppDbContext db) =>
 {
-    var users = await db.Users.ToListAsync();
-    return Results.Ok(users.Select(u => u.ToSafeDto()));
+    var users = await SelectUserDto(db.Users.AsNoTracking()).ToListAsync();
+    return Results.Ok(users);
 });
 
 app.MapPost("/api/users", async (CreateUserRequest req, AppDbContext db) =>
@@ -508,9 +590,9 @@ app.MapGet("/api/profile", async (string? userId, AppDbContext db) =>
 {
     var cleanId = (userId ?? string.Empty).Trim();
     if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
-    var user = await db.Users.FindAsync(cleanId);
+    var user = await SelectUserDto(db.Users.AsNoTracking().Where(u => u.Id == cleanId)).FirstOrDefaultAsync();
     if (user == null) return Results.NotFound(new { error = "User not found" });
-    return Results.Ok(user.ToSafeDto());
+    return Results.Ok(user);
 });
 
 app.MapPut("/api/profile", async (UpdateProfileRequest req, AppDbContext db) =>
@@ -557,14 +639,17 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
 {
     var cleanId = (userId ?? string.Empty).Trim();
     if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
-    var user = await db.Users.FindAsync(cleanId);
+    var user = await db.Users.AsNoTracking()
+        .Where(u => u.Id == cleanId)
+        .Select(u => new { u.CvText })
+        .FirstOrDefaultAsync();
     if (user == null) return Results.NotFound(new { error = "User not found" });
 
-    var jobs = await db.Jobs.Where(j => j.Status == "Published").ToListAsync();
+    var jobs = await db.Jobs.AsNoTracking().Where(j => j.Status == "Published").ToListAsync();
     var cvText = user.CvText ?? string.Empty;
     var recommendations = new List<RecommendedRoleDto>();
 
-    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
 
     foreach (var job in jobs)
@@ -589,7 +674,7 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
 });
 
 // ==================== JOBS ====================
-app.MapGet("/api/jobs", async (AppDbContext db) => Results.Ok(await db.Jobs.ToListAsync()));
+app.MapGet("/api/jobs", async (AppDbContext db) => Results.Ok(await db.Jobs.AsNoTracking().ToListAsync()));
 
 app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db) =>
 {
@@ -779,7 +864,7 @@ app.MapDelete("/api/jobs/{id}", async (string id, AppDbContext db) =>
 });
 
 // ==================== QUIZZES ====================
-app.MapGet("/api/quizzes", async (AppDbContext db) => Results.Ok(await db.Quizzes.ToListAsync()));
+app.MapGet("/api/quizzes", async (AppDbContext db) => Results.Ok(await db.Quizzes.AsNoTracking().ToListAsync()));
 
 app.MapPost("/api/quizzes", async (QuizEntity req, AppDbContext db) =>
 {
@@ -947,6 +1032,7 @@ app.MapGet("/api/notifications", async (string? userId, AppDbContext db) =>
 {
     var cleanId = userId ?? string.Empty;
     var list = await db.Notifications
+        .AsNoTracking()
         .Where(n => n.UserId == cleanId)
         .ToListAsync();
     var sorted = list.OrderByDescending(n => DateTime.TryParse(n.CreatedAt, out var dt) ? dt : DateTime.MinValue).ToList();
@@ -999,42 +1085,7 @@ app.MapGet("/api/applications", async (string? candidateId, string? jobId, AppDb
     if (!string.IsNullOrWhiteSpace(jobId)) query = query.Where(a => a.JobId == jobId);
 
     // Project only metadata & workflow fields so SQL Server never loads multi-MB VideoDataBase64 / CvFileBase64 blobs on list or poll calls
-    var list = await query
-        .Select(a => new ApplicationEntity
-        {
-            Id = a.Id,
-            JobId = a.JobId,
-            CandidateId = a.CandidateId,
-            CandidateName = a.CandidateName,
-            CandidateEmail = a.CandidateEmail,
-            CurrentStep = a.CurrentStep,
-            Status = a.Status,
-            ResumeText = a.ResumeText,
-            CvFileName = a.CvFileName,
-            AiScore = a.AiScore,
-            AiFeedback = a.AiFeedback,
-            AiBreakdown = a.AiBreakdown,
-            QuizScore = a.QuizScore,
-            VideoUrl = a.VideoUrl,
-            VideoDurationSec = a.VideoDurationSec,
-            VideoFileName = a.VideoFileName,
-            VideoMimeType = a.VideoMimeType,
-            VideoSubmissionMode = a.VideoSubmissionMode,
-            VideoReview = a.VideoReview,
-            TaInterview = a.TaInterview,
-            HiringInterview = a.HiringInterview,
-            FinalApproval = a.FinalApproval,
-            ForwardToHr = a.ForwardToHr,
-            LmsEnrolled = a.LmsEnrolled,
-            OfferIssued = a.OfferIssued,
-            OfferAccepted = a.OfferAccepted,
-            OfferLetter = a.OfferLetter,
-            OfferNegotiation = a.OfferNegotiation,
-            InternalNotes = a.InternalNotes,
-            History = a.History,
-            CreatedAt = a.CreatedAt
-        })
-        .ToListAsync();
+    var list = await SelectAppMetadata(query).ToListAsync();
 
     return Results.Ok(list);
 });
@@ -1045,7 +1096,7 @@ app.MapPost("/api/applications/apply", async (
     CvTextExtractorService extractor,
     AtsEvaluatorService ats) =>
 {
-    var job = await db.Jobs.FindAsync(req.JobId ?? "") ?? new JobEntity
+    var job = await db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == (req.JobId ?? "")) ?? new JobEntity
     {
         Id = req.JobId ?? string.Empty,
         Title = "Job Opening",
@@ -1063,11 +1114,11 @@ app.MapPost("/api/applications/apply", async (
         return Results.BadRequest(new { error = "Please upload a PDF/DOC/DOCX CV file or enter resume details." });
     }
 
-    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
     var evalResult = ats.EvaluateResumeAgainstJob(combinedResume, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
 
-    var quizzes = await db.Quizzes.ToListAsync();
+    var quizzes = await db.Quizzes.AsNoTracking().ToListAsync();
     var assignedQuiz = ats.FindQuizForJob(job, quizzes);
     var skipQuiz = evalResult.Passed && assignedQuiz == null;
     var now = DateTime.UtcNow.ToString("O");
@@ -1188,11 +1239,11 @@ app.MapGet("/api/applications/{id}/video", async (string id, AppDbContext db) =>
 
 app.MapPost("/api/applications/{id}/override-score", async (string id, OverrideScoreRequest req, AppDbContext db, AtsEvaluatorService ats) =>
 {
-    var appItem = await db.Applications.FindAsync(id);
+    var appItem = await SelectAppMetadata(db.Applications.AsNoTracking().Where(a => a.Id == id)).FirstOrDefaultAsync();
     if (appItem == null) return Results.NotFound(new { error = "Application not found" });
 
-    var job = await db.Jobs.FindAsync(appItem.JobId);
-    var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
+    var job = await db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == appItem.JobId);
+    var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.AsNoTracking().ToListAsync());
     var minScore = job?.MinAiScore ?? 70;
     var passed = req.NewScore >= minScore;
     var oldScore = appItem.AiScore;
@@ -1244,16 +1295,17 @@ app.MapPost("/api/applications/{id}/override-score", async (string id, OverrideS
         passed ? "success" : "rejected"
     ));
 
+    AttachAppMetadataModified(db, appItem);
     await db.SaveChangesAsync();
     return Results.Ok(appItem);
 });
 
 app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAtsRequest? req, AppDbContext db, AtsEvaluatorService ats) =>
 {
-    var appItem = await db.Applications.FindAsync(id);
+    var appItem = await SelectAppMetadata(db.Applications.AsNoTracking().Where(a => a.Id == id)).FirstOrDefaultAsync();
     if (appItem == null) return Results.NotFound(new { error = "Application not found" });
 
-    var job = await db.Jobs.FindAsync(appItem.JobId) ?? new JobEntity
+    var job = await db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == appItem.JobId) ?? new JobEntity
     {
         Id = appItem.JobId,
         Title = "Job Opening",
@@ -1261,10 +1313,10 @@ app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAt
         MinAiScore = 70
     };
 
-    var aiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
     var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
     var evalResult = ats.EvaluateResumeAgainstJob(appItem.ResumeText, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
-    var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
+    var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.AsNoTracking().ToListAsync());
     var now = DateTime.UtcNow.ToString("O");
 
     appItem.AiScore = evalResult.Score;
@@ -1303,13 +1355,14 @@ app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAt
     });
     appItem.History = updatedHistory;
 
+    AttachAppMetadataModified(db, appItem);
     await db.SaveChangesAsync();
     return Results.Ok(appItem);
 });
 
 app.MapPost("/api/applications/{id}/notes", async (string id, AddNoteRequest req, AppDbContext db) =>
 {
-    var appItem = await db.Applications.FindAsync(id);
+    var appItem = await SelectAppMetadata(db.Applications.AsNoTracking().Where(a => a.Id == id)).FirstOrDefaultAsync();
     if (appItem == null) return Results.NotFound(new { error = "Application not found" });
 
     var text = (req.Text ?? string.Empty).Trim();
@@ -1329,21 +1382,25 @@ app.MapPost("/api/applications/{id}/notes", async (string id, AddNoteRequest req
     });
     appItem.InternalNotes = notes;
 
+    var entry = db.Applications.Attach(appItem);
+    entry.State = EntityState.Unchanged;
+    entry.Property(a => a.InternalNotes).IsModified = true;
     await db.SaveChangesAsync();
     return Results.Ok(appItem);
 });
 
 app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionRequest req, AppDbContext db, AtsEvaluatorService ats) =>
 {
-    var appItem = await db.Applications.FindAsync(id);
+    var appItem = await SelectAppMetadata(db.Applications.AsNoTracking().Where(a => a.Id == id)).FirstOrDefaultAsync();
     if (appItem == null) return Results.NotFound(new { error = "Application not found" });
 
-    var job = await db.Jobs.FindAsync(appItem.JobId);
+    var job = await db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == appItem.JobId);
     var jobTitle = job?.Title ?? "Job Opening";
     var now = DateTime.UtcNow.ToString("O");
     var payload = req.Payload;
     var actorName = GetStr(payload, "actorName") ?? "Super Admin";
     var history = new List<HistoryItem>(appItem.History);
+    var videoDataChanged = false;
 
     switch (req.Action)
     {
@@ -1351,7 +1408,7 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
         {
             var proceed = GetBool(payload, "proceed") ?? false;
             var reason = GetStr(payload, "reason") ?? string.Empty;
-            var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.ToListAsync());
+            var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.AsNoTracking().ToListAsync());
             var skipQuiz = proceed && assignedQuiz == null;
 
             appItem.CurrentStep = skipQuiz ? 5 : 4;
@@ -1429,6 +1486,7 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
             if (!string.IsNullOrWhiteSpace(videoData))
             {
                 appItem.VideoDataBase64 = videoData;
+                videoDataChanged = true;
                 appItem.VideoMimeType = string.IsNullOrWhiteSpace(videoMimeType) ? "video/webm" : videoMimeType;
                 appItem.VideoFileName = string.IsNullOrWhiteSpace(videoFileName)
                     ? (mode == "upload" ? "uploaded_video.mp4" : "live_recorded_video.webm")
@@ -1468,6 +1526,7 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
         {
             appItem.VideoUrl = null;
             appItem.VideoDataBase64 = null;
+            videoDataChanged = true;
             appItem.VideoFileName = null;
             appItem.VideoMimeType = null;
             appItem.VideoSubmissionMode = null;
@@ -1830,11 +1889,14 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
                     $"Your negotiation request ({requestedSalary}) for \"{jobTitle}\" has been sent to HR for review.",
                     "info"
                 ));
-                var hrStaff = await db.Users.Where(u => u.Role == "HR" || u.Role == "SuperAdmin").ToListAsync();
-                foreach (var staff in hrStaff)
+                var hrStaffIds = await db.Users.AsNoTracking()
+                    .Where(u => u.Role == "HR" || u.Role == "SuperAdmin")
+                    .Select(u => u.Id)
+                    .ToListAsync();
+                foreach (var staffId in hrStaffIds)
                 {
                     db.Notifications.Add(ats.BuildNotification(
-                        staff.Id,
+                        staffId,
                         "Offer Negotiation Requested",
                         $"{appItem.CandidateName} proposed {requestedSalary} for \"{jobTitle}\". {note}".Trim(),
                         "info"
@@ -1877,12 +1939,13 @@ app.MapPost("/api/applications/{id}/workflow", async (string id, WorkflowActionR
     }
 
     appItem.History = history;
+    AttachAppMetadataModified(db, appItem, videoDataChanged);
     await db.SaveChangesAsync();
     return Results.Ok(appItem);
 });
 
 // ==================== LEARNING MODULES ====================
-app.MapGet("/api/learning", async (AppDbContext db) => Results.Ok(await db.LearningModules.ToListAsync()));
+app.MapGet("/api/learning", async (AppDbContext db) => Results.Ok(await db.LearningModules.AsNoTracking().ToListAsync()));
 
 app.MapPost("/api/learning", async (LearningModuleUpsertRequest req, AppDbContext db) =>
 {

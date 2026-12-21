@@ -192,11 +192,50 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, [activeThemeMode]);
 
+  const didInitRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const slowTimerRef = useRef<number | null>(null);
+  const lastSyncRef = useRef(0);
+
   useEffect(() => {
-    let active = true;
-    const slowTimer = window.setTimeout(() => {
-      if (active) setLoadingSlow(true);
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (slowTimerRef.current !== null) {
+        window.clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const fetchWithTimeout = async (url: string, options?: RequestInit, timeoutMs = 10000): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    slowTimerRef.current = window.setTimeout(() => {
+      if (isMountedRef.current) setLoadingSlow(true);
     }, 5000);
+
+    const clearSplash = () => {
+      if (slowTimerRef.current !== null) {
+        window.clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
+      if (isMountedRef.current) {
+        setSessionChecking(false);
+        setInitialLoading(false);
+        setLoadingSlow(false);
+      }
+    };
 
     const restoreSession = async () => {
       const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -205,54 +244,45 @@ export default function App() {
       const savedUserId = localStorage.getItem('ta_session_user_id') || sessionStorage.getItem('ta_session_user_id') || uidParam;
       if (savedUserId) {
         try {
-          const res = await fetch(`/api/auth/me?userId=${encodeURIComponent(savedUserId)}`);
-          const data = await res.json();
-          if (res.ok && data.success && data.user) {
+          // Run auth check and initial data fetches concurrently to avoid a serial waterfall
+          const [meResult] = await Promise.all([
+            fetchWithTimeout(`/api/auth/me?userId=${encodeURIComponent(savedUserId)}`)
+              .then(async (res) => ({ res, data: await res.json().catch(() => ({})) }))
+              .catch((e) => ({ error: e })),
+            fetchDataByUserId(savedUserId),
+          ]);
+          if ('error' in meResult) {
+            console.error('Session restore failed:', meResult.error);
+          } else if (meResult.res.ok && meResult.data?.success && meResult.data?.user) {
+            const resolvedUser: User = meResult.data.user;
             if (uidParam && !localStorage.getItem('ta_session_user_id')) {
-              sessionStorage.setItem('ta_session_user_id', data.user.id);
+              sessionStorage.setItem('ta_session_user_id', resolvedUser.id);
             }
             if (uidParam && typeof window !== 'undefined') {
               const cleanUrl = tabParam ? `/?tab=${encodeURIComponent(tabParam)}` : '/';
               window.history.replaceState({}, '', cleanUrl);
             }
-            setCurrentUser(data.user);
-            await fetchData(data.user);
+            setCurrentUser(resolvedUser);
+            lastSyncRef.current = Date.now();
           } else {
             localStorage.removeItem('ta_session_user_id');
             sessionStorage.removeItem('ta_session_user_id');
             localStorage.removeItem('ta_active_tab');
-            await fetchData(null);
           }
         } catch (e) {
           console.error('Session restore failed:', e);
-          await fetchData(null);
         } finally {
-          window.clearTimeout(slowTimer);
-          if (active) {
-            setSessionChecking(false);
-            setInitialLoading(false);
-            setLoadingSlow(false);
-          }
+          clearSplash();
         }
       } else {
         try {
           await fetchData(null);
         } finally {
-          window.clearTimeout(slowTimer);
-          if (active) {
-            setSessionChecking(false);
-            setInitialLoading(false);
-            setLoadingSlow(false);
-          }
+          clearSplash();
         }
       }
     };
     restoreSession();
-
-    return () => {
-      active = false;
-      window.clearTimeout(slowTimer);
-    };
   }, []);
 
   useEffect(() => {
@@ -423,33 +453,48 @@ export default function App() {
     });
   };
 
+  const fetchJsonSafe = async (url: string) => {
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    return res.json();
+  };
+
+  const fetchDataByUserId = async (userId: string, role?: string) => {
+    const includeUsers = role !== 'Candidate';
+    const [uRes, jRes, aRes, lRes, qRes, rRes, aiRes, nRes] = await Promise.allSettled([
+      includeUsers ? fetchJsonSafe('/api/users') : Promise.resolve(null),
+      fetchJsonSafe('/api/jobs'),
+      fetchJsonSafe('/api/applications'),
+      fetchJsonSafe('/api/learning'),
+      fetchJsonSafe('/api/quizzes'),
+      fetchJsonSafe('/api/roles'),
+      fetchJsonSafe('/api/ai-settings'),
+      fetchJsonSafe(`/api/notifications?userId=${encodeURIComponent(userId)}`),
+    ]);
+
+    if (uRes.status === 'fulfilled' && Array.isArray(uRes.value)) setUsers(uRes.value);
+    if (jRes.status === 'fulfilled' && Array.isArray(jRes.value)) setJobs(jRes.value);
+    if (aRes.status === 'fulfilled' && Array.isArray(aRes.value)) {
+      setApplications(aRes.value);
+      syncSelectedAppFromList(aRes.value);
+    }
+    if (lRes.status === 'fulfilled' && Array.isArray(lRes.value)) setLearningModules(lRes.value);
+    if (qRes.status === 'fulfilled' && Array.isArray(qRes.value)) setQuizzes(qRes.value);
+    if (rRes.status === 'fulfilled' && Array.isArray(rRes.value)) setRoles(rRes.value);
+    if (aiRes.status === 'fulfilled' && aiRes.value && typeof aiRes.value === 'object') setAiConfig(aiRes.value);
+    if (nRes.status === 'fulfilled' && Array.isArray(nRes.value)) setNotifications(nRes.value);
+    lastSyncRef.current = Date.now();
+  };
+
   const fetchData = async (userOverride?: User | null) => {
     try {
       const targetUser = userOverride !== undefined ? userOverride : currentUser;
       if (!targetUser) {
-        const jRes = await fetch('/api/jobs').then(r => r.json());
+        const jRes = await fetchJsonSafe('/api/jobs');
         if (Array.isArray(jRes)) setJobs(jRes);
         return;
       }
-
-      const [uRes, jRes, aRes, lRes, qRes, rRes, aiRes] = await Promise.all([
-        fetch('/api/users').then(r => r.json()),
-        fetch('/api/jobs').then(r => r.json()),
-        fetch('/api/applications').then(r => r.json()),
-        fetch('/api/learning').then(r => r.json()),
-        fetch('/api/quizzes').then(r => r.json()),
-        fetch('/api/roles').then(r => r.json()),
-        fetch('/api/ai-settings').then(r => r.json()),
-      ]);
-      setUsers(uRes);
-      setJobs(jRes);
-      setApplications(aRes);
-      syncSelectedAppFromList(aRes);
-      setLearningModules(lRes);
-      setQuizzes(qRes);
-      setRoles(rRes);
-      setAiConfig(aiRes);
-      await fetchNotifications(targetUser);
+      await fetchDataByUserId(targetUser.id, targetUser.role);
     } catch (e) {
       console.error('Failed to fetch data:', e);
     }
@@ -457,39 +502,51 @@ export default function App() {
 
   // Live auto-sync so approvals, overrides, interviews, and offers update directly without manual page refresh
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || sessionChecking || initialLoading) return;
     let isDisposed = false;
     let inFlight = false;
+    const includeUsers = currentUser.role !== 'Candidate';
 
-    const syncLive = async () => {
+    const syncLive = async (force = false) => {
       if (inFlight || isDisposed || document.visibilityState !== 'visible') return;
+      if (!force && Date.now() - lastSyncRef.current < 8000) return;
       inFlight = true;
       try {
-        const [aRes, jRes, qRes, lRes, uRes] = await Promise.all([
-          fetch('/api/applications').then(r => r.json()),
-          fetch('/api/jobs').then(r => r.json()),
-          fetch('/api/quizzes').then(r => r.json()),
-          fetch('/api/learning').then(r => r.json()),
-          fetch('/api/users').then(r => r.json()),
+        const [aRes, jRes, qRes, lRes, uRes, nRes] = await Promise.allSettled([
+          fetchJsonSafe('/api/applications'),
+          fetchJsonSafe('/api/jobs'),
+          fetchJsonSafe('/api/quizzes'),
+          fetchJsonSafe('/api/learning'),
+          includeUsers ? fetchJsonSafe('/api/users') : Promise.resolve(null),
+          fetchJsonSafe(`/api/notifications?userId=${encodeURIComponent(currentUser.id)}`),
         ]);
         if (isDisposed) return;
-        if (Array.isArray(aRes)) {
-          setApplications(prev => (JSON.stringify(prev) === JSON.stringify(aRes) ? prev : aRes));
-          syncSelectedAppFromList(aRes);
+        lastSyncRef.current = Date.now();
+        if (aRes.status === 'fulfilled' && Array.isArray(aRes.value)) {
+          const freshApps = aRes.value;
+          setApplications(prev => (JSON.stringify(prev) === JSON.stringify(freshApps) ? prev : freshApps));
+          syncSelectedAppFromList(freshApps);
         }
-        if (Array.isArray(jRes)) {
-          setJobs(prev => (JSON.stringify(prev) === JSON.stringify(jRes) ? prev : jRes));
+        if (jRes.status === 'fulfilled' && Array.isArray(jRes.value)) {
+          const freshJobs = jRes.value;
+          setJobs(prev => (JSON.stringify(prev) === JSON.stringify(freshJobs) ? prev : freshJobs));
         }
-        if (Array.isArray(qRes)) {
-          setQuizzes(prev => (JSON.stringify(prev) === JSON.stringify(qRes) ? prev : qRes));
+        if (qRes.status === 'fulfilled' && Array.isArray(qRes.value)) {
+          const freshQuizzes = qRes.value;
+          setQuizzes(prev => (JSON.stringify(prev) === JSON.stringify(freshQuizzes) ? prev : freshQuizzes));
         }
-        if (Array.isArray(lRes)) {
-          setLearningModules(prev => (JSON.stringify(prev) === JSON.stringify(lRes) ? prev : lRes));
+        if (lRes.status === 'fulfilled' && Array.isArray(lRes.value)) {
+          const freshLearning = lRes.value;
+          setLearningModules(prev => (JSON.stringify(prev) === JSON.stringify(freshLearning) ? prev : freshLearning));
         }
-        if (Array.isArray(uRes)) {
-          setUsers(prev => (JSON.stringify(prev) === JSON.stringify(uRes) ? prev : uRes));
+        if (uRes.status === 'fulfilled' && Array.isArray(uRes.value)) {
+          const freshUsers = uRes.value;
+          setUsers(prev => (JSON.stringify(prev) === JSON.stringify(freshUsers) ? prev : freshUsers));
         }
-        await fetchNotifications(currentUser);
+        if (nRes.status === 'fulfilled' && Array.isArray(nRes.value)) {
+          const freshNotifs = nRes.value;
+          setNotifications(prev => (JSON.stringify(prev) === JSON.stringify(freshNotifs) ? prev : freshNotifs));
+        }
       } catch {
         // Ignore transient background poll errors
       } finally {
@@ -497,10 +554,10 @@ export default function App() {
       }
     };
 
-    const intervalId = window.setInterval(syncLive, 10000);
+    const intervalId = window.setInterval(() => syncLive(false), 12000);
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
-        syncLive();
+        syncLive(false);
       }
     };
     window.addEventListener('focus', onFocusOrVisible);
@@ -512,7 +569,7 @@ export default function App() {
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, [currentUser?.id, currentUser?.role]);
+  }, [currentUser?.id, currentUser?.role, sessionChecking, initialLoading]);
 
   const openNotificationsModal = () => {
     setNotifVisibleCount(4);
