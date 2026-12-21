@@ -227,6 +227,7 @@ public class ApplicationEntity
     public string Status { get; set; } = "AiEvaluated";
     public string ResumeText { get; set; } = string.Empty;
     public string? CvFileName { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? CvFileBase64 { get; set; }
     public double AiScore { get; set; }
     public string AiFeedback { get; set; } = string.Empty;

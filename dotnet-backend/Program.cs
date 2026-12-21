@@ -994,10 +994,49 @@ app.MapDelete("/api/notifications", async (string? userId, string? id, AppDbCont
 // ==================== APPLICATIONS & WORKFLOW ====================
 app.MapGet("/api/applications", async (string? candidateId, string? jobId, AppDbContext db) =>
 {
-    var query = db.Applications.AsQueryable();
+    var query = db.Applications.AsNoTracking();
     if (!string.IsNullOrWhiteSpace(candidateId)) query = query.Where(a => a.CandidateId == candidateId);
     if (!string.IsNullOrWhiteSpace(jobId)) query = query.Where(a => a.JobId == jobId);
-    return Results.Ok(await query.ToListAsync());
+
+    // Project only metadata & workflow fields so SQL Server never loads multi-MB VideoDataBase64 / CvFileBase64 blobs on list or poll calls
+    var list = await query
+        .Select(a => new ApplicationEntity
+        {
+            Id = a.Id,
+            JobId = a.JobId,
+            CandidateId = a.CandidateId,
+            CandidateName = a.CandidateName,
+            CandidateEmail = a.CandidateEmail,
+            CurrentStep = a.CurrentStep,
+            Status = a.Status,
+            ResumeText = a.ResumeText,
+            CvFileName = a.CvFileName,
+            AiScore = a.AiScore,
+            AiFeedback = a.AiFeedback,
+            AiBreakdown = a.AiBreakdown,
+            QuizScore = a.QuizScore,
+            VideoUrl = a.VideoUrl,
+            VideoDurationSec = a.VideoDurationSec,
+            VideoFileName = a.VideoFileName,
+            VideoMimeType = a.VideoMimeType,
+            VideoSubmissionMode = a.VideoSubmissionMode,
+            VideoReview = a.VideoReview,
+            TaInterview = a.TaInterview,
+            HiringInterview = a.HiringInterview,
+            FinalApproval = a.FinalApproval,
+            ForwardToHr = a.ForwardToHr,
+            LmsEnrolled = a.LmsEnrolled,
+            OfferIssued = a.OfferIssued,
+            OfferAccepted = a.OfferAccepted,
+            OfferLetter = a.OfferLetter,
+            OfferNegotiation = a.OfferNegotiation,
+            InternalNotes = a.InternalNotes,
+            History = a.History,
+            CreatedAt = a.CreatedAt
+        })
+        .ToListAsync();
+
+    return Results.Ok(list);
 });
 
 app.MapPost("/api/applications/apply", async (
@@ -1103,7 +1142,11 @@ app.MapPost("/api/applications/apply", async (
 
 app.MapGet("/api/applications/{id}/cv", async (string id, AppDbContext db) =>
 {
-    var appItem = await db.Applications.FindAsync(id);
+    var appItem = await db.Applications
+        .AsNoTracking()
+        .Where(a => a.Id == id)
+        .Select(a => new { a.CvFileBase64, a.CvFileName, a.ResumeText, a.CandidateName })
+        .FirstOrDefaultAsync();
     if (appItem == null) return Results.NotFound(new { error = "Application not found" });
 
     if (!string.IsNullOrWhiteSpace(appItem.CvFileBase64) && !string.IsNullOrWhiteSpace(appItem.CvFileName))
@@ -1125,7 +1168,11 @@ app.MapGet("/api/applications/{id}/cv", async (string id, AppDbContext db) =>
 
 app.MapGet("/api/applications/{id}/video", async (string id, AppDbContext db) =>
 {
-    var appItem = await db.Applications.FindAsync(id);
+    var appItem = await db.Applications
+        .AsNoTracking()
+        .Where(a => a.Id == id)
+        .Select(a => new { a.VideoDataBase64, a.VideoMimeType })
+        .FirstOrDefaultAsync();
     if (appItem == null || string.IsNullOrWhiteSpace(appItem.VideoDataBase64))
     {
         return Results.NotFound(new { error = "Recorded or uploaded video not found" });

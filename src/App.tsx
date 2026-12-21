@@ -196,7 +196,7 @@ export default function App() {
     let active = true;
     const slowTimer = window.setTimeout(() => {
       if (active) setLoadingSlow(true);
-    }, 2500);
+    }, 5000);
 
     const restoreSession = async () => {
       const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -425,6 +425,13 @@ export default function App() {
 
   const fetchData = async (userOverride?: User | null) => {
     try {
+      const targetUser = userOverride !== undefined ? userOverride : currentUser;
+      if (!targetUser) {
+        const jRes = await fetch('/api/jobs').then(r => r.json());
+        if (Array.isArray(jRes)) setJobs(jRes);
+        return;
+      }
+
       const [uRes, jRes, aRes, lRes, qRes, rRes, aiRes] = await Promise.all([
         fetch('/api/users').then(r => r.json()),
         fetch('/api/jobs').then(r => r.json()),
@@ -442,10 +449,7 @@ export default function App() {
       setQuizzes(qRes);
       setRoles(rRes);
       setAiConfig(aiRes);
-      const targetUser = userOverride !== undefined ? userOverride : currentUser;
-      if (targetUser) {
-        await fetchNotifications(targetUser);
-      }
+      await fetchNotifications(targetUser);
     } catch (e) {
       console.error('Failed to fetch data:', e);
     }
@@ -458,7 +462,7 @@ export default function App() {
     let inFlight = false;
 
     const syncLive = async () => {
-      if (inFlight || isDisposed) return;
+      if (inFlight || isDisposed || document.visibilityState !== 'visible') return;
       inFlight = true;
       try {
         const [aRes, jRes, qRes, lRes, uRes] = await Promise.all([
@@ -493,7 +497,7 @@ export default function App() {
       }
     };
 
-    const intervalId = window.setInterval(syncLive, 2500);
+    const intervalId = window.setInterval(syncLive, 10000);
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
         syncLive();
