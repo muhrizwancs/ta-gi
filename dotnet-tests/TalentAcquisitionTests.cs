@@ -224,4 +224,31 @@ public class TalentAcquisitionTests
         Assert.DoesNotContain("2", hiringRecipients);
         Assert.DoesNotContain("6", hiringRecipients);
     }
+
+    [Fact]
+    public void AiGateway_MasksKeysAndCalculatesCostAndValidatesUrls()
+    {
+        Assert.Equal("••••1234", AiGatewayService.MaskApiKey("sk-test-key-1234"));
+        Assert.Equal("••••", AiGatewayService.MaskApiKey("abc"));
+        Assert.Equal(string.Empty, AiGatewayService.MaskApiKey(""));
+
+        var cost = AiGatewayService.CalculateCostUsd(1000, 500, 2.0, 4.0);
+        Assert.Equal(0.004, cost);
+
+        Assert.True(AiGatewayService.ValidateEndpointUrl("https://api.openai.com/v1/chat/completions", out _));
+        Assert.False(AiGatewayService.ValidateEndpointUrl("http://127.0.0.1:8080/v1/chat/completions", out _));
+        Assert.False(AiGatewayService.ValidateEndpointUrl("http://169.254.169.254/latest/meta-data/", out _));
+        Assert.False(AiGatewayService.ValidateEndpointUrl("ftp://example.com/model", out _));
+    }
+
+    [Fact]
+    public void AiGateway_BuildsThreeDistinctFeatureConfigs()
+    {
+        var defaults = AiGatewayService.BuildDefaultFeatureConfigs(null);
+        Assert.Equal(3, defaults.Count);
+        Assert.Contains(defaults, f => f.FeatureKey == AiGatewayService.FeatureChatbot);
+        Assert.Contains(defaults, f => f.FeatureKey == AiGatewayService.FeatureAtsScoring);
+        Assert.Contains(defaults, f => f.FeatureKey == AiGatewayService.FeatureJobMatching);
+        Assert.DoesNotContain(defaults, f => f.FeatureKey == "interview_assist");
+    }
 }

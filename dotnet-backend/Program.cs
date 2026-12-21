@@ -43,6 +43,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<CvTextExtractorService>();
 builder.Services.AddSingleton<AtsEvaluatorService>();
+builder.Services.AddSingleton<AiGatewayService>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -153,7 +154,8 @@ static IQueryable<UserDto> SelectUserDto(IQueryable<UserEntity> query) =>
         CvFileName = u.CvFileName,
         CvText = u.CvText,
         CvUpdatedAt = u.CvUpdatedAt,
-        HasCv = (u.CvFileName != null && u.CvFileName != "") || (u.CvText != null && u.CvText != "")
+        HasCv = (u.CvFileName != null && u.CvFileName != "") || (u.CvText != null && u.CvText != ""),
+        AssignedPermissions = u.AssignedPermissions
     });
 
 static IQueryable<ApplicationEntity> SelectAppMetadata(IQueryable<ApplicationEntity> query) =>
@@ -328,9 +330,283 @@ app.MapPost("/api/ai-settings", async (AiConfigEntity incoming, AppDbContext db)
     return Results.Ok(new { success = true, aiConfig = cfg });
 });
 
-app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClientFactory httpClientFactory, AtsEvaluatorService ats) =>
+app.MapGet("/api/ai-models", async (HttpRequest httpReq, AppDbContext db) =>
 {
-    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiModels, db))
+    {
+        return Results.Json(new { error = "You do not have permission to access AI Models." }, statusCode: 403);
+    }
+
+    var legacy = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync();
+    var sharedKeyAvailable = !string.IsNullOrWhiteSpace(legacy?.ApiKey);
+    var features = await db.AiFeatureConfigs.AsNoTracking().ToListAsync();
+    if (features.Count == 0)
+    {
+        var defaults = AiGatewayService.BuildDefaultFeatureConfigs(legacy);
+        db.AiFeatureConfigs.AddRange(defaults);
+        await db.SaveChangesAsync();
+        features = defaults;
+    }
+
+    var orderedKeys = new[]
+    {
+        AiGatewayService.FeatureChatbot,
+        AiGatewayService.FeatureAtsScoring,
+        AiGatewayService.FeatureJobMatching
+    };
+    var ordered = features
+        .Where(f => f.FeatureKey != "interview_assist")
+        .OrderBy(f => {
+            var idx = Array.IndexOf(orderedKeys, f.FeatureKey);
+            return idx >= 0 ? idx : 99;
+        })
+        .Select(f => AiGatewayService.ToDto(f, sharedKeyAvailable))
+        .ToList();
+
+    return Results.Ok(new
+    {
+        sharedKeyAvailable,
+        sharedProvider = legacy?.Provider ?? "Gemini",
+        sharedMaskedKey = AiGatewayService.MaskApiKey(legacy?.ApiKey),
+        features = ordered
+    });
+});
+
+app.MapPut("/api/ai-models/{featureKey}", async (string featureKey, SaveAiFeatureConfigRequest req, HttpRequest httpReq, AppDbContext db) =>
+{
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiModels, db))
+    {
+        return Results.Json(new { error = "You do not have permission to modify AI Models." }, statusCode: 403);
+    }
+
+    var existing = await db.AiFeatureConfigs.FirstOrDefaultAsync(f => f.FeatureKey == featureKey);
+    if (existing == null) return Results.NotFound(new { error = "AI feature configuration not found." });
+
+    var provider = string.IsNullOrWhiteSpace(req.Provider) ? "Gemini" : req.Provider.Trim();
+    var normalizedUrl = AiGatewayService.NormalizeChatEndpoint(provider, req.ApiUrl);
+    if (!string.Equals(provider, "Local", StringComparison.OrdinalIgnoreCase))
+    {
+        if (!AiGatewayService.ValidateEndpointUrl(normalizedUrl, out var urlError))
+        {
+            return Results.BadRequest(new { error = urlError });
+        }
+    }
+
+    existing.Enabled = req.Enabled;
+    existing.Provider = provider;
+    existing.CustomProviderName = (req.CustomProviderName ?? string.Empty).Trim();
+    existing.Model = string.IsNullOrWhiteSpace(req.Model) ? "gemini-2.5-flash" : req.Model.Trim();
+    existing.ApiUrl = normalizedUrl;
+    existing.UseSharedKey = req.UseSharedKey;
+    existing.FallbackToLocal = req.FallbackToLocal;
+    existing.InputCostPerMillion = Math.Max(0, req.InputCostPerMillion);
+    existing.OutputCostPerMillion = Math.Max(0, req.OutputCostPerMillion);
+    existing.UpdatedAt = DateTime.UtcNow.ToString("O");
+    existing.UpdatedBy = caller?.Name ?? "SuperAdmin";
+
+    if (req.ClearApiKey)
+    {
+        existing.ApiKey = string.Empty;
+    }
+    else if (!string.IsNullOrWhiteSpace(req.ApiKey))
+    {
+        existing.ApiKey = req.ApiKey.Trim();
+        existing.UseSharedKey = false;
+    }
+
+    await db.SaveChangesAsync();
+    var legacy = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync();
+    return Results.Ok(new
+    {
+        success = true,
+        feature = AiGatewayService.ToDto(existing, !string.IsNullOrWhiteSpace(legacy?.ApiKey))
+    });
+});
+
+app.MapPost("/api/ai-models/{featureKey}/test", async (string featureKey, HttpRequest httpReq, AppDbContext db, AiGatewayService aiGateway) =>
+{
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiModels, db))
+    {
+        return Results.Json(new { error = "You do not have permission to test AI Models." }, statusCode: 403);
+    }
+
+    var cfg = await aiGateway.GetEffectiveConfigAsync(db, featureKey);
+    var res = await aiGateway.CallAsync(
+        cfg,
+        "You are verifying connectivity for Faysal Bank Talent Acquisition Platform. Reply with one short sentence confirming the model is active.",
+        "Ping connectivity check.",
+        temperature: 0,
+        maxTokens: 40,
+        timeoutSeconds: 15
+    );
+
+    var effectiveCompletion = res.UsedExternalApi && !res.IsFallback ? res.CompletionTokens : 12;
+    var effectiveTotal = res.UsedExternalApi && !res.IsFallback && res.TotalTokens > 0
+        ? res.TotalTokens
+        : res.PromptTokens + effectiveCompletion;
+
+    await aiGateway.LogUsageAsync(
+        db,
+        cfg,
+        res,
+        caller,
+        $"Model connection test ({cfg.FeatureName})",
+        overrideCompletionTokens: res.UsedExternalApi && !res.IsFallback ? null : effectiveCompletion
+    );
+
+    return Results.Ok(new
+    {
+        success = res.Status == "Success" || res.Status == "Local",
+        status = res.Status,
+        isFallback = res.IsFallback,
+        provider = res.ProviderLabel,
+        model = res.ModelUsed,
+        promptTokens = res.PromptTokens,
+        completionTokens = effectiveCompletion,
+        totalTokens = effectiveTotal,
+        latencyMs = res.LatencyMs,
+        reply = res.Content ?? (res.Status == "Local" ? "Local keyword matcher is active and ready (0 external tokens)." : null),
+        error = res.ErrorMessage
+    });
+});
+
+app.MapGet("/api/ai-logs", async (
+    string? feature,
+    string? provider,
+    string? status,
+    string? search,
+    int? days,
+    int? limit,
+    HttpRequest httpReq,
+    AppDbContext db) =>
+{
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiLogs, db))
+    {
+        return Results.Json(new { error = "You do not have permission to view Model Logs." }, statusCode: 403);
+    }
+
+    var allLogs = await db.AiUsageLogs.AsNoTracking().ToListAsync();
+    var filtered = allLogs.AsEnumerable();
+
+    if (days.HasValue && days.Value > 0)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-days.Value);
+        filtered = filtered.Where(l => DateTime.TryParse(l.CreatedAt, out var dt) && dt.ToUniversalTime() >= cutoff);
+    }
+    if (!string.IsNullOrWhiteSpace(feature) && feature != "All")
+    {
+        filtered = filtered.Where(l => string.Equals(l.FeatureKey, feature, StringComparison.OrdinalIgnoreCase));
+    }
+    if (!string.IsNullOrWhiteSpace(provider) && provider != "All")
+    {
+        filtered = filtered.Where(l => string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase));
+    }
+    if (!string.IsNullOrWhiteSpace(status) && status != "All")
+    {
+        filtered = filtered.Where(l => string.Equals(l.Status, status, StringComparison.OrdinalIgnoreCase));
+    }
+    if (!string.IsNullOrWhiteSpace(search))
+    {
+        var q = search.Trim().ToLowerInvariant();
+        filtered = filtered.Where(l =>
+            (l.FeatureName ?? string.Empty).ToLowerInvariant().Contains(q) ||
+            (l.Model ?? string.Empty).ToLowerInvariant().Contains(q) ||
+            (l.Provider ?? string.Empty).ToLowerInvariant().Contains(q) ||
+            (l.UserName ?? string.Empty).ToLowerInvariant().Contains(q) ||
+            (l.Summary ?? string.Empty).ToLowerInvariant().Contains(q) ||
+            (l.ErrorMessage ?? string.Empty).ToLowerInvariant().Contains(q));
+    }
+
+    var sortedAll = filtered
+        .OrderByDescending(l => DateTime.TryParse(l.CreatedAt, out var dt) ? dt : DateTime.MinValue)
+        .ToList();
+
+    var take = Math.Clamp(limit ?? 200, 1, 1000);
+    var totalRequests = sortedAll.Count;
+    var totalPromptTokens = sortedAll.Sum(l => (long)l.PromptTokens);
+    var totalCompletionTokens = sortedAll.Sum(l => (long)l.CompletionTokens);
+    var totalTokens = sortedAll.Sum(l => (long)l.TotalTokens);
+    var totalCost = Math.Round(sortedAll.Sum(l => l.EstimatedCostUsd), 6);
+    var successCount = sortedAll.Count(l => l.Status == "Success" || l.Status == "Local");
+    var fallbackCount = sortedAll.Count(l => l.Status == "Fallback");
+    var errorCount = sortedAll.Count(l => l.Status == "Error");
+    var avgLatency = totalRequests > 0 ? Math.Round(sortedAll.Average(l => l.LatencyMs), 1) : 0;
+
+    var byFeature = sortedAll
+        .GroupBy(l => new { l.FeatureKey, l.FeatureName })
+        .Select(g => new
+        {
+            featureKey = g.Key.FeatureKey,
+            featureName = g.Key.FeatureName,
+            requests = g.Count(),
+            totalTokens = g.Sum(x => (long)x.TotalTokens),
+            estimatedCostUsd = Math.Round(g.Sum(x => x.EstimatedCostUsd), 6)
+        })
+        .OrderByDescending(x => x.totalTokens)
+        .ToList();
+
+    var byModel = sortedAll
+        .GroupBy(l => new { l.Provider, l.Model })
+        .Select(g => new
+        {
+            provider = g.Key.Provider,
+            model = g.Key.Model,
+            requests = g.Count(),
+            totalTokens = g.Sum(x => (long)x.TotalTokens),
+            estimatedCostUsd = Math.Round(g.Sum(x => x.EstimatedCostUsd), 6)
+        })
+        .OrderByDescending(x => x.totalTokens)
+        .ToList();
+
+    var providers = allLogs
+        .Select(l => l.Provider)
+        .Where(p => !string.IsNullOrWhiteSpace(p))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(p => p)
+        .ToList();
+
+    return Results.Ok(new
+    {
+        summary = new
+        {
+            totalRequests,
+            totalPromptTokens,
+            totalCompletionTokens,
+            totalTokens,
+            estimatedCostUsd = totalCost,
+            successCount,
+            fallbackCount,
+            errorCount,
+            avgLatencyMs = avgLatency
+        },
+        byFeature,
+        byModel,
+        providers,
+        logs = sortedAll.Take(take).ToList()
+    });
+});
+
+app.MapDelete("/api/ai-logs", async (HttpRequest httpReq, AppDbContext db) =>
+{
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+    if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiLogs, db))
+    {
+        return Results.Json(new { error = "You do not have permission to clear Model Logs." }, statusCode: 403);
+    }
+
+    var all = await db.AiUsageLogs.ToListAsync();
+    db.AiUsageLogs.RemoveRange(all);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { success = true, deleted = all.Count });
+});
+
+app.MapPost("/api/ai-chat", async (AiChatRequest req, HttpRequest httpReq, AppDbContext db, AiGatewayService aiGateway, AtsEvaluatorService ats) =>
+{
+    var aiCfg = await aiGateway.GetEffectiveConfigAsync(db, AiGatewayService.FeatureChatbot);
     var user = !string.IsNullOrWhiteSpace(req.CandidateId)
         ? await db.Users.AsNoTracking()
             .Where(u => u.Id == req.CandidateId)
@@ -344,90 +620,69 @@ app.MapPost("/api/ai-chat", async (AiChatRequest req, AppDbContext db, IHttpClie
                 CvText = u.CvText
             })
             .FirstOrDefaultAsync()
-        : null;
+        : await AiGatewayService.ResolveCallerAsync(httpReq, db);
     var userApps = await SelectAppMetadata(db.Applications.AsNoTracking()
         .Where(a => a.CandidateId == (req.CandidateId ?? string.Empty)))
         .ToListAsync();
     var publishedJobs = await db.Jobs.AsNoTracking().Where(j => j.Status == "Published").ToListAsync();
     var quizzes = await db.Quizzes.AsNoTracking().ToListAsync();
     var learningModules = await db.LearningModules.AsNoTracking().ToListAsync();
-    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+    var providerLabel = aiCfg.ProviderLabel;
 
-    if (!string.IsNullOrWhiteSpace(aiCfg.ApiKey) && aiCfg.Provider != "Local")
+    var contextSummary = JsonSerializer.Serialize(new
     {
-        try
+        user = user == null ? null : new { user.Name, user.Role, user.Department, HasCv = !string.IsNullOrWhiteSpace(user.CvText) },
+        applications = userApps.Select(a => new
         {
-            var endpoint = aiCfg.Provider == "Gemini"
-                ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-                : (string.IsNullOrWhiteSpace(aiCfg.ApiUrl) ? "https://api.openai.com/v1/chat/completions" : aiCfg.ApiUrl);
+            a.Id,
+            a.JobId,
+            a.CurrentStep,
+            a.Status,
+            a.AiScore,
+            a.QuizScore,
+            a.LmsEnrolled,
+            TaInterview = a.TaInterview == null ? null : new { a.TaInterview.Status, a.TaInterview.Date, a.TaInterview.Time, a.TaInterview.Location },
+            HiringInterview = a.HiringInterview == null ? null : new { a.HiringInterview.Status, a.HiringInterview.Date, a.HiringInterview.Time, a.HiringInterview.Location },
+            Offer = a.OfferLetter == null ? null : new { a.OfferLetter.Salary, a.OfferLetter.StartDate, a.OfferLetter.Location }
+        }),
+        publishedJobs = publishedJobs.Select(j => new { j.Title, j.Department, j.WorkMode, j.Location, j.Type, j.SalaryRange, j.ClosingDate, j.MinAiScore, j.Skills }),
+        quizzesCount = quizzes.Count,
+        learningModulesCount = learningModules.Count
+    });
 
-            var contextSummary = JsonSerializer.Serialize(new
-            {
-                user = user == null ? null : new { user.Name, user.Role, user.Department, HasCv = !string.IsNullOrWhiteSpace(user.CvText) },
-                applications = userApps.Select(a => new
-                {
-                    a.Id,
-                    a.JobId,
-                    a.CurrentStep,
-                    a.Status,
-                    a.AiScore,
-                    a.QuizScore,
-                    a.LmsEnrolled,
-                    TaInterview = a.TaInterview == null ? null : new { a.TaInterview.Status, a.TaInterview.Date, a.TaInterview.Time, a.TaInterview.Location },
-                    HiringInterview = a.HiringInterview == null ? null : new { a.HiringInterview.Status, a.HiringInterview.Date, a.HiringInterview.Time, a.HiringInterview.Location },
-                    Offer = a.OfferLetter == null ? null : new { a.OfferLetter.Salary, a.OfferLetter.StartDate, a.OfferLetter.Location }
-                }),
-                publishedJobs = publishedJobs.Select(j => new { j.Title, j.Department, j.WorkMode, j.Location, j.Type, j.SalaryRange, j.ClosingDate, j.MinAiScore, j.Skills }),
-                quizzesCount = quizzes.Count,
-                learningModulesCount = learningModules.Count
-            });
+    var systemPrompt = "You are the Faysal Bank AI Talent Acquisition Assistant. Detect the user's language accurately: if the user asks in Roman Urdu (e.g., 'mera', 'kya', 'kaise', 'batao', 'naukri', 'tankhwa', 'mulaqat'), reply completely in natural, polite, clear Roman Urdu. Otherwise reply in English. Always use the live portal context accurately without inventing jobs or statuses. Live Context: " + contextSummary;
+    var userMsg = req.Message ?? string.Empty;
 
-            using var client = httpClientFactory.CreateClient();
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", aiCfg.ApiKey);
-            var payload = new
-            {
-                model = aiCfg.Model,
-                messages = new object[]
-                {
-                    new
-                    {
-                        role = "system",
-                        content = "You are the Faysal Bank AI Talent Acquisition Assistant. Detect the user's language accurately: if the user asks in Roman Urdu (e.g., 'mera', 'kya', 'kaise', 'batao', 'naukri', 'tankhwa', 'mulaqat'), reply completely in natural, polite, clear Roman Urdu. Otherwise reply in English. Always use the live portal context accurately without inventing jobs or statuses. Live Context: " + contextSummary
-                    },
-                    new { role = "user", content = req.Message ?? string.Empty }
-                },
-                temperature = 0.6,
-                max_tokens = 380
-            };
-
-            var response = await client.PostAsJsonAsync(endpoint, payload);
-            if (response.IsSuccessStatusCode)
-            {
-                var doc = await response.Content.ReadFromJsonAsync<JsonElement>();
-                if (doc.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
-                {
-                    var content = choices[0].GetProperty("message").GetProperty("content").GetString();
-                    if (!string.IsNullOrWhiteSpace(content))
-                    {
-                        return Results.Ok(new { reply = content });
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Fall back to deterministic live assistant reply
-        }
+    var callResult = await aiGateway.CallAsync(aiCfg, systemPrompt, userMsg, temperature: 0.6, maxTokens: 380);
+    if (!string.IsNullOrWhiteSpace(callResult.Content))
+    {
+        await aiGateway.LogUsageAsync(
+            db,
+            aiCfg,
+            callResult,
+            user,
+            $"Chat: {(userMsg.Length > 80 ? userMsg[..80] + "..." : userMsg)}"
+        );
+        return Results.Ok(new { reply = callResult.Content });
     }
 
     var reply = ats.BuildDynamicChatReply(
-        req.Message ?? string.Empty,
+        userMsg,
         user,
         userApps,
         publishedJobs,
         quizzes,
         learningModules,
         providerLabel
+    );
+
+    await aiGateway.LogUsageAsync(
+        db,
+        aiCfg,
+        callResult,
+        user,
+        $"Chat ({callResult.Status}): {(userMsg.Length > 70 ? userMsg[..70] + "..." : userMsg)}",
+        overrideCompletionTokens: AiGatewayService.EstimateTokens(reply)
     );
 
     return Results.Ok(new { reply });
@@ -635,13 +890,13 @@ app.MapPost("/api/profile/cv", async (UploadProfileCvRequest req, AppDbContext d
     return Results.Ok(user.ToSafeDto());
 });
 
-app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext db, AtsEvaluatorService ats) =>
+app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext db, AiGatewayService aiGateway, AtsEvaluatorService ats) =>
 {
     var cleanId = (userId ?? string.Empty).Trim();
     if (string.IsNullOrEmpty(cleanId)) return Results.BadRequest(new { error = "userId is required" });
     var user = await db.Users.AsNoTracking()
         .Where(u => u.Id == cleanId)
-        .Select(u => new { u.CvText })
+        .Select(u => new UserEntity { Id = u.Id, Name = u.Name, Role = u.Role, CvText = u.CvText })
         .FirstOrDefaultAsync();
     if (user == null) return Results.NotFound(new { error = "User not found" });
 
@@ -649,8 +904,8 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
     var cvText = user.CvText ?? string.Empty;
     var recommendations = new List<RecommendedRoleDto>();
 
-    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
-    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+    var matchCfg = await aiGateway.GetEffectiveConfigAsync(db, AiGatewayService.FeatureJobMatching);
+    var providerLabel = matchCfg.ProviderLabel;
 
     foreach (var job in jobs)
     {
@@ -668,6 +923,32 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
             MatchedSkills = eval.Breakdown.MatchedSkills,
             MissingSkills = eval.Breakdown.MissingSkills
         });
+    }
+
+    if (jobs.Count > 0 && !string.IsNullOrWhiteSpace(cvText))
+    {
+        var matchTokens = AiGatewayService.EstimateTokens(cvText);
+        await aiGateway.LogUsageAsync(
+            db,
+            matchCfg,
+            new AiCallResult(
+                UsedExternalApi: false,
+                IsFallback: false,
+                Status: string.Equals(matchCfg.Provider, "Local", StringComparison.OrdinalIgnoreCase) ? "Local" : "Fallback",
+                Content: null,
+                ProviderLabel: providerLabel,
+                ModelUsed: matchCfg.Model,
+                EndpointUsed: string.IsNullOrWhiteSpace(matchCfg.ApiUrl) ? "local" : matchCfg.ApiUrl,
+                PromptTokens: matchTokens,
+                CompletionTokens: 0,
+                TotalTokens: matchTokens,
+                EstimatedCostUsd: 0,
+                LatencyMs: 0,
+                ErrorMessage: null
+            ),
+            user,
+            $"Job matching ranked {jobs.Count} published roles"
+        );
     }
 
     return Results.Ok(recommendations.OrderByDescending(r => r.Score).ToList());
@@ -1127,8 +1408,10 @@ app.MapGet("/api/applications", async (string? candidateId, string? jobId, AppDb
 
 app.MapPost("/api/applications/apply", async (
     ApplyRequest req,
+    HttpRequest httpReq,
     AppDbContext db,
     CvTextExtractorService extractor,
+    AiGatewayService aiGateway,
     AtsEvaluatorService ats) =>
 {
     var job = await db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == (req.JobId ?? "")) ?? new JobEntity
@@ -1149,9 +1432,43 @@ app.MapPost("/api/applications/apply", async (
         return Results.BadRequest(new { error = "Please upload a PDF/DOC/DOCX CV file or enter resume details." });
     }
 
-    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
-    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+    var atsCfg = await aiGateway.GetEffectiveConfigAsync(db, AiGatewayService.FeatureAtsScoring);
+    var providerLabel = atsCfg.ProviderLabel;
     var evalResult = ats.EvaluateResumeAgainstJob(combinedResume, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+
+    var atsPrompt = $"Job Title: {job.Title}\nRequired Skills: {string.Join(", ", job.Skills ?? new())}\nRequirements: {job.Requirements}\nCandidate Resume:\n{(combinedResume.Length > 3500 ? combinedResume[..3500] : combinedResume)}";
+    var aiEvalCall = await aiGateway.CallAsync(
+        atsCfg,
+        "You are an ATS evaluator. Reply with a single concise JSON object only: {\"feedback\": \"1-2 sentence objective resume evaluation\"}.",
+        atsPrompt,
+        temperature: 0.2,
+        maxTokens: 160
+    );
+    if (!string.IsNullOrWhiteSpace(aiEvalCall.Content))
+    {
+        try
+        {
+            var rawJson = aiEvalCall.Content.Trim().Trim('`');
+            if (rawJson.StartsWith("json", StringComparison.OrdinalIgnoreCase)) rawJson = rawJson[4..].Trim();
+            using var jdoc = JsonDocument.Parse(rawJson);
+            if (jdoc.RootElement.TryGetProperty("feedback", out var fbProp) && !string.IsNullOrWhiteSpace(fbProp.GetString()))
+            {
+                evalResult = evalResult with { Feedback = $"{fbProp.GetString()} ({providerLabel} / {atsCfg.Model})" };
+            }
+        }
+        catch
+        {
+            // Keep deterministic score & feedback if AI output wasn't strict JSON
+        }
+    }
+    await aiGateway.LogUsageAsync(
+        db,
+        atsCfg,
+        aiEvalCall,
+        caller ?? new UserEntity { Id = req.CandidateId ?? "", Name = req.CandidateName ?? "Candidate", Role = "Candidate" },
+        $"ATS apply scoring for {job.Title} (Score: {evalResult.Score}%)"
+    );
 
     var quizzes = await db.Quizzes.AsNoTracking().ToListAsync();
     var assignedQuiz = ats.FindQuizForJob(job, quizzes);
@@ -1341,7 +1658,7 @@ app.MapPost("/api/applications/{id}/override-score", async (string id, OverrideS
     return Results.Ok(appItem);
 });
 
-app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAtsRequest? req, AppDbContext db, AtsEvaluatorService ats) =>
+app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAtsRequest? req, HttpRequest httpReq, AppDbContext db, AiGatewayService aiGateway, AtsEvaluatorService ats) =>
 {
     var appItem = await SelectAppMetadata(db.Applications.AsNoTracking().Where(a => a.Id == id)).FirstOrDefaultAsync();
     if (appItem == null) return Results.NotFound(new { error = "Application not found" });
@@ -1354,9 +1671,40 @@ app.MapPost("/api/applications/{id}/recalculate-ats", async (string id, RecalcAt
         MinAiScore = 70
     };
 
-    var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
-    var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+    var atsCfg = await aiGateway.GetEffectiveConfigAsync(db, AiGatewayService.FeatureAtsScoring);
+    var providerLabel = atsCfg.ProviderLabel;
     var evalResult = ats.EvaluateResumeAgainstJob(appItem.ResumeText, job.Title, job.Requirements, job.Skills, job.MinAiScore, providerLabel);
+    var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
+
+    var atsCall = await aiGateway.CallAsync(
+        atsCfg,
+        "You are an ATS evaluator. Reply with a single concise JSON object only: {\"feedback\": \"1-2 sentence objective resume evaluation\"}.",
+        $"Job Title: {job.Title}\nRequired Skills: {string.Join(", ", job.Skills ?? new())}\nResume:\n{(appItem.ResumeText.Length > 3500 ? appItem.ResumeText[..3500] : appItem.ResumeText)}",
+        temperature: 0.2,
+        maxTokens: 160
+    );
+    if (!string.IsNullOrWhiteSpace(atsCall.Content))
+    {
+        try
+        {
+            var rawJson = atsCall.Content.Trim().Trim('`');
+            if (rawJson.StartsWith("json", StringComparison.OrdinalIgnoreCase)) rawJson = rawJson[4..].Trim();
+            using var jdoc = JsonDocument.Parse(rawJson);
+            if (jdoc.RootElement.TryGetProperty("feedback", out var fbProp) && !string.IsNullOrWhiteSpace(fbProp.GetString()))
+            {
+                evalResult = evalResult with { Feedback = $"{fbProp.GetString()} ({providerLabel} / {atsCfg.Model})" };
+            }
+        }
+        catch { }
+    }
+    await aiGateway.LogUsageAsync(
+        db,
+        atsCfg,
+        atsCall,
+        caller ?? new UserEntity { Id = "", Name = req?.ActorName ?? "System", Role = "Admin" },
+        $"ATS recalculate for {appItem.CandidateName} ({job.Title}, {evalResult.Score}%)"
+    );
+
     var assignedQuiz = ats.FindQuizForJob(job, await db.Quizzes.AsNoTracking().ToListAsync());
     var now = DateTime.UtcNow.ToString("O");
 

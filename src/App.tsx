@@ -2,7 +2,7 @@ import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { 
   Briefcase, Users, FileText, Award, Video, Calendar, CheckCircle2, 
   XCircle, Clock, ShieldCheck, ChevronRight, Play, Upload, Sparkles, 
-  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, ChevronDown, Search 
+  BookOpen, Home, LayoutDashboard, UserCheck, AlertCircle, Check, ArrowRight, Settings, Plus, Menu, X, LogOut, Bell, HelpCircle, Eye, EyeOff, Trash2, Lock, Unlock, MessageSquare, Send, Edit, ShieldAlert, Sliders, ChevronDown, Search, Cpu, Activity 
 } from 'lucide-react';
 import { User, Job, Application, LearningModule, RoleDefinition, NotificationItem, Quiz } from './types';
 import {
@@ -49,6 +49,8 @@ const JobManagementView = React.lazy(() =>
 const QuizManagementView = React.lazy(() =>
   import('./components/QuizManagementView').then((m) => ({ default: m.QuizManagementView }))
 );
+const AiModelsView = React.lazy(() => import('./components/AiModelsView'));
+const AiLogsView = React.lazy(() => import('./components/AiLogsView'));
 import { THEME_STORAGE_KEY, ThemeMode, applyThemeToDocument, getStoredThemeMode } from './utils/theme';
 
 
@@ -487,7 +489,18 @@ export default function App() {
       fetchJsonSafe(`/api/notifications?userId=${encodeURIComponent(userId)}`),
     ]);
 
-    if (uRes.status === 'fulfilled' && Array.isArray(uRes.value)) setUsers(uRes.value);
+    if (uRes.status === 'fulfilled' && Array.isArray(uRes.value)) {
+      setUsers(uRes.value);
+      setCurrentUser(prev => {
+        if (!prev) return prev;
+        const fresh = uRes.value.find((u: User) => u.id === prev.id);
+        if (!fresh) return prev;
+        return JSON.stringify(fresh.assignedPermissions || []) === JSON.stringify(prev.assignedPermissions || []) &&
+          fresh.role === prev.role
+          ? prev
+          : { ...prev, role: fresh.role, assignedPermissions: fresh.assignedPermissions || [] };
+      });
+    }
     if (jRes.status === 'fulfilled' && Array.isArray(jRes.value)) setJobs(jRes.value);
     if (aRes.status === 'fulfilled' && Array.isArray(aRes.value)) {
       setApplications(aRes.value);
@@ -1020,7 +1033,10 @@ export default function App() {
     try {
       const res = await fetch(`/api/applications/${appId}/recalculate-ats`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(currentUser ? { 'X-User-Id': currentUser.id } : {})
+        },
         body: JSON.stringify({ actorName: currentUser?.name || 'System' })
       });
       if (res.ok) {
@@ -1378,7 +1394,10 @@ export default function App() {
     try {
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(currentUser ? { 'X-User-Id': currentUser.id } : {})
+        },
         body: JSON.stringify({ message: userMsg, candidateId: currentUser?.id })
       });
       const data = await res.json();
@@ -1711,6 +1730,8 @@ export default function App() {
               { id: 'learning' as AppTab, label: 'Learning Portal (LMS)', icon: BookOpen },
               { id: 'roles' as AppTab, label: 'Role Management', icon: ShieldCheck },
               { id: 'admin' as AppTab, label: 'User Management', icon: Users },
+              { id: 'ai-models' as AppTab, label: 'AI Models', icon: Cpu },
+              { id: 'ai-logs' as AppTab, label: 'Model Logs', icon: Activity },
               { id: 'settings' as AppTab, label: 'AI API & Custom Servers', icon: Settings },
             ]
               .filter(item => visibleTabs.includes(item.id) && item.id !== 'profile')
@@ -3147,6 +3168,23 @@ export default function App() {
                 </form>
               </div>
             )}
+
+            {currentTab === 'ai-models' && currentUser && (
+              <AiModelsView
+                currentUser={currentUser}
+                onToast={showToast}
+                onNavigateToLogs={() => setActiveTab('ai-logs')}
+              />
+            )}
+
+            {currentTab === 'ai-logs' && currentUser && (
+              <AiLogsView
+                currentUser={currentUser}
+                onToast={showToast}
+                canManageModels={hasPermission(currentUser, roles, 'ai_models')}
+                onNavigateToModels={() => setActiveTab('ai-models')}
+              />
+            )}
           </div>
           </Suspense>
         </main>
@@ -3382,6 +3420,8 @@ export default function App() {
                   { id: 'manage_quizzes', label: 'Manage & Upload Quizzes' },
                   { id: 'manage_lms', label: 'Manage LMS Modules & Assign Roles' },
                   { id: 'ai_settings', label: 'Configure AI Settings & Keys' },
+                  { id: 'ai_models', label: 'AI Models Page (Per-Feature)' },
+                  { id: 'ai_logs', label: 'Model Logs Page (Token Usage)' },
                   { id: 'override_ats', label: 'Admin Override ATS Scores' }
                 ].map(perm => (
                   <label key={perm.id} className="flex items-center space-x-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">

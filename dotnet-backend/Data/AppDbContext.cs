@@ -19,6 +19,8 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<AiConfigEntity> AiConfigs => Set<AiConfigEntity>();
+    public DbSet<AiFeatureConfigEntity> AiFeatureConfigs => Set<AiFeatureConfigEntity>();
+    public DbSet<AiUsageLogEntity> AiUsageLogs => Set<AiUsageLogEntity>();
     public DbSet<RoleEntity> Roles => Set<RoleEntity>();
     public DbSet<UserEntity> Users => Set<UserEntity>();
     public DbSet<JobEntity> Jobs => Set<JobEntity>();
@@ -36,6 +38,7 @@ public class AppDbContext : DbContext
             .IsUnique();
 
         ConfigureJsonProperty<RoleEntity, List<string>>(modelBuilder, r => r.Permissions, new());
+        ConfigureJsonProperty<UserEntity, List<string>>(modelBuilder, u => u.AssignedPermissions, new());
         ConfigureJsonProperty<JobEntity, List<string>>(modelBuilder, j => j.Skills, new());
         ConfigureJsonProperty<QuizEntity, List<QuizQuestion>>(modelBuilder, q => q.Questions, new());
         ConfigureJsonProperty<LearningModuleEntity, List<string>>(modelBuilder, m => m.AssignedRoles, new());
