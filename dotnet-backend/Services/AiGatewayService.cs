@@ -133,6 +133,7 @@ public class AiGatewayService
     public static string GetDefaultEndpoint(string provider) => provider switch
     {
         "Gemini" => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "Groq" => "https://api.groq.com/openai/v1/chat/completions",
         "OpenAI" => "https://api.openai.com/v1/chat/completions",
         "Anthropic" => "https://api.anthropic.com/v1/messages",
         "Grok" => "https://api.x.ai/v1/chat/completions",
@@ -149,10 +150,11 @@ public class AiGatewayService
         if (string.IsNullOrWhiteSpace(rawUrl))
             return GetDefaultEndpoint(provider);
         var trimmed = rawUrl.Trim();
-        if (string.Equals(provider, "Gemini", StringComparison.OrdinalIgnoreCase) &&
-            trimmed.EndsWith("/openai/", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(provider, "Groq", StringComparison.OrdinalIgnoreCase) &&
+            (trimmed.EndsWith("/openai/v1", StringComparison.OrdinalIgnoreCase) ||
+             trimmed.EndsWith("/openai/v1/", StringComparison.OrdinalIgnoreCase)))
         {
-            return trimmed + "chat/completions";
+            return trimmed.TrimEnd('/') + "/chat/completions";
         }
         return trimmed;
     }
@@ -160,9 +162,11 @@ public class AiGatewayService
     public static double GetDefaultInputCost(string model)
     {
         var m = (model ?? string.Empty).ToLowerInvariant();
+        if (m.Contains("gemini-2.0-flash") || m.Contains("gemini-1.5-flash")) return 0;
         if (m.Contains("gemini-2.5-flash-lite")) return 0.10;
         if (m.Contains("gemini-2.5-flash")) return 0.30;
         if (m.Contains("gemini-2.5-pro")) return 1.25;
+        if (m.Contains("qwen") || m.Contains("llama")) return 0;
         if (m.Contains("gpt-4o-mini")) return 0.15;
         if (m.Contains("gpt-4o")) return 2.50;
         if (m.Contains("claude")) return 3.00;
@@ -173,9 +177,11 @@ public class AiGatewayService
     public static double GetDefaultOutputCost(string model)
     {
         var m = (model ?? string.Empty).ToLowerInvariant();
+        if (m.Contains("gemini-2.0-flash") || m.Contains("gemini-1.5-flash")) return 0;
         if (m.Contains("gemini-2.5-flash-lite")) return 0.40;
         if (m.Contains("gemini-2.5-flash")) return 2.50;
         if (m.Contains("gemini-2.5-pro")) return 10.00;
+        if (m.Contains("qwen") || m.Contains("llama")) return 0;
         if (m.Contains("gpt-4o-mini")) return 0.60;
         if (m.Contains("gpt-4o")) return 10.00;
         if (m.Contains("claude")) return 15.00;

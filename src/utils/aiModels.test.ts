@@ -12,6 +12,11 @@ import { AiUsageLog } from '../types';
 
 test('getProviderPreset returns exact default endpoints for major providers', () => {
   assert.equal(getProviderPreset('Gemini').defaultEndpoint, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+  assert.ok(getProviderPreset('Gemini').models.includes('gemini-2.0-flash'));
+  assert.ok(getProviderPreset('Gemini').models.includes('gemini-2.5-flash-lite'));
+  assert.ok(getProviderPreset('Gemini').models.includes('gemini-1.5-flash'));
+  assert.equal(getProviderPreset('Groq').defaultEndpoint, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.ok(getProviderPreset('Groq').models.includes('qwen/qwen3-32b'));
   assert.equal(getProviderPreset('Anthropic').defaultEndpoint, 'https://api.anthropic.com/v1/messages');
   assert.equal(getProviderPreset('Local').defaultEndpoint, '');
 });
@@ -19,6 +24,8 @@ test('getProviderPreset returns exact default endpoints for major providers', ()
 test('getDefaultCostsForModel matches known model families', () => {
   assert.deepEqual(getDefaultCostsForModel('gpt-4o-mini'), { input: 0.15, output: 0.6 });
   assert.deepEqual(getDefaultCostsForModel('gemini-2.5-flash'), { input: 0.3, output: 2.5 });
+  assert.deepEqual(getDefaultCostsForModel('gemini-2.0-flash'), { input: 0, output: 0 });
+  assert.deepEqual(getDefaultCostsForModel('qwen/qwen3-32b'), { input: 0, output: 0 });
   assert.deepEqual(getDefaultCostsForModel('local-keyword-matcher'), { input: 0, output: 0 });
 });
 

@@ -157,17 +157,28 @@ export default function AiModelsView({
   const handleProviderChange = (featureKey: string, nextProvider: string) => {
     const preset = getProviderPreset(nextProvider);
     const costs = getDefaultCostsForModel(preset.defaultModel);
+    const matchesSharedProvider =
+      Boolean(payload?.sharedKeyAvailable) &&
+      String(payload?.sharedProvider || '').toLowerCase() === nextProvider.toLowerCase();
     updateDraft(featureKey, {
       provider: nextProvider,
       model: preset.defaultModel,
       apiUrl: preset.defaultEndpoint,
       inputCostPerMillion: String(costs.input),
       outputCostPerMillion: String(costs.output),
-      useSharedKey: nextProvider !== 'Local' && drafts[featureKey]?.useSharedKey,
+      useSharedKey: nextProvider !== 'Local' && matchesSharedProvider,
     });
   };
 
-  const handleModelChange = (featureKey: string, nextModel: string) => {
+  const handleModelChange = (featureKey: string, nextModel: string, isFreeTier?: boolean) => {
+    if (isFreeTier) {
+      updateDraft(featureKey, {
+        model: nextModel,
+        inputCostPerMillion: '0',
+        outputCostPerMillion: '0',
+      });
+      return;
+    }
     const costs = getDefaultCostsForModel(nextModel);
     updateDraft(featureKey, {
       model: nextModel,
@@ -176,7 +187,12 @@ export default function AiModelsView({
             inputCostPerMillion: String(costs.input),
             outputCostPerMillion: String(costs.output),
           }
-        : {}),
+        : nextModel.toLowerCase().includes('gemini-2.0-flash') ||
+            nextModel.toLowerCase().includes('gemini-1.5-flash') ||
+            nextModel.toLowerCase().includes('qwen') ||
+            nextModel.toLowerCase().includes('llama')
+          ? { inputCostPerMillion: '0', outputCostPerMillion: '0' }
+          : {}),
     });
   };
 
@@ -437,6 +453,33 @@ export default function AiModelsView({
                     )}
                   </div>
                 </div>
+
+                {preset.modelOptions.length > 0 && draft.provider !== 'Local' && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Quick Select Model
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {preset.modelOptions.map((opt) => {
+                        const selected = draft.model === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleModelChange(feature.featureKey, opt.id, opt.freeTier)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                              selected
+                                ? 'bg-[#0b7d7c] text-white border-[#0b7d7c]'
+                                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {draft.provider === 'Custom' && (
                   <div>

@@ -251,4 +251,17 @@ public class TalentAcquisitionTests
         Assert.Contains(defaults, f => f.FeatureKey == AiGatewayService.FeatureJobMatching);
         Assert.DoesNotContain(defaults, f => f.FeatureKey == "interview_assist");
     }
+
+    [Fact]
+    public void GroqAndGeminiFreeModelsResolveExpectedEndpointsAndZeroDefaultCosts()
+    {
+        Assert.Equal("https://api.groq.com/openai/v1/chat/completions", AiGatewayService.GetDefaultEndpoint("Groq"));
+        Assert.Equal(
+            "https://api.groq.com/openai/v1/chat/completions",
+            AiGatewayService.NormalizeChatEndpoint("Groq", "https://api.groq.com/openai/v1"));
+        Assert.Equal(0, AiGatewayService.GetDefaultInputCost("qwen/qwen3-32b"));
+        Assert.Equal(0, AiGatewayService.GetDefaultOutputCost("qwen/qwen3-32b"));
+        Assert.Equal(0, AiGatewayService.GetDefaultInputCost("gemini-2.0-flash"));
+        Assert.Equal(0, AiGatewayService.GetDefaultOutputCost("gemini-1.5-flash"));
+    }
 }
