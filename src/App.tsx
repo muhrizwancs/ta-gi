@@ -82,6 +82,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [jobViewMode, setJobViewMode] = useState<'board' | 'tabular'>('board');
   const [jobSearch, setJobSearch] = useState('');
+  const [semanticJobScores, setSemanticJobScores] = useState<Record<string, { matchPercent: number; similarity: number }>>({});
+  const [semanticSearchQuery, setSemanticSearchQuery] = useState('');
 
   // Modal & Chat states
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
@@ -523,6 +525,38 @@ export default function App() {
       console.error('Failed to fetch data:', e);
     }
   };
+
+  useEffect(() => {
+    const q = jobSearch.trim();
+    if (!q) {
+      setSemanticJobScores({});
+      setSemanticSearchQuery('');
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/jobs/semantic-search?q=${encodeURIComponent(q)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled || !Array.isArray(data?.results)) return;
+        const map: Record<string, { matchPercent: number; similarity: number }> = {};
+        for (const hit of data.results) {
+          if (hit?.jobId) {
+            map[hit.jobId] = { matchPercent: Number(hit.matchPercent) || 0, similarity: Number(hit.similarity) || 0 };
+          }
+        }
+        setSemanticJobScores(map);
+        setSemanticSearchQuery(q);
+      } catch {
+        // Fallback to instant local filtering
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [jobSearch, jobs.length]);
 
   // Live auto-sync so approvals, overrides, interviews, and offers update directly without manual page refresh
   useEffect(() => {
@@ -1935,7 +1969,7 @@ export default function App() {
                             type="search"
                             value={jobSearch}
                             onChange={(e) => setJobSearch(e.target.value)}
-                            placeholder="Filter roles, skills, dept..."
+                            placeholder="Search by meaning, skills, dept..."
                             className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 w-full focus:outline-none focus:border-[#0b7d7c]"
                           />
                         </div>
@@ -1988,22 +2022,32 @@ export default function App() {
                   </div>
 
                   {(() => {
-                    const filteredBoardJobs = jobs.filter((job) => {
-                      if (!jobSearch.trim()) return true;
-                      const q = jobSearch.toLowerCase();
-                      const linkedQuiz = findQuizForJob(job, quizzes);
-                      return (
-                        job.title.toLowerCase().includes(q) ||
-                        job.department.toLowerCase().includes(q) ||
-                        job.description.toLowerCase().includes(q) ||
-                        job.type.toLowerCase().includes(q) ||
-                        job.requirements.toLowerCase().includes(q) ||
-                        inferWorkMode(job).toLowerCase().includes(q) ||
-                        (job.location && job.location.toLowerCase().includes(q)) ||
-                        (linkedQuiz && linkedQuiz.title.toLowerCase().includes(q)) ||
-                        (Array.isArray(job.skills) && job.skills.some((s) => s.toLowerCase().includes(q)))
-                      );
-                    });
+                    const trimmedSearch = jobSearch.trim();
+                    const hasSemanticResults = Boolean(trimmedSearch && semanticSearchQuery === trimmedSearch);
+                    const filteredBoardJobs = jobs
+                      .filter((job) => {
+                        if (!trimmedSearch) return true;
+                        if (hasSemanticResults) {
+                          return Boolean(semanticJobScores[job.id]);
+                        }
+                        const q = trimmedSearch.toLowerCase();
+                        const linkedQuiz = findQuizForJob(job, quizzes);
+                        return (
+                          job.title.toLowerCase().includes(q) ||
+                          job.department.toLowerCase().includes(q) ||
+                          job.description.toLowerCase().includes(q) ||
+                          job.type.toLowerCase().includes(q) ||
+                          job.requirements.toLowerCase().includes(q) ||
+                          inferWorkMode(job).toLowerCase().includes(q) ||
+                          (job.location && job.location.toLowerCase().includes(q)) ||
+                          (linkedQuiz && linkedQuiz.title.toLowerCase().includes(q)) ||
+                          (Array.isArray(job.skills) && job.skills.some((s) => s.toLowerCase().includes(q)))
+                        );
+                      })
+                      .sort((a, b) => {
+                        if (!hasSemanticResults) return 0;
+                        return (semanticJobScores[b.id]?.similarity ?? 0) - (semanticJobScores[a.id]?.similarity ?? 0);
+                      });
 
                     if (jobViewMode === 'tabular') {
                       return (
@@ -2123,6 +2167,11 @@ export default function App() {
                                     <span className="bg-[#0b7d7c]/10 dark:bg-teal-950/60 text-[#0b7d7c] dark:text-teal-300 border border-[#0b7d7c]/20 dark:border-teal-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold">
                                       {inferWorkMode(job)}
                                     </span>
+                                    {hasSemanticResults && semanticJobScores[job.id] && (
+                                      <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-xs px-2.5 py-0.5 rounded-md font-semibold tabular-nums">
+                                        Context Match {semanticJobScores[job.id].matchPercent}%
+                                      </span>
+                                    )}
                                   </div>
                                   <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">Min AI Score: {job.minAiScore}%</span>
                                 </div>

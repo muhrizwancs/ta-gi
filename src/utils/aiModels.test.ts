@@ -19,6 +19,8 @@ test('getProviderPreset returns exact default endpoints for major providers', ()
   assert.ok(getProviderPreset('Groq').models.includes('qwen/qwen3-32b'));
   assert.equal(getProviderPreset('Anthropic').defaultEndpoint, 'https://api.anthropic.com/v1/messages');
   assert.equal(getProviderPreset('Local').defaultEndpoint, '');
+  assert.equal(getProviderPreset('Local').defaultModel, 'local-semantic-embeddings');
+  assert.ok(getProviderPreset('Local').models.includes('local-semantic-embeddings'));
 });
 
 test('getDefaultCostsForModel matches known model families', () => {
@@ -26,6 +28,7 @@ test('getDefaultCostsForModel matches known model families', () => {
   assert.deepEqual(getDefaultCostsForModel('gemini-2.5-flash'), { input: 0.3, output: 2.5 });
   assert.deepEqual(getDefaultCostsForModel('gemini-2.0-flash'), { input: 0, output: 0 });
   assert.deepEqual(getDefaultCostsForModel('qwen/qwen3-32b'), { input: 0, output: 0 });
+  assert.deepEqual(getDefaultCostsForModel('local-semantic-embeddings'), { input: 0, output: 0 });
   assert.deepEqual(getDefaultCostsForModel('local-keyword-matcher'), { input: 0, output: 0 });
 });
 

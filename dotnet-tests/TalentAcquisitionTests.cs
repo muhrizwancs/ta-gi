@@ -264,4 +264,124 @@ public class TalentAcquisitionTests
         Assert.Equal(0, AiGatewayService.GetDefaultInputCost("gemini-2.0-flash"));
         Assert.Equal(0, AiGatewayService.GetDefaultOutputCost("gemini-1.5-flash"));
     }
+
+    [Fact]
+    public void LocalVectorSearch_MatchesBySemanticContextRatherThanLiteralKeywords()
+    {
+        using var vectorService = new LocalVectorSearchService();
+        Assert.True(vectorService.IsNeuralOnnxActive, $"Expected ONNX engine active, got: {vectorService.EngineName}");
+
+        var jobQuery = "Cloud Infrastructure & Cybersecurity Architect. Requirements: Container orchestration with Kubernetes, automated CI/CD delivery, and perimeter defense.";
+        var contextualResume = "Principal DevSecOps specialist who automated continuous integration pipelines, hardened production k8s clusters in containers, and implemented zero-trust network access.";
+        var unrelatedResume = "Pastry chef specializing in French croissants, artisan sourdough bread, wedding cake decorating, and bakery kitchen inventory.";
+
+        var contextualSim = vectorService.ComputeContextualSimilarity(jobQuery, contextualResume);
+        var unrelatedSim = vectorService.ComputeContextualSimilarity(jobQuery, unrelatedResume);
+
+        Assert.True(
+            contextualSim > unrelatedSim + 0.12,
+            $"Expected contextual sim ({contextualSim:F3}) >> unrelated sim ({unrelatedSim:F3})");
+
+        var chunks = vectorService.BuildResumeChunkVectors(contextualResume);
+        var k8sMatch = vectorService.EvaluateSkillMatch("Kubernetes", contextualResume.ToLowerInvariant(), chunks, 0.61);
+        var pastryMatch = vectorService.EvaluateSkillMatch("Kubernetes", unrelatedResume.ToLowerInvariant(), vectorService.BuildResumeChunkVectors(unrelatedResume), 0.61);
+
+        Assert.True(k8sMatch.IsMatched, $"Expected Kubernetes to match k8s containers contextually (sim={k8sMatch.Similarity:F3})");
+        Assert.False(pastryMatch.IsMatched, $"Expected Kubernetes NOT to match pastry CV (sim={pastryMatch.Similarity:F3})");
+        Assert.True(k8sMatch.Similarity > pastryMatch.Similarity + 0.10,
+            $"Expected k8s semantic sim ({k8sMatch.Similarity:F3}) > pastry sim ({pastryMatch.Similarity:F3})");
+    }
+
+    [Fact]
+    public void AtsEvaluator_PassesContextualResumeAndRejectsUnrelatedResume()
+    {
+        using var vectorService = new LocalVectorSearchService();
+        var ats = new AtsEvaluatorService(vectorService);
+
+        var synonymousCv = "Staff Software Architect with 8 years designing cloud microservices using ASP.NET server backends, Microsoft relational databases, modern TypeScript SPAs, and automated delivery pipelines.";
+        var unrelatedCv = "Commercial airline pilot with 10 years flying Boeing 777 international routes, cabin safety inspections, and flight dispatch.";
+
+        var synResult = ats.EvaluateResumeAgainstJob(
+            synonymousCv,
+            "Senior .NET & React Engineer",
+            "5+ years building distributed enterprise platforms with C#, .NET Core, React, and SQL Server.",
+            new[] { "C#", "ASP.NET Core", "SQL Server" },
+            65,
+            "Local");
+
+        var unrelatedResult = ats.EvaluateResumeAgainstJob(
+            unrelatedCv,
+            "Senior .NET & React Engineer",
+            "5+ years building distributed enterprise platforms with C#, .NET Core, React, and SQL Server.",
+            new[] { "C#", "ASP.NET Core", "SQL Server" },
+            65,
+            "Local");
+
+        Assert.True(synResult.Score > unrelatedResult.Score + 20,
+            $"Expected synonymous CV score ({synResult.Score}) >> unrelated CV score ({unrelatedResult.Score})");
+        Assert.True(synResult.Passed, $"Expected contextual CV to pass >=65 (actual {synResult.Score}: {synResult.Feedback})");
+        Assert.False(unrelatedResult.Passed);
+    }
+
+    [Fact]
+    public void DynamicChatReply_RoutesKeywordFreeQueriesBySemanticContext()
+    {
+        using var vectorService = new LocalVectorSearchService();
+        var ats = new AtsEvaluatorService(vectorService);
+
+        var jobs = new List<JobEntity>
+        {
+            new()
+            {
+                Id = "job-cloud",
+                Title = "Senior .NET & React Engineer",
+                Department = "Engineering",
+                WorkMode = "Remote",
+                Location = "Remote",
+                Type = "Full-time",
+                Description = "Cloud microservices, containers, ASP.NET Core, and TypeScript.",
+                Requirements = "Distributed architecture and container orchestration.",
+                Skills = new() { "C#", ".NET Core", "React" },
+                MinAiScore = 70,
+                Status = "Published"
+            },
+            new()
+            {
+                Id = "job-pm",
+                Title = "Product Manager - AI Platform",
+                Department = "Product",
+                WorkMode = "Onsite",
+                Location = "Karachi",
+                Type = "Full-time",
+                Description = "Lead agile roadmap for generative AI hiring workflows.",
+                Requirements = "Product strategy, agile delivery, AI/ML products.",
+                Skills = new() { "Product Management", "Agile" },
+                MinAiScore = 65,
+                Status = "Published"
+            }
+        };
+
+        var videoReply = ats.BuildDynamicChatReply(
+            "Where can I submit my recorded intro presentation?",
+            null,
+            new List<ApplicationEntity>(),
+            jobs,
+            new List<QuizEntity>(),
+            new List<LearningModuleEntity>(),
+            "Local");
+        Assert.Contains("Step 6", videoReply);
+
+        var jobSearchReply = ats.BuildDynamicChatReply(
+            "agile roadmap for generative AI products",
+            null,
+            new List<ApplicationEntity>(),
+            jobs,
+            new List<QuizEntity>(),
+            new List<LearningModuleEntity>(),
+            "Local");
+        var pmIndex = jobSearchReply.IndexOf("Product Manager - AI Platform", StringComparison.Ordinal);
+        var netIndex = jobSearchReply.IndexOf("Senior .NET & React Engineer", StringComparison.Ordinal);
+        Assert.True(pmIndex >= 0 && (netIndex < 0 || pmIndex < netIndex),
+            $"Expected Product Manager job ranked first for semantic AI PM query. Reply:\n{jobSearchReply}");
+    }
 }

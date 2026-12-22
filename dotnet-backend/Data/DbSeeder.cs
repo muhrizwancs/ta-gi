@@ -485,6 +485,10 @@ public static class DbSeeder
                     ErrorMessage nvarchar(max) NULL,
                     CreatedAt nvarchar(100) NOT NULL DEFAULT ''
                 );
+                UPDATE AiFeatureConfigs
+                SET Model = 'local-semantic-embeddings',
+                    Description = 'Ranks published jobs for candidates and powers semantic vector search.'
+                WHERE Provider = 'Local' AND Model = 'local-keyword-matcher';
             ");
         }
         else if (db.Database.IsSqlite())
@@ -532,6 +536,10 @@ public static class DbSeeder
                     ErrorMessage TEXT NULL,
                     CreatedAt TEXT NOT NULL DEFAULT ''
                 );
+                UPDATE AiFeatureConfigs
+                SET Model = 'local-semantic-embeddings',
+                    Description = 'Ranks published jobs for candidates and powers semantic vector search.'
+                WHERE Provider = 'Local' AND Model = 'local-keyword-matcher';
             ");
         }
     }

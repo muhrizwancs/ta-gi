@@ -42,6 +42,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<CvTextExtractorService>();
+builder.Services.AddSingleton<LocalVectorSearchService>();
 builder.Services.AddSingleton<AtsEvaluatorService>();
 builder.Services.AddSingleton<AiGatewayService>();
 builder.Services.AddCors(options =>
@@ -432,7 +433,7 @@ app.MapPut("/api/ai-models/{featureKey}", async (string featureKey, SaveAiFeatur
     });
 });
 
-app.MapPost("/api/ai-models/{featureKey}/test", async (string featureKey, HttpRequest httpReq, AppDbContext db, AiGatewayService aiGateway) =>
+app.MapPost("/api/ai-models/{featureKey}/test", async (string featureKey, HttpRequest httpReq, AppDbContext db, AiGatewayService aiGateway, LocalVectorSearchService vectorSearch) =>
 {
     var caller = await AiGatewayService.ResolveCallerAsync(httpReq, db);
     if (!await AiGatewayService.UserHasPermissionAsync(caller, AiGatewayService.PermAiModels, db))
@@ -475,7 +476,7 @@ app.MapPost("/api/ai-models/{featureKey}/test", async (string featureKey, HttpRe
         completionTokens = effectiveCompletion,
         totalTokens = effectiveTotal,
         latencyMs = res.LatencyMs,
-        reply = res.Content ?? (res.Status == "Local" ? "Local keyword matcher is active and ready (0 external tokens)." : null),
+        reply = res.Content ?? (res.Status == "Local" ? $"Local vector search ({vectorSearch.EngineName}) is active and ready (0 external tokens)." : null),
         error = res.ErrorMessage
     });
 });
@@ -972,7 +973,67 @@ app.MapGet("/api/profile/recommendations", async (string? userId, AppDbContext d
 // ==================== JOBS ====================
 app.MapGet("/api/jobs", async (AppDbContext db) => Results.Ok(await db.Jobs.AsNoTracking().ToListAsync()));
 
-app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db, AtsEvaluatorService ats) =>
+app.MapGet("/api/jobs/semantic-search", async (string? q, AppDbContext db, LocalVectorSearchService vectorSearch) =>
+{
+    var cleanQuery = (q ?? string.Empty).Trim();
+    var jobs = await db.Jobs.AsNoTracking().ToListAsync();
+    if (string.IsNullOrEmpty(cleanQuery))
+    {
+        return Results.Ok(new
+        {
+            query = string.Empty,
+            engine = vectorSearch.EngineName,
+            results = jobs.Select(j => new { jobId = j.Id, similarity = 1.0, matchPercent = 100, exactHit = true }).ToList()
+        });
+    }
+
+    var queryLower = cleanQuery.ToLowerInvariant();
+    var queryTerms = queryLower.Split(new[] { ' ', ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+        .Where(t => t.Length >= 2)
+        .ToList();
+
+    var scored = jobs.Select(job =>
+    {
+        var docText = $"{job.Title}. {job.Department}. {job.WorkMode} {job.Location}. {job.Type}. {job.Description}. {job.Requirements}. Skills: {string.Join(", ", job.Skills ?? new())}";
+        var docLower = docText.ToLowerInvariant();
+        var exactHit = docLower.Contains(queryLower, StringComparison.Ordinal)
+            || (queryTerms.Count > 0 && queryTerms.All(t => docLower.Contains(t, StringComparison.Ordinal)));
+
+        var chunkSim = vectorSearch.ComputeContextualSimilarity(cleanQuery, docText);
+        var directSim = vectorSearch.ComputeSimilarity(cleanQuery, docText);
+        var combinedSim = Math.Max(chunkSim, directSim);
+        if (exactHit)
+        {
+            combinedSim = Math.Max(combinedSim, 0.85);
+        }
+
+        // Calibrate bge-micro-v2 raw cosine (~0.45 unrelated .. ~0.78+ strong contextual match) into 0..100%
+        var normalizedPct = exactHit
+            ? Math.Clamp((int)Math.Round(75 + Math.Clamp((combinedSim - 0.50) / 0.40, 0.0, 1.0) * 25), 75, 100)
+            : Math.Clamp((int)Math.Round(Math.Clamp((combinedSim - 0.44) / 0.34, 0.0, 1.0) * 100), 0, 99);
+
+        return new
+        {
+            jobId = job.Id,
+            similarity = Math.Round(combinedSim, 4),
+            matchPercent = normalizedPct,
+            exactHit
+        };
+    })
+    .Where(r => r.exactHit || r.similarity >= 0.555)
+    .OrderByDescending(r => r.exactHit)
+    .ThenByDescending(r => r.similarity)
+    .ToList();
+
+    return Results.Ok(new
+    {
+        query = cleanQuery,
+        engine = vectorSearch.EngineName,
+        results = scored
+    });
+});
+
+app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db, AiGatewayService aiGateway, AtsEvaluatorService ats) =>
 {
     if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Description) || string.IsNullOrWhiteSpace(req.Requirements))
     {
@@ -1065,8 +1126,8 @@ app.MapPost("/api/jobs", async (CreateJobRequest req, AppDbContext db, AtsEvalua
 
     if (string.Equals(newJob.Status, "Published", StringComparison.OrdinalIgnoreCase))
     {
-        var aiCfg = await db.AiConfigs.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync() ?? new AiConfigEntity();
-        var providerLabel = aiCfg.Provider == "Custom" ? aiCfg.CustomProviderName : aiCfg.Provider;
+        var matchCfg = await aiGateway.GetEffectiveConfigAsync(db, AiGatewayService.FeatureJobMatching);
+        var providerLabel = matchCfg.ProviderLabel;
         var candidatesWithCv = await db.Users.AsNoTracking()
             .Where(u => !u.IsBlocked && u.Role == "Candidate" && u.CvText != null && u.CvText != "")
             .Select(u => new { u.Id, u.CvText })

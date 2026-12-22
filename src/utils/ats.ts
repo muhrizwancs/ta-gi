@@ -8,6 +8,33 @@ export interface AtsEvaluationResult {
   breakdown: AtsBreakdown;
 }
 
+const SEMANTIC_CONCEPT_CLUSTERS: string[][] = [
+  ['kubernetes', 'k8s', 'container orchestration', 'docker', 'containers', 'helm'],
+  ['ci/cd', 'continuous integration', 'continuous delivery', 'pipelines', 'devops', 'github actions', 'jenkins'],
+  ['cloud', 'aws', 'azure', 'gcp', 'cloud infrastructure', 'microservices', 'distributed'],
+  ['.net', '.net core', 'asp.net', 'asp.net core', 'c#', 'dotnet', 'entity framework'],
+  ['sql server', 'tsql', 'mssql', 'postgresql', 'postgres', 'relational database', 'sql'],
+  ['react', 'reactjs', 'typescript', 'javascript', 'frontend', 'spa', 'tailwind'],
+  ['cybersecurity', 'security', 'devsecops', 'zero-trust', 'zero trust', 'iam', 'soc2', 'compliance'],
+  ['product management', 'product manager', 'roadmap', 'agile', 'scrum', 'stakeholder'],
+  ['ai/ml', 'machine learning', 'artificial intelligence', 'embeddings', 'llm', 'nlp', 'deep learning'],
+  ['accounting', 'finance', 'audit', 'risk management', 'banking', 'fintech', 'reconciliation'],
+];
+
+function matchesConceptually(textLower: string, target: string): boolean {
+  const cleanTarget = target.trim().toLowerCase();
+  if (!cleanTarget) return false;
+  if (textLower.includes(cleanTarget)) return true;
+
+  for (const cluster of SEMANTIC_CONCEPT_CLUSTERS) {
+    const targetInCluster = cluster.some((term) => cleanTarget === term || cleanTarget.includes(term) || term.includes(cleanTarget));
+    if (targetInCluster && cluster.some((syn) => textLower.includes(syn))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function evaluateResumeAgainstJob(
   resumeText: string,
   job: { title: string; requirements: string; skills?: string[]; minAiScore: number },
@@ -39,7 +66,7 @@ export function evaluateResumeAgainstJob(
     };
   }
 
-  // Extract meaningful keywords from job title, requirements & skills
+  // Extract meaningful tokens + match exact OR contextual concept equivalents
   const skillsText = explicitSkills.join(' ');
   const rawTokens = `${job.title} ${job.requirements} ${skillsText}`
     .toLowerCase()
@@ -52,15 +79,15 @@ export function evaluateResumeAgainstJob(
     );
 
   const uniqueKeywords = Array.from(new Set(rawTokens));
-  const matchedKeywords = uniqueKeywords.filter((kw) => lower.includes(kw));
-  const missingKeywords = uniqueKeywords.filter((kw) => !lower.includes(kw));
+  const matchedKeywords = uniqueKeywords.filter((kw) => matchesConceptually(lower, kw));
+  const missingKeywords = uniqueKeywords.filter((kw) => !matchesConceptually(lower, kw));
   const matchRatio = uniqueKeywords.length > 0 ? matchedKeywords.length / uniqueKeywords.length : 0;
 
   const skillPool = explicitSkills.length > 0 ? explicitSkills : uniqueKeywords.slice(0, 6);
-  const matchedSkills = skillPool.filter((sk) => lower.includes(sk.toLowerCase()));
-  const missingSkills = skillPool.filter((sk) => !lower.includes(sk.toLowerCase()));
+  const matchedSkills = skillPool.filter((sk) => matchesConceptually(lower, sk));
+  const missingSkills = skillPool.filter((sk) => !matchesConceptually(lower, sk));
   const skillsPct = skillPool.length > 0 ? Math.round((matchedSkills.length / skillPool.length) * 100) : Math.round(matchRatio * 100);
-  const hasExp = /\b(\d+\+?\s*(years?|yrs?)|senior|lead|engineer|manager|built|developed|led)\b/i.test(cleanResume);
+  const hasExp = /\b(\d+\+?\s*(years?|yrs?)|senior|lead|engineer|architect|manager|built|developed|led)\b/i.test(cleanResume);
   const hasEdu = /\b(bachelor|master|phd|bs|ms|b\.s\.|m\.s\.|degree|university|computer science|engineering)\b/i.test(cleanResume);
   const experiencePct = hasExp ? Math.min(100, Math.max(55, Math.round(50 + matchRatio * 50))) : Math.round(matchRatio * 50);
   const educationPct = hasEdu ? 90 : 40;
@@ -76,7 +103,7 @@ export function evaluateResumeAgainstJob(
 
   const passed = score >= minScore;
   const feedback = passed
-    ? `Matched ${matchedSkills.length} of ${skillPool.length} required skills; job keyword coverage ${relevancePct}%. (${providerLabel})`
+    ? `Matched ${matchedSkills.length} of ${skillPool.length} required skills (semantic context ${relevancePct}%). (${providerLabel})`
     : `Matched ${matchedSkills.length} of ${skillPool.length} required skills; missing key requirements (${missingSkills.slice(0, 4).join(', ') || missingKeywords.slice(0, 4).join(', ')}). (${providerLabel})`;
 
   return {

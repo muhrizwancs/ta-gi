@@ -109,12 +109,14 @@ export const AI_PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     value: 'Local',
-    label: 'Local Matcher (Offline)',
+    label: 'Local Vector Embeddings (Offline)',
     defaultEndpoint: '',
-    defaultModel: 'local-keyword-matcher',
-    models: ['local-keyword-matcher'],
-    modelOptions: [],
-    note: 'No external API calls or paid tokens used.',
+    defaultModel: 'local-semantic-embeddings',
+    models: ['local-semantic-embeddings'],
+    modelOptions: [
+      { id: 'local-semantic-embeddings', label: 'bge-micro-v2 (384-d ONNX Vector Search)', freeTier: true },
+    ],
+    note: 'Runs offline 384-d ONNX vector embeddings (bge-micro-v2) locally for semantic context matching with 0 external tokens.',
   },
 ];
 

@@ -37,6 +37,22 @@ test('evaluateResumeAgainstJob rejects unrelated CV below threshold', () => {
   assert.ok(res.score < 70);
 });
 
+test('evaluateResumeAgainstJob matches synonymous engineering terms semantically', () => {
+  const res = evaluateResumeAgainstJob(
+    'Lead DevSecOps architect with 7 years automating k8s container orchestration and continuous integration pipelines using dotnet and tsql.',
+    {
+      title: 'Cloud Platform Architect',
+      requirements: 'Kubernetes, CI/CD, .NET Core, SQL Server',
+      skills: ['Kubernetes', 'CI/CD', '.NET Core', 'SQL Server'],
+      minAiScore: 70,
+    },
+    'Local'
+  );
+  assert.equal(res.passed, true);
+  assert.ok(res.breakdown.matchedSkills.includes('Kubernetes'));
+  assert.ok(res.breakdown.matchedSkills.includes('CI/CD'));
+});
+
 test('notifications filter, unread count, and mark-read clearing work per user', () => {
   const n1 = buildNotification('u1', 'Passed', 'You passed ATS', 'success');
   const n2 = buildNotification('u2', 'Rejected', 'You were rejected', 'rejected');

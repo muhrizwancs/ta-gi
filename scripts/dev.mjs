@@ -23,6 +23,19 @@ function resolveDotnetBinary() {
       return candidate;
     }
   }
+
+  if (process.platform === 'linux') {
+    console.log('[dev] .NET SDK not found — installing .NET 11.0.101 into /tmp/dotnet...');
+    const install = spawnSync(
+      'bash',
+      ['-lc', 'curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && bash /tmp/dotnet-install.sh --version 11.0.101 --install-dir /tmp/dotnet'],
+      { stdio: 'inherit' }
+    );
+    if (install.status === 0 && fs.existsSync('/tmp/dotnet/dotnet')) {
+      return '/tmp/dotnet/dotnet';
+    }
+  }
+
   throw new Error('Could not find .NET SDK CLI (`dotnet`). Please install .NET 11 SDK.');
 }
 
@@ -143,7 +156,8 @@ async function main() {
       }
     });
 
-    const ready = await waitForBackend(DOTNET_URL);
+    const timeoutMs = launch.mode === 'prebuilt' ? 45000 : 120000;
+    const ready = await waitForBackend(DOTNET_URL, timeoutMs);
     if (!ready) {
       console.error(`[dev] Timed out waiting for .NET backend at ${DOTNET_URL}/api/health`);
       shutdown(1);

@@ -23,6 +23,17 @@ public class AtsEvaluatorService
     private static readonly Regex ExpRegex = new(@"\b(\d+\+?\s*(years?|yrs?)|senior|lead|engineer|manager|built|developed|led)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex EduRegex = new(@"\b(bachelor|master|phd|bs|ms|b\.s\.|m\.s\.|degree|university|computer science|engineering)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private readonly LocalVectorSearchService _vectorSearch;
+
+    public AtsEvaluatorService() : this(new LocalVectorSearchService())
+    {
+    }
+
+    public AtsEvaluatorService(LocalVectorSearchService vectorSearch)
+    {
+        _vectorSearch = vectorSearch;
+    }
+
     public QuizEntity? FindQuizForJob(JobEntity? job, IEnumerable<QuizEntity> quizzes)
     {
         if (job == null) return null;
@@ -70,55 +81,81 @@ public class AtsEvaluatorService
             );
         }
 
-        var skillsText = string.Join(" ", explicitSkills);
-        var combinedJobText = $"{jobTitle} {jobRequirements} {skillsText}".ToLowerInvariant();
+        var skillsText = string.Join(", ", explicitSkills);
+        var combinedJobContext = $"Role: {jobTitle}. Requirements: {jobRequirements}. Skills: {skillsText}".Trim();
+        var combinedJobTextLower = $"{jobTitle} {jobRequirements} {skillsText}".ToLowerInvariant();
 
         var uniqueKeywords = TokenSplitRegex
-            .Split(combinedJobText)
+            .Split(combinedJobTextLower)
             .Where(w => w.Length >= 2 && !NumericTokenRegex.IsMatch(w) && !StopWords.Contains(w))
             .Distinct()
             .ToList();
 
-        var matchedKeywords = uniqueKeywords.Where(kw => lower.Contains(kw)).ToList();
-        var missingKeywords = uniqueKeywords.Where(kw => !lower.Contains(kw)).ToList();
-        var matchRatio = uniqueKeywords.Count > 0 ? (double)matchedKeywords.Count / uniqueKeywords.Count : 0;
+        // Build vector chunks for semantic embedding comparison across the entire CV
+        var resumeChunks = _vectorSearch.BuildResumeChunkVectors(cleanResume);
 
+        // 1. Contextual semantic similarity via local ONNX embeddings (bge-micro-v2 384-d)
+        var rawContextSim = _vectorSearch.ComputeContextualSimilarity(combinedJobContext, cleanResume, resumeChunks);
+        // Calibrated for bge-micro-v2 cosine distribution: ~0.44 unrelated -> 0%, ~0.82+ strong -> 100%
+        var normalizedContext = Math.Clamp((rawContextSim - 0.44) / (0.82 - 0.44), 0.0, 1.0);
+        var relevancePct = (int)Math.Round(normalizedContext * 100);
+
+        // 2. Per-skill / requirement vector search (exact OR contextual synonym match >= 0.61)
         var skillPool = explicitSkills.Count > 0 ? explicitSkills : uniqueKeywords.Take(6).ToList();
-        var matchedSkills = skillPool.Where(sk => lower.Contains(sk.ToLowerInvariant())).ToList();
-        var missingSkills = skillPool.Where(sk => !lower.Contains(sk.ToLowerInvariant())).ToList();
+        var skillMatches = skillPool
+            .Select(sk => _vectorSearch.EvaluateSkillMatch(sk, lower, resumeChunks, semanticThreshold: 0.61))
+            .ToList();
 
+        var matchedSkills = skillMatches.Where(m => m.IsMatched).Select(m => m.Skill).ToList();
+        var missingSkills = skillMatches.Where(m => !m.IsMatched).Select(m => m.Skill).ToList();
+        var semanticMatchedCount = skillMatches.Count(m => m.IsMatched && !m.IsExactMatch);
+
+        double weightedSkillHits = skillMatches.Sum(m =>
+            m.IsExactMatch ? 1.0 : (m.IsMatched ? Math.Clamp(0.75 + (m.Similarity - 0.61) * 1.1, 0.75, 0.96) : 0.0));
+        var skillCoverage = skillPool.Count > 0 ? weightedSkillHits / skillPool.Count : normalizedContext;
         var skillsPct = skillPool.Count > 0
-            ? (int)Math.Round((double)matchedSkills.Count / skillPool.Count * 100)
-            : (int)Math.Round(matchRatio * 100);
+            ? Math.Clamp((int)Math.Round(skillCoverage * 100), 0, 100)
+            : relevancePct;
 
+        // 3. Experience & education detection (keyword + semantic vector context)
         var hasExp = ExpRegex.IsMatch(cleanResume);
+        var expSemSim = _vectorSearch.ComputeContextualSimilarity(
+            "years of professional work experience leading engineering teams and delivering systems",
+            cleanResume,
+            resumeChunks);
+        var hasSemanticExp = expSemSim >= 0.64;
+        var experiencePct = (hasExp || hasSemanticExp)
+            ? Math.Min(100, Math.Max(58, (int)Math.Round(55 + normalizedContext * 45)))
+            : (int)Math.Round(normalizedContext * 55);
+
         var hasEdu = EduRegex.IsMatch(cleanResume);
+        var eduSemSim = _vectorSearch.ComputeContextualSimilarity(
+            "bachelor master degree university computer science engineering business finance education",
+            cleanResume,
+            resumeChunks);
+        var educationPct = (hasEdu || eduSemSim >= 0.64) ? 90 : 45;
 
-        var experiencePct = hasExp
-            ? Math.Min(100, Math.Max(55, (int)Math.Round(50 + matchRatio * 50)))
-            : (int)Math.Round(matchRatio * 50);
+        // 4. Unified Semantic Vector Score (context + skill vectors + experience/education)
+        var blended = skillCoverage * 0.45 + normalizedContext * 0.37 + (experiencePct / 100.0) * 0.11 + (educationPct / 100.0) * 0.07;
+        var score = (int)Math.Round(24 + blended * 72);
 
-        var educationPct = hasEdu ? 90 : 40;
-        var relevancePct = (int)Math.Round(matchRatio * 100);
-
-        var score = (int)Math.Round(30 + matchRatio * 65);
-        if (cleanResume.Length >= 120 && matchedKeywords.Count >= 2)
+        if (cleanResume.Length >= 120 && matchedSkills.Count >= 2 && normalizedContext >= 0.62)
         {
-            score = Math.Min(96, score + 8);
+            score = Math.Min(96, score + 4);
         }
-        if (matchedKeywords.Count == 0)
+        if (matchedSkills.Count == 0 && normalizedContext < 0.30)
         {
             score = Math.Min(score, 42);
         }
+        score = Math.Clamp(score, 20, 96);
 
         var passed = score >= minScore;
-        var missingSummary = missingSkills.Count > 0
-            ? string.Join(", ", missingSkills.Take(4))
-            : string.Join(", ", missingKeywords.Take(4));
+        var missingSummary = string.Join(", ", missingSkills.Take(4));
+        var semanticNote = semanticMatchedCount > 0 ? $" ({semanticMatchedCount} via semantic context)" : string.Empty;
 
         var feedback = passed
-            ? $"Matched {matchedSkills.Count} of {skillPool.Count} required skills; job keyword coverage {relevancePct}%. ({providerLabel})"
-            : $"Matched {matchedSkills.Count} of {skillPool.Count} required skills; missing key requirements ({missingSummary}). ({providerLabel})";
+            ? $"Semantic context match {relevancePct}% via vector search; matched {matchedSkills.Count} of {skillPool.Count} required skills{semanticNote}. ({providerLabel})"
+            : $"Semantic context match {relevancePct}% via vector search; matched {matchedSkills.Count} of {skillPool.Count} required skills; missing {missingSummary}. ({providerLabel})";
 
         return new AtsEvaluationResult(
             Score: score,
@@ -132,7 +169,7 @@ public class AtsEvaluatorService
                 EducationPct = educationPct,
                 RelevancePct = relevancePct,
                 MatchedSkills = matchedSkills,
-                MissingSkills = missingSkills.Count > 0 ? missingSkills : missingKeywords.Take(5).ToList(),
+                MissingSkills = missingSkills,
                 TotalRequired = skillPool.Count
             }
         );
@@ -270,6 +307,18 @@ public class AtsEvaluatorService
         return tokens.Any(t => t is "kya" or "kaise" or "batao" or "batayen" or "naukri" or "tankhwa" or "shukriya" or "assalam" or "darkhwast" or "mulaqat" or "konsi" or "chahiye" or "nahi" or "nhi");
     }
 
+    private static readonly (string Intent, string PrototypeText)[] ChatIntentPrototypes = new[]
+    {
+        ("status", "What is my current application status, interview schedule, quiz result, offer update, or hiring progress?"),
+        ("jobs", "Recommend open job positions, career roles, vacancies, salary compensation, remote hybrid onsite openings matching my background and skills."),
+        ("interview_offer_process", "How do interview scheduling, reschedule requests, formal offer letters, salary negotiation, and counter-offers work?"),
+        ("quiz", "How do I take the online technical quiz assessment test exam before the timer ends?"),
+        ("video", "Where do I record my camera video introduction or upload a pre-recorded video clip for review?"),
+        ("steps", "Explain all 13 stages of the end-to-end recruitment and hiring workflow process."),
+        ("ats", "How does ATS semantic resume screening, CV scoring, and minimum threshold evaluation work?"),
+        ("lms", "When does the Pre-Onboarding Learning Portal LMS courses and training modules unlock for candidates?")
+    };
+
     public string BuildDynamicChatReply(
         string message,
         UserEntity? user,
@@ -293,6 +342,43 @@ public class AtsEvaluatorService
         var asksSteps = HasAny("13", "step", "steps", "process", "workflow", "tareeqa", "marahil");
         var asksAts = HasAny("ats", "score", "scoring", "marks", "percentage");
         var asksLms = HasAny("lms", "learning", "module", "modules", "training", "course", "onboarding");
+
+        // Semantic vector intent classification when exact keywords aren't hit
+        if (!isGreeting && !asksInterviewOfferProcess && !asksStatus && !asksJobs && !asksQuiz && !asksVideo && !asksSteps && !asksAts && !asksLms && !string.IsNullOrWhiteSpace(message))
+        {
+            var intentHit = _vectorSearch.FindBestMatches(
+                message,
+                ChatIntentPrototypes.Select(p => (p.Intent, p.PrototypeText)),
+                topK: 1,
+                minSimilarity: 0.56).FirstOrDefault();
+
+            var jobHit = publishedJobs.Count > 0
+                ? _vectorSearch.FindBestMatches(
+                    message,
+                    publishedJobs.Select(j => (j.Id, $"{j.Title} {j.Department} {j.Description} {j.Requirements} {string.Join(" ", j.Skills ?? new())}")),
+                    topK: 1,
+                    minSimilarity: 0.57).FirstOrDefault()
+                : null;
+
+            if (jobHit != null && (intentHit == null || jobHit.Similarity >= intentHit.Similarity))
+            {
+                asksJobs = true;
+            }
+            else if (intentHit != null)
+            {
+                switch (intentHit.Id)
+                {
+                    case "status": asksStatus = true; break;
+                    case "jobs": asksJobs = true; break;
+                    case "interview_offer_process": asksInterviewOfferProcess = true; break;
+                    case "quiz": asksQuiz = true; break;
+                    case "video": asksVideo = true; break;
+                    case "steps": asksSteps = true; break;
+                    case "ats": asksAts = true; break;
+                    case "lms": asksLms = true; break;
+                }
+            }
+        }
 
         var sb = new System.Text.StringBuilder();
 
@@ -422,11 +508,27 @@ public class AtsEvaluatorService
                     : "There are currently no published job openings available. Please check back soon!";
             }
 
+            // Compute semantic vector relevance of each published job to the user's message
+            var jobQueryVectors = publishedJobs.ToDictionary(
+                j => j.Id,
+                j => !string.IsNullOrWhiteSpace(message)
+                    ? _vectorSearch.ComputeSimilarity(
+                        message,
+                        $"{j.Title}. {j.Department}. {j.WorkMode} {j.Location}. {j.Description}. {j.Requirements}. Skills: {string.Join(", ", j.Skills ?? new())}")
+                    : 0.0
+            );
+
             if (user != null && !string.IsNullOrWhiteSpace(user.CvText))
             {
                 var ranked = publishedJobs
-                    .Select(j => new { Job = j, Eval = EvaluateResumeAgainstJob(user.CvText, j.Title, j.Requirements, j.Skills, j.MinAiScore, providerLabel) })
-                    .OrderByDescending(x => x.Eval.Score)
+                    .Select(j => new
+                    {
+                        Job = j,
+                        Eval = EvaluateResumeAgainstJob(user.CvText, j.Title, j.Requirements, j.Skills, j.MinAiScore, providerLabel),
+                        QuerySim = jobQueryVectors.TryGetValue(j.Id, out var qs) ? qs : 0.0
+                    })
+                    .OrderByDescending(x => x.QuerySim >= 0.57 ? x.QuerySim * 100.0 + x.Eval.Score * 0.25 : x.Eval.Score)
+                    .ThenByDescending(x => x.Eval.Score)
                     .ToList();
 
                 sb.Append(romanUrdu
@@ -449,13 +551,17 @@ public class AtsEvaluatorService
                 return sb.ToString().TrimEnd();
             }
 
-            sb.Append(romanUrdu
-                ? $"Is waqt portal par {publishedJobs.Count} active jobs khuli hain:\n\n"
-                : $"Currently available open roles ({publishedJobs.Count}):\n\n");
+            var orderedJobs = !string.IsNullOrWhiteSpace(message)
+                ? publishedJobs.OrderByDescending(j => jobQueryVectors.TryGetValue(j.Id, out var qs) ? qs : 0.0).ToList()
+                : publishedJobs;
 
-            for (int i = 0; i < Math.Min(5, publishedJobs.Count); i++)
+            sb.Append(romanUrdu
+                ? $"Is waqt portal par {orderedJobs.Count} active jobs khuli hain:\n\n"
+                : $"Currently available open roles ({orderedJobs.Count}):\n\n");
+
+            for (int i = 0; i < Math.Min(5, orderedJobs.Count); i++)
             {
-                var j = publishedJobs[i];
+                var j = orderedJobs[i];
                 var salaryText = string.IsNullOrWhiteSpace(j.SalaryRange) ? "Competitive" : j.SalaryRange;
                 var mode = string.IsNullOrWhiteSpace(j.WorkMode) ? j.Location : $"{j.WorkMode} · {j.Location}";
                 sb.Append($"{i + 1}. **{j.Title}** ({j.Department}) — {j.Type} | {mode} | {salaryText}\n");
