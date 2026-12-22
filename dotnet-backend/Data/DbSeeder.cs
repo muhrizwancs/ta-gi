@@ -9,131 +9,9 @@ public static class DbSeeder
 
     public static async Task SeedAsync(AppDbContext db, IConfiguration config)
     {
-        await db.Database.EnsureCreatedAsync();
+        await EnsureSqlServerMigrationBaselineAsync(db);
+        await db.Database.MigrateAsync();
         await EnsureAiSchemaAsync(db);
-
-        // Ensure new Video/OfferNegotiation/WorkMode/User/LearningModules columns exist on SQL Server databases created before this update
-        if (db.Database.IsSqlServer())
-        {
-            await db.Database.ExecuteSqlRawAsync(@"
-                IF COL_LENGTH('Applications', 'VideoFileName') IS NULL ALTER TABLE Applications ADD VideoFileName nvarchar(max) NULL;
-                IF COL_LENGTH('Applications', 'VideoMimeType') IS NULL ALTER TABLE Applications ADD VideoMimeType nvarchar(max) NULL;
-                IF COL_LENGTH('Applications', 'VideoSubmissionMode') IS NULL ALTER TABLE Applications ADD VideoSubmissionMode nvarchar(max) NULL;
-                IF COL_LENGTH('Applications', 'VideoDataBase64') IS NULL ALTER TABLE Applications ADD VideoDataBase64 nvarchar(max) NULL;
-                IF COL_LENGTH('Applications', 'OfferNegotiation') IS NULL ALTER TABLE Applications ADD OfferNegotiation nvarchar(max) NULL;
-                IF COL_LENGTH('Jobs', 'WorkMode') IS NULL ALTER TABLE Jobs ADD WorkMode nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'Phone') IS NULL ALTER TABLE Users ADD Phone nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'Headline') IS NULL ALTER TABLE Users ADD Headline nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'Bio') IS NULL ALTER TABLE Users ADD Bio nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'CvFileName') IS NULL ALTER TABLE Users ADD CvFileName nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
-                IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
-                IF COL_LENGTH('LearningModules', 'DueDate') IS NULL ALTER TABLE LearningModules ADD DueDate nvarchar(max) NULL;
-                IF COL_LENGTH('LearningModules', 'AssignedRoles') IS NULL ALTER TABLE LearningModules ADD AssignedRoles nvarchar(max) NULL;
-                IF COL_LENGTH('Notifications', 'ActionTab') IS NULL ALTER TABLE Notifications ADD ActionTab nvarchar(max) NULL;
-                IF COL_LENGTH('Notifications', 'TargetType') IS NULL ALTER TABLE Notifications ADD TargetType nvarchar(max) NULL;
-                IF COL_LENGTH('Notifications', 'TargetId') IS NULL ALTER TABLE Notifications ADD TargetId nvarchar(max) NULL;
-                IF OBJECT_ID('AiFeatureConfigs', 'U') IS NULL
-                CREATE TABLE AiFeatureConfigs (
-                    FeatureKey nvarchar(100) NOT NULL PRIMARY KEY,
-                    DisplayName nvarchar(max) NOT NULL DEFAULT '',
-                    Description nvarchar(max) NOT NULL DEFAULT '',
-                    Enabled bit NOT NULL DEFAULT 1,
-                    Provider nvarchar(100) NOT NULL DEFAULT 'Gemini',
-                    CustomProviderName nvarchar(max) NOT NULL DEFAULT '',
-                    Model nvarchar(200) NOT NULL DEFAULT 'gemini-2.5-flash',
-                    ApiUrl nvarchar(max) NOT NULL DEFAULT '',
-                    ApiKey nvarchar(max) NOT NULL DEFAULT '',
-                    UseSharedKey bit NOT NULL DEFAULT 1,
-                    FallbackToLocal bit NOT NULL DEFAULT 1,
-                    InputCostPerMillion float NOT NULL DEFAULT 0,
-                    OutputCostPerMillion float NOT NULL DEFAULT 0,
-                    UpdatedAt nvarchar(100) NOT NULL DEFAULT '',
-                    UpdatedBy nvarchar(200) NULL
-                );
-                IF OBJECT_ID('AiUsageLogs', 'U') IS NULL
-                CREATE TABLE AiUsageLogs (
-                    Id nvarchar(100) NOT NULL PRIMARY KEY,
-                    FeatureKey nvarchar(100) NOT NULL DEFAULT '',
-                    FeatureName nvarchar(200) NOT NULL DEFAULT '',
-                    Provider nvarchar(100) NOT NULL DEFAULT '',
-                    Model nvarchar(200) NOT NULL DEFAULT '',
-                    EndpointUsed nvarchar(max) NOT NULL DEFAULT '',
-                    UserId nvarchar(100) NULL,
-                    UserName nvarchar(200) NULL,
-                    UserRole nvarchar(100) NULL,
-                    PromptTokens int NOT NULL DEFAULT 0,
-                    CompletionTokens int NOT NULL DEFAULT 0,
-                    TotalTokens int NOT NULL DEFAULT 0,
-                    EstimatedCostUsd float NOT NULL DEFAULT 0,
-                    LatencyMs bigint NOT NULL DEFAULT 0,
-                    Status nvarchar(50) NOT NULL DEFAULT 'Success',
-                    IsFallback bit NOT NULL DEFAULT 0,
-                    Summary nvarchar(max) NULL,
-                    ErrorMessage nvarchar(max) NULL,
-                    CreatedAt nvarchar(100) NOT NULL DEFAULT ''
-                );
-            ");
-        }
-        else if (db.Database.IsSqlite())
-        {
-            await EnsureSqliteColumnsAsync(db, "Users", new Dictionary<string, string>
-            {
-                ["AssignedPermissions"] = "TEXT NOT NULL DEFAULT '[]'"
-            });
-            await EnsureSqliteColumnsAsync(db, "LearningModules", new Dictionary<string, string>
-            {
-                ["DueDate"] = "TEXT NULL",
-                ["AssignedRoles"] = "TEXT NOT NULL DEFAULT '[]'"
-            });
-            await EnsureSqliteColumnsAsync(db, "Notifications", new Dictionary<string, string>
-            {
-                ["ActionTab"] = "TEXT NULL",
-                ["TargetType"] = "TEXT NULL",
-                ["TargetId"] = "TEXT NULL"
-            });
-            await db.Database.ExecuteSqlRawAsync(@"
-                CREATE TABLE IF NOT EXISTS AiFeatureConfigs (
-                    FeatureKey TEXT NOT NULL PRIMARY KEY,
-                    DisplayName TEXT NOT NULL DEFAULT '',
-                    Description TEXT NOT NULL DEFAULT '',
-                    Enabled INTEGER NOT NULL DEFAULT 1,
-                    Provider TEXT NOT NULL DEFAULT 'Gemini',
-                    CustomProviderName TEXT NOT NULL DEFAULT '',
-                    Model TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
-                    ApiUrl TEXT NOT NULL DEFAULT '',
-                    ApiKey TEXT NOT NULL DEFAULT '',
-                    UseSharedKey INTEGER NOT NULL DEFAULT 1,
-                    FallbackToLocal INTEGER NOT NULL DEFAULT 1,
-                    InputCostPerMillion REAL NOT NULL DEFAULT 0,
-                    OutputCostPerMillion REAL NOT NULL DEFAULT 0,
-                    UpdatedAt TEXT NOT NULL DEFAULT '',
-                    UpdatedBy TEXT NULL
-                );
-                CREATE TABLE IF NOT EXISTS AiUsageLogs (
-                    Id TEXT NOT NULL PRIMARY KEY,
-                    FeatureKey TEXT NOT NULL DEFAULT '',
-                    FeatureName TEXT NOT NULL DEFAULT '',
-                    Provider TEXT NOT NULL DEFAULT '',
-                    Model TEXT NOT NULL DEFAULT '',
-                    EndpointUsed TEXT NOT NULL DEFAULT '',
-                    UserId TEXT NULL,
-                    UserName TEXT NULL,
-                    UserRole TEXT NULL,
-                    PromptTokens INTEGER NOT NULL DEFAULT 0,
-                    CompletionTokens INTEGER NOT NULL DEFAULT 0,
-                    TotalTokens INTEGER NOT NULL DEFAULT 0,
-                    EstimatedCostUsd REAL NOT NULL DEFAULT 0,
-                    LatencyMs INTEGER NOT NULL DEFAULT 0,
-                    Status TEXT NOT NULL DEFAULT 'Success',
-                    IsFallback INTEGER NOT NULL DEFAULT 0,
-                    Summary TEXT NULL,
-                    ErrorMessage TEXT NULL,
-                    CreatedAt TEXT NOT NULL DEFAULT ''
-                );
-            ");
-        }
 
         AiConfigEntity? legacyAiCfg = await db.AiConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync();
         if (legacyAiCfg == null)
@@ -398,149 +276,126 @@ public static class DbSeeder
         await db.SaveChangesAsync();
     }
 
-    private static async Task EnsureSqliteColumnsAsync(
-        AppDbContext db,
-        string tableName,
-        Dictionary<string, string> requiredColumns)
+    private static async Task EnsureSqlServerMigrationBaselineAsync(AppDbContext db)
     {
+        var migrations = db.Database.GetMigrations().ToList();
+        if (migrations.Count == 0) return;
+
+        var initialMigrationId = migrations[0];
+        // Ensure database exists first if running against a fresh LocalDB/SQL Server instance, then baseline legacy EnsureCreated DBs safely
         var conn = db.Database.GetDbConnection();
         var shouldClose = conn.State != System.Data.ConnectionState.Open;
-        if (shouldClose) await conn.OpenAsync();
         try
         {
-            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            await using (var cmd = conn.CreateCommand())
-            {
-                cmd.CommandText = $"PRAGMA table_info({tableName});";
-                await using var reader = await cmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
-                {
-                    if (!reader.IsDBNull(1))
-                    {
-                        existing.Add(reader.GetString(1));
-                    }
-                }
-            }
+            if (shouldClose) await conn.OpenAsync();
+        }
+        catch
+        {
+            // Fresh DB doesn't exist yet; MigrateAsync() will create it cleanly
+            return;
+        }
 
-            foreach (var kvp in requiredColumns)
-            {
-                if (!existing.Contains(kvp.Key))
-                {
-                    await using var alterCmd = conn.CreateCommand();
-                    alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {kvp.Key} {kvp.Value};";
-                    await alterCmd.ExecuteNonQueryAsync();
-                }
-            }
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT
+                    CASE WHEN OBJECT_ID(N'Users', N'U') IS NOT NULL THEN 1 ELSE 0 END,
+                    CASE WHEN OBJECT_ID(N'__EFMigrationsHistory', N'U') IS NOT NULL THEN 1 ELSE 0 END;";
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return;
+            var hasUsersTable = reader.GetInt32(0) == 1;
+            var hasHistoryTable = reader.GetInt32(1) == 1;
+            await reader.CloseAsync();
+
+            if (!hasUsersTable || hasHistoryTable) return;
+
+            await EnsureAiSchemaAsync(db);
+            await db.Database.ExecuteSqlRawAsync(@"
+                IF COL_LENGTH('Applications', 'VideoFileName') IS NULL ALTER TABLE Applications ADD VideoFileName nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'VideoMimeType') IS NULL ALTER TABLE Applications ADD VideoMimeType nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'VideoSubmissionMode') IS NULL ALTER TABLE Applications ADD VideoSubmissionMode nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'VideoDataBase64') IS NULL ALTER TABLE Applications ADD VideoDataBase64 nvarchar(max) NULL;
+                IF COL_LENGTH('Applications', 'OfferNegotiation') IS NULL ALTER TABLE Applications ADD OfferNegotiation nvarchar(max) NULL;
+                IF COL_LENGTH('Jobs', 'WorkMode') IS NULL ALTER TABLE Jobs ADD WorkMode nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'Phone') IS NULL ALTER TABLE Users ADD Phone nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'Headline') IS NULL ALTER TABLE Users ADD Headline nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'Bio') IS NULL ALTER TABLE Users ADD Bio nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvFileName') IS NULL ALTER TABLE Users ADD CvFileName nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvFileBase64') IS NULL ALTER TABLE Users ADD CvFileBase64 nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvText') IS NULL ALTER TABLE Users ADD CvText nvarchar(max) NULL;
+                IF COL_LENGTH('Users', 'CvUpdatedAt') IS NULL ALTER TABLE Users ADD CvUpdatedAt nvarchar(max) NULL;
+                IF COL_LENGTH('LearningModules', 'DueDate') IS NULL ALTER TABLE LearningModules ADD DueDate nvarchar(max) NULL;
+                IF COL_LENGTH('LearningModules', 'AssignedRoles') IS NULL ALTER TABLE LearningModules ADD AssignedRoles nvarchar(max) NULL;
+                IF COL_LENGTH('Notifications', 'ActionTab') IS NULL ALTER TABLE Notifications ADD ActionTab nvarchar(max) NULL;
+                IF COL_LENGTH('Notifications', 'TargetType') IS NULL ALTER TABLE Notifications ADD TargetType nvarchar(max) NULL;
+                IF COL_LENGTH('Notifications', 'TargetId') IS NULL ALTER TABLE Notifications ADD TargetId nvarchar(max) NULL;
+                IF OBJECT_ID(N'[__EFMigrationsHistory]', N'U') IS NULL
+                CREATE TABLE [__EFMigrationsHistory] (
+                    [MigrationId] nvarchar(150) NOT NULL,
+                    [ProductVersion] nvarchar(32) NOT NULL,
+                    CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId])
+                );
+                IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = {0})
+                INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES ({0}, N'10.0.0');
+            ", initialMigrationId);
         }
         finally
         {
-            if (shouldClose) await conn.CloseAsync();
+            if (shouldClose && conn.State == System.Data.ConnectionState.Open) await conn.CloseAsync();
         }
     }
 
     public static async Task EnsureAiSchemaAsync(AppDbContext db)
     {
-        if (db.Database.IsSqlServer())
-        {
-            await db.Database.ExecuteSqlRawAsync(@"
-                IF COL_LENGTH('Users', 'AssignedPermissions') IS NULL
-                    ALTER TABLE Users ADD AssignedPermissions nvarchar(max) NOT NULL DEFAULT '[]';
-                IF OBJECT_ID('AiFeatureConfigs', 'U') IS NULL
-                CREATE TABLE AiFeatureConfigs (
-                    FeatureKey nvarchar(100) NOT NULL PRIMARY KEY,
-                    DisplayName nvarchar(max) NOT NULL DEFAULT '',
-                    Description nvarchar(max) NOT NULL DEFAULT '',
-                    Enabled bit NOT NULL DEFAULT 1,
-                    Provider nvarchar(100) NOT NULL DEFAULT 'Gemini',
-                    CustomProviderName nvarchar(max) NOT NULL DEFAULT '',
-                    Model nvarchar(200) NOT NULL DEFAULT 'gemini-2.5-flash',
-                    ApiUrl nvarchar(max) NOT NULL DEFAULT '',
-                    ApiKey nvarchar(max) NOT NULL DEFAULT '',
-                    UseSharedKey bit NOT NULL DEFAULT 1,
-                    FallbackToLocal bit NOT NULL DEFAULT 1,
-                    InputCostPerMillion float NOT NULL DEFAULT 0,
-                    OutputCostPerMillion float NOT NULL DEFAULT 0,
-                    UpdatedAt nvarchar(100) NOT NULL DEFAULT '',
-                    UpdatedBy nvarchar(200) NULL
-                );
-                IF OBJECT_ID('AiUsageLogs', 'U') IS NULL
-                CREATE TABLE AiUsageLogs (
-                    Id nvarchar(100) NOT NULL PRIMARY KEY,
-                    FeatureKey nvarchar(100) NOT NULL DEFAULT '',
-                    FeatureName nvarchar(200) NOT NULL DEFAULT '',
-                    Provider nvarchar(100) NOT NULL DEFAULT '',
-                    Model nvarchar(200) NOT NULL DEFAULT '',
-                    EndpointUsed nvarchar(max) NOT NULL DEFAULT '',
-                    UserId nvarchar(100) NULL,
-                    UserName nvarchar(200) NULL,
-                    UserRole nvarchar(100) NULL,
-                    PromptTokens int NOT NULL DEFAULT 0,
-                    CompletionTokens int NOT NULL DEFAULT 0,
-                    TotalTokens int NOT NULL DEFAULT 0,
-                    EstimatedCostUsd float NOT NULL DEFAULT 0,
-                    LatencyMs bigint NOT NULL DEFAULT 0,
-                    Status nvarchar(50) NOT NULL DEFAULT 'Success',
-                    IsFallback bit NOT NULL DEFAULT 0,
-                    Summary nvarchar(max) NULL,
-                    ErrorMessage nvarchar(max) NULL,
-                    CreatedAt nvarchar(100) NOT NULL DEFAULT ''
-                );
-                UPDATE AiFeatureConfigs
-                SET Model = 'local-semantic-embeddings',
-                    Description = 'Ranks published jobs for candidates and powers semantic vector search.'
-                WHERE Provider = 'Local' AND Model = 'local-keyword-matcher';
-            ");
-        }
-        else if (db.Database.IsSqlite())
-        {
-            await EnsureSqliteColumnsAsync(db, "Users", new Dictionary<string, string>
-            {
-                ["AssignedPermissions"] = "TEXT NOT NULL DEFAULT '[]'"
-            });
-            await db.Database.ExecuteSqlRawAsync(@"
-                CREATE TABLE IF NOT EXISTS AiFeatureConfigs (
-                    FeatureKey TEXT NOT NULL PRIMARY KEY,
-                    DisplayName TEXT NOT NULL DEFAULT '',
-                    Description TEXT NOT NULL DEFAULT '',
-                    Enabled INTEGER NOT NULL DEFAULT 1,
-                    Provider TEXT NOT NULL DEFAULT 'Gemini',
-                    CustomProviderName TEXT NOT NULL DEFAULT '',
-                    Model TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
-                    ApiUrl TEXT NOT NULL DEFAULT '',
-                    ApiKey TEXT NOT NULL DEFAULT '',
-                    UseSharedKey INTEGER NOT NULL DEFAULT 1,
-                    FallbackToLocal INTEGER NOT NULL DEFAULT 1,
-                    InputCostPerMillion REAL NOT NULL DEFAULT 0,
-                    OutputCostPerMillion REAL NOT NULL DEFAULT 0,
-                    UpdatedAt TEXT NOT NULL DEFAULT '',
-                    UpdatedBy TEXT NULL
-                );
-                CREATE TABLE IF NOT EXISTS AiUsageLogs (
-                    Id TEXT NOT NULL PRIMARY KEY,
-                    FeatureKey TEXT NOT NULL DEFAULT '',
-                    FeatureName TEXT NOT NULL DEFAULT '',
-                    Provider TEXT NOT NULL DEFAULT '',
-                    Model TEXT NOT NULL DEFAULT '',
-                    EndpointUsed TEXT NOT NULL DEFAULT '',
-                    UserId TEXT NULL,
-                    UserName TEXT NULL,
-                    UserRole TEXT NULL,
-                    PromptTokens INTEGER NOT NULL DEFAULT 0,
-                    CompletionTokens INTEGER NOT NULL DEFAULT 0,
-                    TotalTokens INTEGER NOT NULL DEFAULT 0,
-                    EstimatedCostUsd REAL NOT NULL DEFAULT 0,
-                    LatencyMs INTEGER NOT NULL DEFAULT 0,
-                    Status TEXT NOT NULL DEFAULT 'Success',
-                    IsFallback INTEGER NOT NULL DEFAULT 0,
-                    Summary TEXT NULL,
-                    ErrorMessage TEXT NULL,
-                    CreatedAt TEXT NOT NULL DEFAULT ''
-                );
-                UPDATE AiFeatureConfigs
-                SET Model = 'local-semantic-embeddings',
-                    Description = 'Ranks published jobs for candidates and powers semantic vector search.'
-                WHERE Provider = 'Local' AND Model = 'local-keyword-matcher';
-            ");
-        }
+        if (!db.Database.IsSqlServer()) return;
+        await db.Database.ExecuteSqlRawAsync(@"
+            IF COL_LENGTH('Users', 'AssignedPermissions') IS NULL
+                ALTER TABLE Users ADD AssignedPermissions nvarchar(max) NOT NULL DEFAULT '[]';
+            IF OBJECT_ID('AiFeatureConfigs', 'U') IS NULL
+            CREATE TABLE AiFeatureConfigs (
+                FeatureKey nvarchar(450) NOT NULL PRIMARY KEY,
+                DisplayName nvarchar(max) NOT NULL DEFAULT '',
+                Description nvarchar(max) NOT NULL DEFAULT '',
+                Enabled bit NOT NULL DEFAULT 1,
+                Provider nvarchar(max) NOT NULL DEFAULT 'Gemini',
+                CustomProviderName nvarchar(max) NOT NULL DEFAULT '',
+                Model nvarchar(max) NOT NULL DEFAULT 'gemini-2.5-flash',
+                ApiUrl nvarchar(max) NOT NULL DEFAULT '',
+                ApiKey nvarchar(max) NOT NULL DEFAULT '',
+                UseSharedKey bit NOT NULL DEFAULT 1,
+                FallbackToLocal bit NOT NULL DEFAULT 1,
+                InputCostPerMillion float NOT NULL DEFAULT 0,
+                OutputCostPerMillion float NOT NULL DEFAULT 0,
+                UpdatedAt nvarchar(max) NOT NULL DEFAULT '',
+                UpdatedBy nvarchar(max) NULL
+            );
+            IF OBJECT_ID('AiUsageLogs', 'U') IS NULL
+            CREATE TABLE AiUsageLogs (
+                Id nvarchar(450) NOT NULL PRIMARY KEY,
+                FeatureKey nvarchar(450) NOT NULL DEFAULT '',
+                FeatureName nvarchar(max) NOT NULL DEFAULT '',
+                Provider nvarchar(max) NOT NULL DEFAULT '',
+                Model nvarchar(max) NOT NULL DEFAULT '',
+                EndpointUsed nvarchar(max) NOT NULL DEFAULT '',
+                UserId nvarchar(max) NULL,
+                UserName nvarchar(max) NULL,
+                UserRole nvarchar(max) NULL,
+                PromptTokens int NOT NULL DEFAULT 0,
+                CompletionTokens int NOT NULL DEFAULT 0,
+                TotalTokens int NOT NULL DEFAULT 0,
+                EstimatedCostUsd float NOT NULL DEFAULT 0,
+                LatencyMs bigint NOT NULL DEFAULT 0,
+                Status nvarchar(max) NOT NULL DEFAULT 'Success',
+                IsFallback bit NOT NULL DEFAULT 0,
+                Summary nvarchar(max) NULL,
+                ErrorMessage nvarchar(max) NULL,
+                CreatedAt nvarchar(max) NOT NULL DEFAULT ''
+            );
+            UPDATE AiFeatureConfigs
+            SET Model = 'local-semantic-embeddings',
+                Description = 'Ranks published jobs for candidates and powers semantic vector search.'
+            WHERE Provider = 'Local' AND Model = 'local-keyword-matcher';
+        ");
     }
 }

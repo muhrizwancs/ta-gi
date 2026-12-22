@@ -109,35 +109,26 @@ public class TalentAcquisitionTests
     }
 
     [Fact]
-    public async Task DbSeeder_CreatesSchemaAndSeedsDataInSqlite()
+    public void SqlServer_AppDbContext_HasEfMigrationsAndGeneratesSchemaScript()
     {
-        var dbPath = Path.Combine(Path.GetTempPath(), $"ta_test_{Guid.NewGuid():N}.db");
-        try
-        {
-            var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={dbPath}")
-                .Options;
-            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=TalentAcquisitionApi_Dev;Trusted_Connection=True;TrustServerCertificate=True")
+            .Options;
 
-            await using var db = new AppDbContext(options);
-            await DbSeeder.SeedAsync(db, config);
+        using var db = new AppDbContext(options);
+        Assert.True(db.Database.IsSqlServer());
 
-            Assert.Equal(6, await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Users));
-            Assert.Equal(2, await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Jobs));
-            Assert.Single(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Applications));
+        var migrations = db.Database.GetMigrations().ToList();
+        Assert.NotEmpty(migrations);
+        Assert.Contains(migrations, m => m.EndsWith("InitialCreate", StringComparison.Ordinal));
 
-            var modules = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.LearningModules);
-            Assert.Equal(3, modules.Count);
-            Assert.All(modules, m => Assert.NotEmpty(m.AssignedRoles));
-            Assert.All(modules, m => Assert.False(string.IsNullOrWhiteSpace(m.DueDate)));
-        }
-        finally
-        {
-            if (File.Exists(dbPath))
-            {
-                File.Delete(dbPath);
-            }
-        }
+        var sql = db.Database.GenerateCreateScript();
+        Assert.Contains("CREATE TABLE [Users]", sql);
+        Assert.Contains("CREATE TABLE [Applications]", sql);
+        Assert.Contains("CREATE TABLE [AiFeatureConfigs]", sql);
+        Assert.Contains("CREATE TABLE [AiUsageLogs]", sql);
+        Assert.Contains("CREATE INDEX [IX_Applications_JobId]", sql);
+        Assert.Contains("CREATE UNIQUE INDEX [IX_Users_Email]", sql);
     }
 
     [Fact]

@@ -37,6 +37,17 @@ public class AppDbContext : DbContext
             .HasIndex(u => u.Email)
             .IsUnique();
 
+        modelBuilder.Entity<ApplicationEntity>()
+            .HasIndex(a => a.JobId);
+        modelBuilder.Entity<ApplicationEntity>()
+            .HasIndex(a => a.CandidateId);
+        modelBuilder.Entity<QuizEntity>()
+            .HasIndex(q => q.JobId);
+        modelBuilder.Entity<NotificationEntity>()
+            .HasIndex(n => n.UserId);
+        modelBuilder.Entity<AiUsageLogEntity>()
+            .HasIndex(l => l.FeatureKey);
+
         ConfigureJsonProperty<RoleEntity, List<string>>(modelBuilder, r => r.Permissions, new());
         ConfigureJsonProperty<UserEntity, List<string>>(modelBuilder, u => u.AssignedPermissions, new());
         ConfigureJsonProperty<JobEntity, List<string>>(modelBuilder, j => j.Skills, new());
@@ -75,10 +86,7 @@ public class AppDbContext : DbContext
 
         var propBuilder = modelBuilder.Entity<TEntity>().Property(propertyExpression);
         propBuilder.HasConversion(converter);
-        if (Database.IsSqlServer())
-        {
-            propBuilder.HasColumnType("nvarchar(max)");
-        }
+        propBuilder.HasColumnType("nvarchar(max)");
         propBuilder.Metadata.SetValueComparer(comparer);
     }
 
@@ -99,10 +107,7 @@ public class AppDbContext : DbContext
 
         var propBuilder = modelBuilder.Entity<TEntity>().Property(propertyExpression);
         propBuilder.HasConversion(converter);
-        if (Database.IsSqlServer())
-        {
-            propBuilder.HasColumnType("nvarchar(max)");
-        }
+        propBuilder.HasColumnType("nvarchar(max)");
         propBuilder.Metadata.SetValueComparer(comparer);
     }
 }

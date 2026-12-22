@@ -22,23 +22,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Server=(localdb)\\MSSQLLocalDB;Database=TalentAcquisitionPlatform;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
-var explicitProvider = builder.Configuration["Database:Provider"] ?? Environment.GetEnvironmentVariable("DATABASE_PROVIDER");
-var useSqlite = string.Equals(explicitProvider, "Sqlite", StringComparison.OrdinalIgnoreCase)
-    || (!OperatingSystem.IsWindows() && connectionString.Contains("(localdb)", StringComparison.OrdinalIgnoreCase));
+    ?? Environment.GetEnvironmentVariable("SQLSERVER_CONNECTION_STRING")
+    ?? "Server=(localdb)\\MSSQLLocalDB;Database=TalentAcquisitionApi_Dev;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-{
-    if (useSqlite)
-    {
-        var sqlitePath = Path.Combine(builder.Environment.ContentRootPath, "talent_acquisition.db");
-        options.UseSqlite($"Data Source={sqlitePath}");
-    }
-    else
-    {
-        options.UseSqlServer(connectionString);
-    }
-});
+    options.UseSqlServer(connectionString));
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<CvTextExtractorService>();
@@ -213,7 +201,7 @@ app.MapGet("/api/health", () => Results.Ok(new
 {
     status = "healthy",
     backend = "ASP.NET Core 11 (.NET)",
-    database = useSqlite ? "SQLite (ASP.NET Core 11 + EF Core 10)" : "SQL Server (ASP.NET Core 11 + EF Core 10)",
+    database = "SQL Server (ASP.NET Core 11 + EF Core 10 Migrations)",
     sdkVersion = Environment.Version.ToString(),
     timestamp = DateTime.UtcNow.ToString("O")
 }));
